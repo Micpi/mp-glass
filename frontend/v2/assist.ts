@@ -33,7 +33,7 @@ export function people(states: Record<string, HAState>): Person[] {
 
 /** Something in the house that wants a look: grouped by how much it matters. */
 export type AlertLevel = 'alarm'|'security'|'house'|'info';
-export type AlertKind = 'open'|'unlocked'|'alarm'|'battery'|'heating-open'|'update';
+export type AlertKind = 'open'|'unlocked'|'alarm'|'battery'|'heating-open'|'update'|'sauna';
 export interface Alert { key: string; level: AlertLevel; kind: AlertKind; entity: string; value?: number; room?: string }
 const ALARM_CLASSES = ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'tamper'];
 

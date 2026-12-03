@@ -89,6 +89,7 @@
                 "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$"},
                 "name": {"type": "string", "minLength": 1, "maxLength": 80},
                 "areaId": {"type": "string", "minLength": 1, "maxLength": 255},
+                "sauna": {"type": "boolean"},
                 "entityIds": {"type": "array", "maxItems": 12, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$", "maxLength": 255}},
                 "polygon": {
                   "type": "array", "minItems": 3, "maxItems": 40,

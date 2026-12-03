@@ -14,6 +14,7 @@ import { climateActionMode, entityLabel, COVER_STATES, HVAC, hvacIcon, kindOf, K
 import '../detail';
 import { defineElement } from '../registry';
 import type { CameraView, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
+import { isSaunaRoom, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
 import { canCover, canMedia, coverClosed, coverOpen, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, roomAmbient, roomEntityIds, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 
 interface EquipmentInfo { name:string;room:SpatialRoom;icon:MPIconName;entityIds:string[];laundry?:boolean;group?:PlanMode;items?:EquipmentEntry[];climate?:ClimateAppearance }
@@ -367,7 +368,7 @@ export class MPSpatialViewer extends LitElement {
   private laundrySignature='';
   private laundryRequest=0;
   private get temperatureUnit(){return this.hass?.config?.unit_system?.temperature??'°C';}
-  private temperature(room:SpatialRoom){return roomTemperature(room,this.hass?.states??{},this.temperatureUnit);}
+  private temperature(room:SpatialRoom){if(isSaunaRoom(room,this.hass?.states??{}))return undefined;return roomTemperature(room,this.hass?.states??{},this.temperatureUnit);}
   /** The ambiances the floors shown can offer: no climate without a room that measures its temperature, and so on. */
   private modes(floors:SpatialFloor[]){const states=this.hass?.states??{},off=new Set<PlanMode>(this.hiddenLayers.filter(m=>m!=='lights')),modes=MODES.filter(m=>!off.has(m.mode)&&(!m.offered||floors.some(f=>f.rooms.some(r=>m.offered!(r,states)))));if(!off.has('laundry')&&floors.some(f=>f.rooms.some(r=>this.laundryForRoom(r).length)))modes.push(LAUNDRY_MODE);return modes;}
   private planMode(floors:SpatialFloor[]):PlanMode{return this.modes(floors).some(m=>m.mode===this.mode)?this.mode:'lights';}
@@ -835,6 +836,11 @@ export class MPSpatialViewer extends LitElement {
   private planReadings(room:SpatialRoom,mode:PlanMode){
     const states=this.hass?.states??{};
     if(mode==='climate'){
+      const sauna=saunaOf(room,states);
+      if(sauna){
+        const label=sauna.status==='heating'?tr('En chauffe'):sauna.status==='ready'?tr('Prêt'):tr('À l’arrêt'),live=sauna.status==='heating'||sauna.status==='ready';
+        return html`<span class="readings"><span class="reading temp" style=${`--tone:${live?SAUNA_COLOR:'#a8bdca'}`}>${mpIcon('flame',12)}${label}${live&&sauna.current!==undefined?` · ${this.format(sauna.current)} °C`:''}</span></span>`;
+      }
       const temperature=this.temperature(room);
       if(!temperature&&!hasThermometer(room,states))return nothing;
       return html`<span class="readings"><span class="reading temp" style=${`--tone:${temperature?temperatureColor(temperature.celsius,this.palette):'#a8bdca'}`} title=${temperature?tr('Température · {id}',{id:temperature.id}):tr('Température indisponible')}>${mpIcon('thermo',12)}${temperature?`${this.format(temperature.value)} ${temperature.unit}`:'—'}</span></span>`;

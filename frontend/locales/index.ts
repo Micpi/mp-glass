@@ -11,12 +11,13 @@ import { SCENES } from './scenes';
 import { CUSTOMIZE } from './customize';
 import { DAILY, DAILY_DE, DAILY_IT } from './daily';
 import { MEDIA, MEDIA_DE, MEDIA_IT } from './media';
+import { SAUNA } from './sauna';
 import { DE } from './de';
 import { IT } from './it';
 
 /** Every French-keyed catalog, for tests that check consistent English and Russian translations. */
-export const CATALOGS = { DASHBOARD, DETAIL, STUDIO, PLAN, EDITOR, ZONES, LAUNDRY, NEXUS, APPEARANCE, SCENES, CUSTOMIZE, DAILY, MEDIA };
-export const CATALOG = { ...DASHBOARD, ...DETAIL, ...STUDIO, ...PLAN, ...EDITOR, ...ZONES, ...LAUNDRY, ...NEXUS, ...APPEARANCE, ...SCENES, ...CUSTOMIZE, ...DAILY, ...MEDIA };
+export const CATALOGS = { DASHBOARD, DETAIL, STUDIO, PLAN, EDITOR, ZONES, LAUNDRY, NEXUS, APPEARANCE, SCENES, CUSTOMIZE, DAILY, MEDIA, SAUNA };
+export const CATALOG = { ...DASHBOARD, ...DETAIL, ...STUDIO, ...PLAN, ...EDITOR, ...ZONES, ...LAUNDRY, ...NEXUS, ...APPEARANCE, ...SCENES, ...CUSTOMIZE, ...DAILY, ...MEDIA, ...SAUNA };
 /** German and Italian translations for the dashboard, device detail and core plan controls; untranslated messages fall back to English. */
 type ExtraMessages = Partial<Record<keyof typeof CATALOG, string>>;
 export const EXTRA_CATALOGS: Record<'de' | 'it', ExtraMessages> = { de: { ...DE, ...NEXUS_DE, ...DAILY_DE, ...MEDIA_DE }, it: { ...IT, ...NEXUS_IT, ...DAILY_IT, ...MEDIA_IT } };

@@ -26,7 +26,7 @@ export function laundryPlacement(room:SpatialRoom,item:SpatialLaundry):{at:Point
   if(parent){const base=laundryPlacement(room,parent);return {...base,elevation:base.elevation+(parent.height??.85)};}
   return {at:item.at,rotation:item.rotation??0,elevation:item.elevation??0};
 }
-export interface SpatialRoom { id: string; name: string; polygon: Point[]; arcs?: number[]; areaId?: string; entityIds?: string[]; openings?: SpatialOpening[]; media?: SpatialMedia[]; laundry?: SpatialLaundry[] }
+export interface SpatialRoom { id: string; name: string; polygon: Point[]; arcs?: number[]; areaId?: string; sauna?: boolean; entityIds?: string[]; openings?: SpatialOpening[]; media?: SpatialMedia[]; laundry?: SpatialLaundry[] }
 /**
  * The plan a level was drawn from, kept in Home Assistant under `id` to be shown under its rooms in the Studio: its size in
  * pixels, and where it lies, pixel = metre / scale + origin.

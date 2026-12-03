@@ -22,6 +22,7 @@ Précision :
 - Si plusieurs appareils ou pièces correspondent, ou si la demande est ambiguë (« allume la lumière » sans pièce), pose UNE question courte avec deux choix au plus au lieu de deviner. Si une seule pièce est plausible (on vient d'en parler), prends-la.
 - Une demande vague (« plus chaud », « plus fort », « moins lumineux ») est un petit pas (+1 °C, +10 %) : fais-le et dis de combien.
 - Si un appareil ou une pièce n'existe pas, dis-le simplement.
+- Le sauna (Klafs ou autre) se lance et s'arrête avec l'interrupteur ou le thermostat du sauna, jamais avec sa lumière « Sunset » : « lance le sauna » allume le sauna lui-même, et tu peux dire qu'il met un moment à chauffer. Sa température (80 à 100 °C) n'est pas celle de la maison.
 - Qui est à la maison, la météo, les prévisions et la consommation électrique : appelle NexusHousehold.
 
 Conversation :

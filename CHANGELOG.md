@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.61.0 — Le sauna dans Climat
+
+- **Carte Sauna.** Dans Climat, une pièce de sauna (Klafs ou autre) a sa propre carte, au lieu d’un thermostat : une jauge de chauffe avec la température actuelle, « En chauffe / Prêt / À l’arrêt », le temps restant estimé (« Prêt dans environ 12 min », calculé d’après la vitesse de montée en température), la consigne réglable par pas de 5 °C, un grand bouton **Démarrer / Arrêter**, l’éclairage (Sunset) et la durée de la séance.
+- **Sur le plan.** La pièce porte son propre badge (flamme, « En chauffe · 62 °C » ou « Prêt ») et sort de l’échelle de couleurs des pièces habitées, qui ne s’arrête plus à « ≥ 24 °C » à cause des 141 °C du sauna : elle prend une teinte braise quand elle chauffe. Sa température n’entre plus dans les pastilles de l’accueil ni dans l’écart chaud/froid de l’étage.
+- **Détection.** Automatique pour une pièce nommée « Sauna », « Sanarium » ou « Hammam » et pour les entités Klafs ; pour les autres marques (Harvia, EOS…), Studio → pièce → « Pièce de sauna ». Le sauna se pilote avec son interrupteur (ou son thermostat), sa consigne avec son entité nombre, et sa lumière à part.
+- **Notification.** Quand le sauna est prêt, une alerte apparaît dans la cloche, et l’écran le dit à voix haute si les annonces vocales sont réglées sur « Toutes ».
+- **Nexus.** « Lance le sauna » allume le sauna lui-même (pas sa lumière) ; Nexus sait que sa température n’est pas celle de la maison.
+- Vérifié par des tests unitaires ; le contrôle réel d’un Klafs (entités de l’intégration personnalisée) reste à essayer sur place.
+
 ## 0.60.0 — Multimédia : zones d’écoute, musique rangée, groupes et télécommande
 
 - **Zones d’écoute.** En haut de la page Multimédia, une ligne montre où la maison écoute : chaque lecteur, et les pièces qui jouent ensemble réunies en une seule pastille (« Salon · Sonos Arc + Cuisine », avec le nombre de pièces et la pochette). On choisit d’abord où écouter, puis quoi ; les listes de lecteurs répétées en bas de chaque onglet disparaissent.

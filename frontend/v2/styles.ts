@@ -322,6 +322,10 @@ export const nexusStyles = css`
   .media-search .btn>span:first-child{display:none}:host([layout=phone]) .media-search .btn{width:44px;padding:0}:host([layout=phone]) .media-search .btn .lb{display:none}:host([layout=phone]) .media-search .btn>span:first-child{display:inline-block}
   .lib.strip.round .li{flex-basis:92px}
   /* The remote: one body, like the one on the sofa */
+  .sauna-gauge{position:relative;display:grid;place-items:center;margin:4px auto 0;width:190px;height:190px}
+  .sauna-read{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .sauna-read b{font-size:38px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}.sauna-read small{font-size:12px;color:var(--t2)}
+  .sauna-sub{text-align:center;font-size:12px;color:var(--t2);margin:2px 0 10px}
   .dialrow{display:grid;grid-template-columns:auto minmax(0,260px) auto;justify-content:center;align-items:center;gap:14px}
   .ib.round{width:52px;height:52px;border-radius:50%}
   .cv{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;padding-bottom:10px;border-bottom:1px solid var(--mp-control-border,rgba(213,234,255,.12))}

@@ -1,6 +1,7 @@
 import type { HAState } from './models';
 import type { SpatialRoom } from './spatial';
 import { available, brightnessPercent } from './capabilities';
+import { isSaunaRoom, saunaOf, SAUNA_COLOR } from './sauna';
 import { isLaundryEntity, laundryIsRunning } from './laundry';
 
 /** What the plan shows in its rooms: lights on, temperature, doors, windows and shutters open, televisions and speakers playing. */
@@ -87,7 +88,7 @@ export function roomTemperature(room:SpatialRoom,states:Record<string,HAState>,d
 export type RoomTemperature=NonNullable<ReturnType<typeof roomTemperature>>;
 /** The coldest and the warmest room among `rooms` (a floor), compared in Celsius; undefined while none has a reading. */
 export function temperatureRange(rooms:SpatialRoom[],states:Record<string,HAState>,defaultUnit='°C'){
-  const readings=rooms.map(r=>roomTemperature(r,states,defaultUnit)).filter((t):t is RoomTemperature=>!!t);
+  const readings=rooms.filter(r=>!isSaunaRoom(r,states)).map(r=>roomTemperature(r,states,defaultUnit)).filter((t):t is RoomTemperature=>!!t);
   if(!readings.length)return undefined;
   return {low:readings.reduce((a,b)=>b.celsius<a.celsius?b:a),high:readings.reduce((a,b)=>b.celsius>a.celsius?b:a)};
 }
@@ -161,6 +162,7 @@ export function roomAmbient(room:SpatialRoom,states:Record<string,HAState>,mode:
   return palette.glow===1?ambient:{color:ambient.color,strength:ambient.strength*palette.glow};
 }
 function ambientOf(room:SpatialRoom,states:Record<string,HAState>,mode:PlanMode,unit:string,laundryActive:boolean|undefined,palette:PlanPalette):RoomAmbient{
+  if(mode==='climate'&&isSaunaRoom(room,states)){const sauna=saunaOf(room,states);return {color:SAUNA_COLOR,strength:sauna?.status==='heating'?.7:sauna?.status==='ready'?.55:0};}
   if(mode==='climate'){const t=roomTemperature(room,states,unit);return {color:t?temperatureColor(t.celsius,palette):palette.room,strength:t?.value===undefined?0:.55};}
   // A door or a window open stands out; otherwise the more its shutters let daylight in, the brighter the room.
   if(mode==='openings'){

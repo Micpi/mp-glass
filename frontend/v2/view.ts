@@ -29,6 +29,7 @@ import { voiceMedia, voiceTransfer } from './voice-media';
 import { confirmation, isVoiceRoutineRequest, parseVoiceRoutine, voiceRoutineAutomation, type VoiceRoutine, type VoiceScope } from './voice-routine';
 import { householdRequest } from './organization';
 import { AlertAnnouncements } from './announcements';
+import { HeatEstimate, isSaunaRoom, saunas, SAUNA_COLOR, type Sauna } from '../../shared/sauna';
 import { withScreenArea } from './assist';
 import { WakeGuard } from './wake-guard';
 import { isAndroid, setAndroidWake } from './native-wake';
@@ -90,7 +91,7 @@ interface PlacedRoom { room: SpatialRoom; floor: SpatialFloor }
 /** The four faces of the Multimédia page. */
 type MediaTab = 'play'|'foryou'|'rooms'|'remote';
 /** A panel opened over the page: a thermostat (or the list of them), or the covers of the house or of one room. */
-interface SubPanel { type: 'shortcuts'|'bar'|'climate'|'covers'|'routines'|'routine'|'energy'|'outdoor'|'access'|'history'|'backup'|'saver'|'users'|'guest'|'appearance'|'customize'|'educate'; id: string }
+interface SubPanel { type: 'shortcuts'|'bar'|'climate'|'covers'|'routines'|'routine'|'energy'|'outdoor'|'access'|'history'|'backup'|'saver'|'users'|'guest'|'appearance'|'customize'|'educate'|'sauna'; id: string }
 interface LogEntry { when: number; entity_id?: string; name?: string; message?: string; state?: string }
 const EXPORT_KEY = 'mp-nexus.last-export';
 const newGuest = (): GuestDraft => ({ name: '', kind: 'temporary', profile: 'read', local_only: true, until: defaultUntil() });
@@ -604,7 +605,7 @@ export class MPNexusView extends LitElement {
     const items = this.navigation.items as string[], offered = new Set<BarItem>(['media']);
     if (items.includes('lights')) offered.add('lights');
     if (items.includes('rooms')) offered.add('rooms');
-    if (this.climateIds().length) offered.add('climate');
+    if (this.climateIds().length || this.saunaList().length) offered.add('climate');
     if (this.houseCovers().length) offered.add('covers');
     if (this.securityCount()) offered.add('security');
     return offered;
@@ -946,7 +947,7 @@ export class MPNexusView extends LitElement {
     </div>`;
   }
   private format(value: number, digits = 1) { return new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(value); }
-  private temperature(room: SpatialRoom) { return roomTemperature(room, this.hass?.states ?? {}, this.hass?.config?.unit_system?.temperature ?? '°C'); }
+  private temperature(room: SpatialRoom) { if (isSaunaRoom(room, this.hass?.states ?? {})) return undefined; return roomTemperature(room, this.hass?.states ?? {}, this.hass?.config?.unit_system?.temperature ?? '°C'); }
   private humidity(room: SpatialRoom) {
     const id = roomEntityIds(room).find(e => this.state(e)?.attributes.device_class === 'humidity');
     const value = id ? finite(this.state(id)?.state) : undefined;
@@ -1000,10 +1001,11 @@ export class MPNexusView extends LitElement {
     const { room, floor } = placed, ids = roomEntityIds(room).filter(id => this.state(id));
     const quick = ids.filter(id => ['light', 'cover', 'media_player', 'climate', ...TOGGLE_DOMAINS].includes(domainOf(id)));
     const temperature = this.temperature(room), humidity = this.humidity(room), path = this.areaPath(room.areaId);
+    const sauna = this.saunaList().find(s => s.room.id === room.id);
     const reading = [temperature ? `${this.format(temperature.value)}°` : '', humidity ?? ''].filter(Boolean).join(' · ');
     const close = html`<button class="ib" aria-label=${tr('Fermer')} title=${tr('Fermer')} @click=${() => { this.room = ''; }}>${mpIcon('close', 16)}</button>`;
     return html`${where === 'sheet' ? html`<div class="grab"></div>` : nothing}
-      ${this.head(room.name, (this.plan?.floors.length ?? 0) > 1 ? floor.name : tr('Pièce'), html`${reading ? html`<span class="pill">${mpIcon('thermo', 13)}${reading}</span>` : nothing}${close}`)}
+      ${this.head(room.name, (this.plan?.floors.length ?? 0) > 1 ? floor.name : tr('Pièce'), html`${sauna ? html`<button class="pill" style=${`color:${SAUNA_COLOR}`} @click=${() => { this.sub = { type: 'sauna', id: sauna.room.id }; }}>${mpIcon('flame', 13)}${this.saunaLabel(sauna)}${sauna.current !== undefined && sauna.status !== 'off' ? ` · ${this.format(sauna.current, 0)}°` : ''}</button>` : reading ? html`<span class="pill">${mpIcon('thermo', 13)}${reading}</span>` : nothing}${close}`)}
       <div class="body">
         ${quick.length ? html`<div class="tgrid">${quick.map(id => this.tile(id, room.name))}</div>` : html`<p class="empty">${tr('Aucun équipement à piloter dans cette pièce.')}</p>`}
         <div class="acts">
@@ -1919,14 +1921,75 @@ export class MPNexusView extends LitElement {
   }
 
   // ——— Climate and covers, opened over the page ———
-  private climateIds() { return Object.keys(this.hass?.states ?? {}).filter(id => id.startsWith('climate.') && !this.setAside.has(id) && available(this.state(id))).sort((a, b) => this.name(a).localeCompare(this.name(b), locale())); }
+  private saunaList(): Sauna[] { return saunas(this.placedAll.map(p => p.room), this.hass?.states ?? {}).filter(s => !s.ids.every(id => this.setAside.has(id))); }
+  private saunaOwned(): Set<string> { return new Set(this.saunaList().flatMap(s => [s.power, s.thermometer, s.setpoint].filter((id): id is string => !!id))); }
+  private climateIds() { const owned = this.saunaOwned(); return Object.keys(this.hass?.states ?? {}).filter(id => id.startsWith('climate.') && !owned.has(id) && !this.setAside.has(id) && available(this.state(id))).sort((a, b) => this.name(a).localeCompare(this.name(b), locale())); }
+  private heatEstimates = new Map<string, HeatEstimate>();
+  private saunaLabel(sa: Sauna) { return sa.status === 'unavailable' ? tr('Sauna indisponible') : sa.status === 'off' ? tr('À l’arrêt') : sa.status === 'ready' ? tr('Prêt') : tr('En chauffe'); }
+  private saunaEta(sa: Sauna) {
+    let estimate = this.heatEstimates.get(sa.room.id);
+    if (!estimate) this.heatEstimates.set(sa.room.id, estimate = new HeatEstimate());
+    return estimate.update(sa, Date.now());
+  }
+  private saunaSession(sa: Sauna) {
+    const since = sa.power && sa.status !== 'off' && sa.status !== 'unavailable' ? Date.parse(String(this.state(sa.power)?.last_changed ?? '')) : NaN;
+    return Number.isFinite(since) ? Math.max(0, Math.round((Date.now() - since) / 60_000)) : undefined;
+  }
+  private saunaToggle(sa: Sauna) {
+    const id = sa.power;
+    if (!id) return;
+    const on = sa.status === 'heating' || sa.status === 'ready', domain = domainOf(id);
+    if (domain === 'climate') {
+      const modes = Array.isArray(this.state(id)?.attributes.hvac_modes) ? (this.state(id)!.attributes.hvac_modes as unknown[]).map(String) : [];
+      this.call('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: on ? 'off' : (['heat', 'auto', 'heat_cool'].find(m => modes.includes(m)) ?? 'heat') });
+    } else this.call(domain, on ? 'turn_off' : 'turn_on', { entity_id: id });
+  }
+  private saunaSetpoint(sa: Sauna, value: number) {
+    const id = sa.setpoint;
+    if (!id) return;
+    const clamped = Math.min(sa.max, Math.max(sa.min, Math.round(value)));
+    if (id.startsWith('climate.')) this.call('climate', 'set_temperature', { entity_id: id, temperature: clamped });
+    else this.call(domainOf(id), 'set_value', { entity_id: id, value: clamped });
+  }
+  /** A row of the Climat list: the sauna, with what it does now. */
+  private saunaSummary(sa: Sauna) {
+    const eta = this.saunaEta(sa), reading = sa.current !== undefined && sa.status !== 'off' ? `${this.format(sa.current, 0)} °C` : '';
+    const detail = [this.saunaLabel(sa), reading, sa.status === 'heating' && eta ? tr('Prêt dans environ {n} min', { n: eta }) : ''].filter(Boolean).join(' · ');
+    return html`<div class="sg"><button class="rw" @click=${() => { this.sub = { type: 'sauna', id: sa.room.id }; }}><span class="ib" style=${sa.status === 'off' || sa.status === 'unavailable' ? '' : `color:${SAUNA_COLOR}`}>${mpIcon('flame', 16)}</span><div><b>${sa.room.name}</b><small>${detail}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button></div>`;
+  }
+  /** The sauna is started, waited for and stopped, not regulated: a gauge, one big button, its light and its session. */
+  private saunaPanel(roomId: string) {
+    const close = () => { this.sub = undefined; };
+    const sa = this.saunaList().find(s => s.room.id === roomId);
+    if (!sa) return html`${this.head(tr('Sauna'), tr('Sauna et bien-être'), nothing, close)}<div class="body"><p class="empty">${tr('Sauna indisponible')}</p></div>`;
+    const on = sa.status === 'heating' || sa.status === 'ready', eta = this.saunaEta(sa), session = this.saunaSession(sa);
+    const share = on && sa.current !== undefined && sa.target ? Math.max(0, Math.min(1, (sa.current - 20) / (sa.target - 20))) : 0;
+    const radius = 70, length = 2 * Math.PI * radius;
+    const tone = sa.status === 'ready' ? 'var(--ok,#7de0b0)' : SAUNA_COLOR;
+    const light = sa.light && this.state(sa.light);
+    return html`${this.head(sa.room.name, tr('Sauna et bien-être'), nothing, close)}<div class="body">
+      ${this.layout === 'phone' && this.plan ? this.banner(120, this.viewer({ key: 'sauna', focus: sa.room.id, quiet: true, layer: 'climate' })) : nothing}
+      <div class="sauna-gauge" role="img" aria-label=${`${this.saunaLabel(sa)} ${sa.current !== undefined ? `${this.format(sa.current, 0)} °C` : ''}`}>
+        <svg viewBox="0 0 180 180" width="190" height="190"><circle cx="90" cy="90" r=${radius} fill="none" stroke="rgba(213,234,255,.14)" stroke-width="10"/><circle cx="90" cy="90" r=${radius} fill="none" stroke=${tone} stroke-width="10" stroke-linecap="round" stroke-dasharray=${`${(share * length).toFixed(1)} ${length.toFixed(1)}`} transform="rotate(-90 90 90)" style="transition:stroke-dasharray .8s ease;filter:drop-shadow(0 0 8px ${tone})"/></svg>
+        <div class="sauna-read"><span class="ib" style=${`color:${on ? tone : 'inherit'}`}>${mpIcon('flame', 18)}</span><b>${sa.current !== undefined ? `${this.format(sa.current, 0)}°` : '—'}</b><small>${this.saunaLabel(sa)}</small></div>
+      </div>
+      <p class="sauna-sub">${[sa.status === 'heating' && eta ? tr('Prêt dans environ {n} min', { n: eta }) : '', sa.target !== undefined ? tr('Consigne {n} °C', { n: this.format(sa.target, 0) }) : '', session !== undefined && on ? tr('Séance : {n} min', { n: session }) : ''].filter(Boolean).join(' · ')}</p>
+      ${sa.setpoint && sa.target !== undefined ? html`<div class="dialrow" style="grid-template-columns:auto auto auto">
+        <button class="ib round" aria-label=${tr('Baisser la température du sauna')} ?disabled=${sa.target <= sa.min} @click=${() => this.saunaSetpoint(sa, sa.target! - 5)}>${mpIcon('minus', 20)}</button>
+        <b style="font-size:22px;min-width:64px;text-align:center">${this.format(sa.target, 0)} °C</b>
+        <button class="ib round" aria-label=${tr('Monter la température du sauna')} ?disabled=${sa.target >= sa.max} @click=${() => this.saunaSetpoint(sa, sa.target! + 5)}>${mpIcon('plus', 20)}</button></div>` : nothing}
+      ${sa.power ? html`<button class="btn big primary" ?disabled=${sa.status === 'unavailable'} @click=${() => this.saunaToggle(sa)}>${mpIcon('power', 18)}${on ? tr('Arrêter') : tr('Démarrer')}</button>` : nothing}
+      ${light ? html`<div class="rlab">${tr('Éclairage')}</div><div class="tgrid">${this.tile(sa.light!, sa.room.name)}</div>` : nothing}
+    </div>`;
+  }
   /** A thermostat as the room uses it: the dial of its setpoint, its modes, its fan and its presets. */
   private climatePanel(id: string) {
     const close = () => { this.sub = undefined; };
     if (!id || !this.state(id)) {
-      const ids = this.climateIds();
+      const ids = this.climateIds(), saunaRows = this.saunaList();
       return html`${this.head(tr('Climat'), tr('Toute la maison'), nothing, close)}<div class="body">
-        ${ids.length ? html`<div class="sg">${ids.map(c => { const s = this.state(c); return html`<button class="rw" @click=${() => { this.sub = { type: 'climate', id: c }; }}><span class="ib">${mpIcon(entityIcon(c, s), 16)}</span><div><b>${this.name(c)}</b><small>${stateLabel(c, s)} · ${stateDetail(c, s)}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`; })}</div>` : html`<p class="empty">${tr('Aucun thermostat détecté pour le moment.')}</p>`}
+        ${saunaRows.map(sa => this.saunaSummary(sa))}
+        ${ids.length ? html`<div class="sg">${ids.map(c => { const s = this.state(c); return html`<button class="rw" @click=${() => { this.sub = { type: 'climate', id: c }; }}><span class="ib">${mpIcon(entityIcon(c, s), 16)}</span><div><b>${this.name(c)}</b><small>${stateLabel(c, s)} · ${stateDetail(c, s)}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`; })}</div>` : (saunaRows.length ? nothing : html`<p class="empty">${tr('Aucun thermostat détecté pour le moment.')}</p>`)}
       </div>`;
     }
     const state = this.state(id)!, a = state.attributes, room = this.placedAll.find(p => roomEntityIds(p.room).includes(id));
@@ -1981,7 +2044,7 @@ export class MPNexusView extends LitElement {
   }
   private subPanel() {
     const sub = this.sub!;
-    const body = sub.type === 'shortcuts' ? this.shortcutsPanel() : sub.type === 'bar' ? this.barPanel() : sub.type === 'climate' ? this.climatePanel(sub.id) : sub.type === 'covers' ? this.coversPanel(sub.id) : sub.type === 'routines' ? this.routinesPanel() : sub.type === 'routine' ? this.routinePanel()
+    const body = sub.type === 'shortcuts' ? this.shortcutsPanel() : sub.type === 'bar' ? this.barPanel() : sub.type === 'climate' ? this.climatePanel(sub.id) : sub.type === 'sauna' ? this.saunaPanel(sub.id) : sub.type === 'covers' ? this.coversPanel(sub.id) : sub.type === 'routines' ? this.routinesPanel() : sub.type === 'routine' ? this.routinePanel()
       : sub.type === 'energy' ? this.energyPanel() : sub.type === 'outdoor' ? this.outdoorPanel() : sub.type === 'access' ? this.accessPanel() : sub.type === 'history' ? this.historyPanel() : sub.type === 'backup' ? this.backupPanel() : sub.type === 'users' ? this.usersPanel() : sub.type === 'guest' ? this.guestPanel() : sub.type === 'appearance' ? this.appearancePanel() : sub.type === 'customize' ? this.customizePanel() : sub.type === 'educate' ? this.educatePanel() : this.saverPanel();
     return html`<section class=${`${this.layout === 'phone' ? 'main' : 'side'} panel card glass`}>${body}</section>`;
   }
@@ -2010,15 +2073,19 @@ export class MPNexusView extends LitElement {
     return html`<div class="rlab">${tr('À la maison')}</div><div class="who row">${all.map((p, i) => html`<button class=${`p ${p.home ? '' : 'away'}`} @click=${() => { this.detail = p.id; }}>${this.avatar(p, 44, i)}<i class="d"></i><small>${p.name.split(/\s+/)[0]}</small></button>`)}</div>`;
   }
   private roomOfEntity = (id: string) => this.placedAll.find(p => roomEntityIds(p.room).includes(id))?.room.name;
-  private get alerts(): Alert[] { return houseAlerts(this.hass?.states ?? {}, this.roomOfEntity); }
+  private get alerts(): Alert[] {
+    const states = this.hass?.states ?? {};
+    const ready = this.saunaList().filter(s => s.status === 'ready' && s.power).map((s): Alert => ({ key: `sauna|${s.power}|${states[s.power!]?.last_changed ?? ''}`, level: 'house', kind: 'sauna', entity: s.power!, room: s.room.name }));
+    return [...houseAlerts(states, this.roomOfEntity), ...ready];
+  }
   private checkAnnouncements() {
     if (this.announceMode === 'off' || !this.hass) { this.announcements.reset(); return; }
     const alerts = this.alerts.filter(a => this.announceMode === 'all' || a.level === 'alarm');
     const ready = document.visibilityState === 'visible' && !this.overlay && !this.announcementSpeech && this.voicePrefs.speak !== 'off' && !(this.prefs.quietNight && inQuietHours());
     const alert = this.announcements.next(alerts, Date.now(), ready);
     if (!alert) return;
-    const message = alert.kind === 'battery' ? tr('Batterie faible') : alert.kind === 'heating-open' ? tr('En marche avec une fenêtre ouverte') : alert.kind === 'open' ? tr('Ouvert') : alert.kind === 'unlocked' ? tr('Déverrouillé') : alert.kind === 'update' ? tr('Mise à jour disponible') : tr('Alerte');
-    const speech = this.announcementSpeech = speakOnDevice(`${message} : ${this.name(alert.entity)}.`, locale());
+    const message = alert.kind === 'battery' ? tr('Batterie faible') : alert.kind === 'heating-open' ? tr('En marche avec une fenêtre ouverte') : alert.kind === 'open' ? tr('Ouvert') : alert.kind === 'unlocked' ? tr('Déverrouillé') : alert.kind === 'update' ? tr('Mise à jour disponible') : alert.kind === 'sauna' ? tr('Le sauna est prêt') : tr('Alerte');
+    const speech = this.announcementSpeech = speakOnDevice(alert.kind === 'sauna' ? `${message}.` : `${message} : ${this.name(alert.entity)}.`, locale());
     void speech.done.then(() => { if (this.announcementSpeech === speech) this.announcementSpeech = undefined; });
   }
   private headerActions() {
@@ -2112,7 +2179,7 @@ export class MPNexusView extends LitElement {
     }
     if (language() === 'fr' && wantsHouseSummary(text)) {
       const report = houseSummary(hass.states, this.alerts);
-      const descriptions: Record<Alert['kind'], string> = { alarm: 'alarme détectée', open: 'ouvert', unlocked: 'serrure non verrouillée', battery: 'batterie faible', 'heating-open': 'chauffage ou climatisation en marche avec une ouverture', update: 'mise à jour disponible' };
+      const descriptions: Record<Alert['kind'], string> = { sauna: 'sauna prêt', alarm: 'alarme détectée', open: 'ouvert', unlocked: 'serrure non verrouillée', battery: 'batterie faible', 'heating-open': 'chauffage ou climatisation en marche avec une ouverture', update: 'mise à jour disponible' };
       const details = report.alerts.slice(0, 4).map(a => `${this.name(a.entity)} : ${descriptions[a.kind]}${a.room ? `, ${a.room}` : ''}`);
       const messages = [report.lights ? `${report.lights} lumière${report.lights > 1 ? 's sont allumées' : ' est allumée'}.` : 'Aucune lumière allumée signalée.'];
       if (details.length) messages.push(`Points à vérifier : ${details.join(' ; ')}${report.alerts.length > details.length ? ` ; et ${report.alerts.length - details.length} autre(s)` : ''}.`);
@@ -2214,8 +2281,8 @@ export class MPNexusView extends LitElement {
     const groups: [AlertLevel, 'Alarmes'|'Sécurité'|'Maison'|'Infos'][] = [['alarm', 'Alarmes'], ['security', 'Sécurité'], ['house', 'Maison'], ['info', 'Infos']];
     const row = (a: Alert) => {
       const s = states[a.entity], name = this.name(a.entity), when = since(s);
-      const detail = a.kind === 'battery' ? tr('Batterie faible · {n} %', { n: this.format(a.value ?? 0, 0) }) : a.kind === 'heating-open' ? tr('En marche avec une fenêtre ouverte') : a.kind === 'update' ? tr('Mise à jour disponible') : stateLabel(a.entity, s);
-      const icon: MPIconName = a.kind === 'alarm' ? 'alarm' : a.kind === 'open' ? 'window' : a.kind === 'unlocked' ? 'lock' : a.kind === 'battery' ? 'battery' : a.kind === 'heating-open' ? 'thermo' : 'download';
+      const detail = a.kind === 'battery' ? tr('Batterie faible · {n} %', { n: this.format(a.value ?? 0, 0) }) : a.kind === 'heating-open' ? tr('En marche avec une fenêtre ouverte') : a.kind === 'update' ? tr('Mise à jour disponible') : a.kind === 'sauna' ? tr('Le sauna est prêt') : stateLabel(a.entity, s);
+      const icon: MPIconName = a.kind === 'alarm' ? 'alarm' : a.kind === 'open' ? 'window' : a.kind === 'unlocked' ? 'lock' : a.kind === 'battery' ? 'battery' : a.kind === 'heating-open' ? 'thermo' : a.kind === 'sauna' ? 'flame' : 'download';
       return html`<div class=${`al ${a.level} ${fresh.has(a.key) ? 'new' : ''}`}><span class="ib">${mpIcon(icon, 16)}</span><div><b>${name}</b><small>${[detail, a.room ?? '', a.kind === 'battery' ? '' : when ?? ''].filter(Boolean).join(' · ')}</small></div>
         ${a.kind === 'heating-open' ? html`<button class="pill" @click=${() => this.call('climate', 'set_hvac_mode', { entity_id: a.entity, hvac_mode: 'off' })}>${tr('Couper')}</button>` : a.kind === 'update' && this.hass?.user?.is_admin ? html`<a class="pill" href="/config/updates">${tr('Voir')}</a>` : html`<button class="pill" @click=${() => { this.detail = a.entity; }}>${tr('Voir')}</button>`}</div>`;
     };

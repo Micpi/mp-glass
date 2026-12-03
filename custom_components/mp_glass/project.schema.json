@@ -691,6 +691,9 @@
                       "minLength": 1,
                       "maxLength": 255
                     },
+                    "sauna": {
+                      "type": "boolean"
+                    },
                     "entityIds": {
                       "type": "array",
                       "maxItems": 12,

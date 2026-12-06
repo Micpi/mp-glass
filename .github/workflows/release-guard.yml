@@ -30,9 +30,18 @@ jobs:
             || { echo "::error::the committed www/ bundle was not rebuilt for $tag — HACS would serve an older frontend"; exit 1; }
           grep -q "^## $tag\b" CHANGELOG.md || { echo "::error file=CHANGELOG.md::no \"## $tag\" section"; exit 1; }
           echo "$GITHUB_REF_NAME serves $tag."
-      - name: The tagged commit is on main
+      - name: Check the release branch
         run: |
           set -euo pipefail
+          beta='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta\.(0|[1-9][0-9]*)$'
+          if [[ "$GITHUB_REF_NAME" =~ $beta ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+              jq -e '.release.prerelease == true' "$GITHUB_EVENT_PATH" >/dev/null
+            fi
+            git fetch --quiet origin refs/heads/beta/climat-v15
+            git merge-base --is-ancestor HEAD FETCH_HEAD
+            exit
+          fi
           git fetch --quiet origin main
           git merge-base --is-ancestor HEAD origin/main \
             || { echo "::error::this tag is not on main — push main before creating a release (npm run release does it in the right order)"; exit 1; }

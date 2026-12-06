@@ -1,0 +1,48 @@
+name: Publish HACS beta
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Beta tag (vX.Y.Z-beta.N)'
+        required: true
+        type: string
+      sha:
+        description: 'Reviewed full commit SHA on beta/climat-v15'
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: hacs-beta-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Micpi/mp-glass'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      SHA: ${{ inputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate and package committed integration
+        run: |
+          bash scripts/check-beta-release.sh "$TAG" "$SHA"
+          git archive --format=zip --output=mp_glass.zip "$SHA" custom_components/mp_glass
+          unzip -tq mp_glass.zip
+      - name: Publish verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          stable=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id)
+          if ! git show-ref --verify --quiet "refs/tags/$TAG"; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA"
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$SHA"
+          gh release create "$TAG" mp_glass.zip --verify-tag --prerelease --latest=false --title "MP Nexus $TAG" --notes "Préversion HACS de la carte thermostat du plan Climat."
+          gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)' | grep -Fx true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id)" = "$stable"

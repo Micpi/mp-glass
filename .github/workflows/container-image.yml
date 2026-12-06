@@ -3,6 +3,12 @@ name: MP Nexus Synology image
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/beta-release.yml'
+      - '.github/workflows/release-guard.yml'
+      - '.github/workflows/desktop-apps.yml'
+      - '.github/workflows/container-image.yml'
+      - 'scripts/check-beta-release.sh'
   workflow_dispatch:
 
 permissions:

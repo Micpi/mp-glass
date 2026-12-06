@@ -12,6 +12,7 @@ permissions:
   contents: write
 jobs:
   windows:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +47,7 @@ jobs:
           - runner: macos-15-intel
             rid: osx-x64
             arch: Intel
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4

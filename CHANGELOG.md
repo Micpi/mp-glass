@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.61.1-beta.1 — Carte thermostat du plan Climat
+
+Préversion publique prévue pour HACS. Le plan ouvre la carte du thermostat sélectionné avec consigne glissable, historique, ventilation et programme hebdomadaire. Validation sur équipements simulés.
+
 ## 0.61.0 — Le sauna dans Climat
 
 - **Carte Sauna.** Dans Climat, une pièce de sauna (Klafs ou autre) a sa propre carte, au lieu d’un thermostat : une jauge de chauffe avec la température actuelle, « En chauffe / Prêt / À l’arrêt », le temps restant estimé (« Prêt dans environ 12 min », calculé d’après la vitesse de montée en température), la consigne réglable par pas de 5 °C, un grand bouton **Démarrer / Arrêter**, l’éclairage (Sunset) et la durée de la séance.

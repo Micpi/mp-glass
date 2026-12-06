@@ -99,5 +99,6 @@ test('the climate popup keeps the equipment state colours inside the shared glas
   const popup = viewer.locator('dialog.equipment-popup');
   await expect(popup).toBeVisible();
   await expect(popup.locator('header .equipment-hvac-icon')).toHaveCSS('color', 'rgb(124, 232, 255)');
-  await expect(popup.locator('.ambient-item .equipment-hvac-icon')).toHaveCSS('color', 'rgb(124, 232, 255)');
+  await expect(popup.locator('mp-room-thermostat mp-nexus-thermal-window')).toBeVisible();
+  await expect(popup.getByRole('slider', { name: 'Consigne' })).toBeVisible();
 });

@@ -1,5 +1,8 @@
 name: Publish HACS beta
 on:
+  push:
+    branches: [main]
+    paths: ['.github/releases/hacs-beta.json']
   workflow_dispatch:
     inputs:
       tag:
@@ -30,7 +33,13 @@ jobs:
           persist-credentials: false
       - name: Verify candidate and package committed integration
         run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            TAG=$(jq -er '.tag | strings' .github/releases/hacs-beta.json)
+            SHA=$(jq -er '.sha | strings' .github/releases/hacs-beta.json)
+          fi
           bash scripts/check-beta-release.sh "$TAG" "$SHA"
+          printf 'TAG=%s\nSHA=%s\n' "$TAG" "$SHA" >> "$GITHUB_ENV"
           git archive --format=zip --output=mp_glass.zip "$SHA" custom_components/mp_glass
           unzip -tq mp_glass.zip
       - name: Publish verified prerelease

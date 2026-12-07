@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths-ignore:
+      - '.github/releases/hacs-beta.json'
       - '.github/workflows/beta-release.yml'
       - '.github/workflows/release-guard.yml'
       - '.github/workflows/desktop-apps.yml'

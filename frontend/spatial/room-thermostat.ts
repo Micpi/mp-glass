@@ -39,7 +39,7 @@ export class MPRoomThermostat extends LitElement {
     summary::-webkit-details-marker{display:none}summary small{margin-left:auto;color:var(--mp-text-secondary,#a9c2de)}
     details[open] summary .drop{transform:rotate(180deg)}
     .fan-disclosure summary{padding:0 6px;font-weight:630;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.fan-disclosure summary .air-icon,.fan-disclosure summary .drop{color:#a7d7ef;display:grid;place-items:center}
-    .fan-shell{position:relative;isolation:isolate;overflow:hidden;padding:14px 14px 11px;margin:0 0 5px;border:1px solid #58779b;border-radius:16px;background:var(--thermal-fan-surface,radial-gradient(ellipse at 86% 28%,#2b5275 0,#223859 32%,#182843 57%,#151d35 100%))}
+    .fan-shell{position:relative;isolation:isolate;overflow:hidden;padding:14px 14px 11px;margin:0 0 5px;border:1px solid var(--mp-control-border,#58779b);border-radius:16px;background:var(--mp-control-background,#182843)}
     .fan-art{position:absolute;z-index:-1;pointer-events:none;width:222px;height:222px;right:-27px;top:-42px;opacity:.76;filter:drop-shadow(0 0 9px #79d4ff40)}
     .fan-art .rotor{transform-box:view-box;transform-origin:center;animation:rotate var(--spin,3.4s) linear infinite;animation-play-state:paused}
     .fan-disclosure[open] .fan-shell[data-running] .rotor{animation-play-state:running}
@@ -51,7 +51,7 @@ export class MPRoomThermostat extends LitElement {
     .fan-value{font-size:clamp(20px,5.6vw,27px);font-weight:720;letter-spacing:-.04em;line-height:1.15;margin:7px 0 2px;overflow-wrap:anywhere}
     .fan-note{display:block;color:#cadbef;font-size:11px;line-height:1.35}
     .fan{display:flex;flex-wrap:wrap;gap:2px;background:rgba(127,196,226,.09);border-radius:11px;margin:0 0 4px}
-    .fan-shell .fan{margin:16px 0 0;background:var(--thermal-fan-controls,linear-gradient(180deg,#19354eea,#142a42ed));backdrop-filter:blur(8px)}
+    .fan-shell .fan{margin:16px 0 0;background:var(--mp-control-background,#142a42ed);backdrop-filter:blur(8px)}
     .fan button{position:relative;flex:1 1 56px;font-size:12px;padding:0 5px;color:#c4d7e9;overflow-wrap:anywhere}
     .fan-shell .fan button{font-weight:610}
     .fan button[aria-pressed=true]{color:#e2f6ff}.fan button[aria-pressed=true]::after{color:#9fe8ff;box-shadow:0 0 7px #8ee6ffa0;bottom:7px}

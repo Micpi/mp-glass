@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.61.1-beta.4 — Fond du popup Climat
+
+- Le popup Climat et son volet Ventilation reprennent le verre et les fonds de commande du thème Nexus actif.
+
 ## 0.61.1-beta.3 — Flux et ventilation
 
 - Le souffle dépasse la barre de consigne et s’estompe en chauffage et en climatisation.

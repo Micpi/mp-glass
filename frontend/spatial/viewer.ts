@@ -16,7 +16,7 @@ import { climateActionMode, entityLabel, COVER_STATES, HVAC, hvacIcon, kindOf, K
 import '../detail';
 import { defineElement } from '../registry';
 import type { CameraView, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
-import { isSaunaRoom, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
+import { isSaunaRoom, isSaunaThermostat, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
 import { canCover, canMedia, coverClosed, coverOpen, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, roomAmbient, roomEntityIds, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 
 interface EquipmentInfo { name:string;room:SpatialRoom;icon:MPIconName;entityIds:string[];laundry?:boolean;group?:PlanMode;items?:EquipmentEntry[];climate?:ClimateAppearance }
@@ -1066,7 +1066,7 @@ export class MPSpatialViewer extends LitElement {
   private thermostatIds(info:EquipmentInfo):string[]{
     const states=this.hass?.states??{};
     if((info.group??this.equipmentReturn)!=='climate'||isSaunaRoom(info.room,states))return [];
-    return info.entityIds.filter(id=>id.startsWith('climate.')&&!!states[id]);
+    return info.entityIds.filter(id=>id.startsWith('climate.')&&!!states[id]&&!isSaunaThermostat(states[id]!,info.room,states));
   }
   private equipmentPopup(){
     const info=this.equipmentInfo();if(!info)return nothing;
@@ -1088,7 +1088,8 @@ export class MPSpatialViewer extends LitElement {
   /** The detail window of the device touched, drawn again on every state Home Assistant sends while it stays open. */
   private detailWindow() {
     if(!this.detail||!this.hass) return nothing;
-    return html`<mp-glass-detail .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${()=>{this.detail='';}}></mp-glass-detail>`;
+    const room=this.plan?.floors.flatMap(floor=>floor.rooms).find(room=>roomEntityIds(room).includes(this.detail));
+    return html`<mp-glass-detail .room=${room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${()=>{this.detail='';}}></mp-glass-detail>`;
   }
   private lightsStat(total: number, on: number) {
     return html`<div class="stat ${on?'warm':''}"><small>${tr('Lumières')}</small><strong>${on}<em> / ${total}</em></strong><span>${tr('allumée|allumées',{n:on})}</span></div>`;

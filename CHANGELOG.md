@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.1-beta.5 — Thermostats unifiés
+
+- La carte animée du plan est aussi accessible depuis Climat, les raccourcis et les détails des appareils. Chaque thermostat conserve ses commandes compatibles, son historique et sa programmation Nexus.
+- La carte dédiée au Sauna reste disponible.
+
 ## 0.61.1-beta.4 — Fond du popup Climat
 
 - Le popup Climat et son volet Ventilation reprennent le verre et les fonds de commande du thème Nexus actif.

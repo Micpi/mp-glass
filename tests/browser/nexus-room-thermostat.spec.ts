@@ -25,6 +25,10 @@ test('a single thermostat opens directly inside the room climate pop-up', async 
     .locator('.mode-symbol').evaluate(e => getComputedStyle(e, '::before').opacity);
   expect(await modeGlow('Climatisation')).toBe('1');
   expect(await modeGlow('Chauffage')).toBe('0');
+  const cool = card.locator('[data-air=cool]');
+  await expect(cool.locator('.air-streams')).toHaveAttribute('mask', 'url(#air-mask)');
+  const coolTip = await cool.locator('.mote').first().evaluate(path => (path as SVGPathElement).getPointAtLength((path as SVGPathElement).getTotalLength()).x);
+  expect(coolTip).toBeLessThan(Number(await cool.getAttribute('data-air-end')));
   await page.screenshot({path:'/tmp/mp-nexus-room-thermostat-preview.png'});
   await expect(popup.locator(':scope > header')).toContainText('Cuisine');
   await expect(popup.locator('.ambient-list')).toHaveCount(0);
@@ -98,7 +102,7 @@ test('the room popup animates heating demand when the thermostat has no hvac_act
     hass.states['climate.cuisine'] = {
       entity_id: 'climate.cuisine',
       state: 'heat',
-      attributes: { current_temperature: 19.1, temperature: 24, min_temp: 7, max_temp: 35, hvac_modes: ['off', 'heat'], supported_features: 393 },
+      attributes: { current_temperature: 19.1, temperature: 24, min_temp: 7, max_temp: 35, hvac_modes: ['off', 'heat'], fan_modes: ['low', 'high'], fan_mode: 'high', supported_features: 393 },
     };
   });
   const nexus = page.locator('mp-nexus-view-v2');
@@ -108,4 +112,14 @@ test('the room popup animates heating demand when the thermostat has no hvac_act
   const card = viewer.locator('dialog.thermal-popup mp-room-thermostat');
   await expect(card.locator('[data-air=heat] .mote').first()).toHaveCSS('animation-play-state', 'running');
   await expect(card.getByText('En chauffe', { exact: true })).toHaveCount(0);
+  const heat = card.locator('[data-air=heat]');
+  await expect(heat.locator('.air-streams')).toHaveAttribute('mask', 'url(#air-mask)');
+  const heatTip = await heat.locator('.mote').first().evaluate(path => (path as SVGPathElement).getPointAtLength((path as SVGPathElement).getTotalLength()).x);
+  expect(heatTip).toBeGreaterThan(Number(await heat.getAttribute('data-air-end')));
+  await card.locator('.fan-disclosure summary').click();
+  await expect(card.getByText('Souffle estimé')).toBeVisible();
+  await expect(card.locator('.rotor')).toHaveCSS('animation-play-state', 'running');
+  await card.getByRole('group', {name:'Mode',exact:true}).getByRole('button',{name:'Arrêt',exact:true}).click();
+  await expect(card.locator('[data-air]')).toHaveCount(0);
+  await expect(card.locator('.rotor')).toHaveCSS('animation-play-state', 'paused');
 });

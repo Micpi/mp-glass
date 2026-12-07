@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.1-beta.3 — Flux et ventilation
+
+- Le souffle dépasse la barre de consigne et s’estompe en chauffage et en climatisation.
+- Le ventilateur s’anime aussi pendant une demande estimée si le thermostat ne fournit pas son état réel.
+
 ## 0.61.1-beta.2 — Animation du souffle
 
 - Anime la demande de chauffage ou de climatisation selon l’écart à la consigne quand le thermostat ne fournit pas `hvac_action`.

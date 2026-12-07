@@ -21,6 +21,7 @@ export const PLAN = {
   'Température ambiante': ['Room temperature', 'Температура в комнате'],
   'Ambiante': ['Room temp.', 'В комнате'],
   'Auto': ['Auto', 'Авто'],
+  'Souffle estimé': ['Estimated airflow', 'Предполагаемый обдув'],
   'Souffle en cours': ['Fan running', 'Вентилятор работает'],
   'Plusieurs modes actifs': ['Several active modes', 'Несколько активных режимов'],
   '{on} sur {total} allumées': ['{on} of {total} on', '{on} из {total} включены'],

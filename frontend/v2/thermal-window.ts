@@ -209,6 +209,8 @@ export class MpNexusThermalWindow extends LitElement {
     const blue = m.targets.high !== undefined || m.mode === 'cool' || cool;
     const comfortLeft = shades ? xLow : THERMAL_LEFT, comfortRight = blue ? xHigh : THERMAL_RIGHT;
     const activeX = warm ? 31 : 369, direction = warm ? 1 : -1;
+    const airTip = air ? Math.max(THERMAL_LEFT, Math.min(THERMAL_RIGHT, air.end + direction * 48)) : undefined;
+    const fadeAir = airTip !== undefined && airTip !== air?.end;
     const airLabel = (warm ? heatLabel : coolLabel)[locale().startsWith('fr') ? 'fr' : 'en'];
     const field = (name: string, color: string, phase: number) => svg`<g class="field-mesh" clip-path=${`url(#${name})`} stroke=${color} pointer-events="none">
       ${FIELD_MESH[phase]!.map(w => svg`<path d=${w.d} fill="none" stroke-width=${w.stroke} opacity=${w.opacity}/>`)}
@@ -228,6 +230,14 @@ export class MpNexusThermalWindow extends LitElement {
           <clipPath id="bounds"><rect x="18" y="46" width="364" height="178" rx="14"/></clipPath>
           <linearGradient id="warm"><stop stop-color="#ff9455" stop-opacity=".04"/><stop offset="1" stop-color="#ff9455" stop-opacity=".34"/></linearGradient>
           <linearGradient id="cool"><stop stop-color="#77dcff" stop-opacity=".33"/><stop offset="1" stop-color="#77dcff" stop-opacity=".03"/></linearGradient>
+          ${air && fadeAir ? svg`
+            <linearGradient id="air-fade" gradientUnits="userSpaceOnUse" x1=${air.end} x2=${airTip} y1="0" y2="0">
+              <stop stop-color="white"/><stop offset=".45" stop-color="white" stop-opacity=".55"/>
+              <stop offset="1" stop-color="white" stop-opacity="0"/>
+            </linearGradient>
+            <mask id="air-mask" maskUnits="userSpaceOnUse" x="18" y="46" width="364" height="178">
+              <rect x="18" y="46" width="364" height="178" fill="url(#air-fade)"/>
+            </mask>` : nothing}
           <radialGradient id="orb"><stop stop-color=${ambientTone} stop-opacity=".18"/><stop offset=".34" stop-color=${ambientTone} stop-opacity=".34"/><stop offset=".59" stop-color=${ambientTone} stop-opacity=".30"/><stop offset="1" stop-color=${ambientTone} stop-opacity="0"/></radialGradient>
           <radialGradient id="reading-caption-depth"><stop stop-color="#151a30" stop-opacity=".99"/><stop offset=".58" stop-color="#151a30" stop-opacity=".90"/><stop offset=".82" stop-color=${tone} stop-opacity=".16"/><stop offset="1" stop-color=${ambientTone} stop-opacity="0"/></radialGradient>
           <radialGradient id="reading-depth"><stop stop-color="#0d1426" stop-opacity=".95"/><stop offset=".62" stop-color="#0d1426" stop-opacity=".74"/><stop offset="1" stop-color="#0d1426" stop-opacity="0"/></radialGradient>
@@ -248,14 +258,16 @@ export class MpNexusThermalWindow extends LitElement {
         ${air && Math.abs(air.end - air.start) > 1 ? svg`<g data-air=${m.action} data-air-end=${air.end} aria-hidden="true" pointer-events="none">
           ${Math.abs(air.end-air.start) >= 92 ? svg`<path d=${`M${activeX} 61l${direction*4} 4l${-direction*4} 4m${direction*7} -8l${direction*4} 4l${-direction*4} 4`} fill="none" stroke=${tone} stroke-width="1.25"/>
             <text x=${activeX+direction*15} y="68" text-anchor=${warm ? 'start' : 'end'} fill=${tone} font-size="9" font-weight="700" letter-spacing=".55">${airLabel}</text>` : nothing}
-          ${[0, 1, 2, 3, 4, 5, 6].map(i => {
+          <g class="air-streams" mask=${fadeAir ? "url(#air-mask)" : nothing}>${[0, 1, 2, 3, 4, 5, 6].map(i => {
             const y = 78 + i * 18, spread = (i - 3) * Math.min(6, Math.abs(air.end - air.start) * .08);
             const dx = air.end - air.start;
-            const path = `M${air.start} ${y} C${air.start + dx * .32} ${y} ${air.start + dx * .65} ${y + spread} ${air.end} ${y + spread}`;
+            const tail = (airTip ?? air.end) - air.end;
+            const path = `M${air.start} ${y} C${air.start + dx * .32} ${y} ${air.start + dx * .65} ${y + spread} ${air.end} ${y + spread}` +
+              (fadeAir ? ` q${tail * .55} 0 ${tail} ${spread * .28}` : '');
             return svg`<path d=${path} stroke=${tone} fill="none" stroke-width="7" stroke-linecap="round" opacity=".075"/>
               <path d=${path} stroke=${tone} fill="none" stroke-width=${i % 2 ? ".7" : "1.1"} opacity=${i % 2 ? ".38" : ".62"}/>
               ${[0, 1, 2].map(n => svg`<path class="mote" pathLength="100" d=${path} style=${`animation-delay:-${n + i * .12}s`} stroke=${tone} fill="none" stroke-width="2.5"/>`)}`;
-          })}
+          })}</g>
         </g>` : nothing}
         <path d="M18 135H382" stroke="#b9c3e6" stroke-opacity=".27" pointer-events="none"/></g>
         <rect x="18" y="46" width="364" height="178" rx="14" fill="none" stroke="url(#rim)" pointer-events="none"/>

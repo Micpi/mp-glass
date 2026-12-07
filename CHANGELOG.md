@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.61.1-beta.2 — Animation du souffle
+
+- Anime la demande de chauffage ou de climatisation selon l’écart à la consigne quand le thermostat ne fournit pas `hvac_action`.
+
 ## 0.61.1-beta.1 — Carte thermostat du plan Climat
 
 Préversion publique prévue pour HACS. Le plan ouvre la carte du thermostat sélectionné avec consigne glissable, historique, ventilation et programme hebdomadaire. Validation sur équipements simulés.

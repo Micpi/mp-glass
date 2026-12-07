@@ -7,6 +7,7 @@ export interface ThermalModel {
   id: string;
   mode: string;
   action: ThermalAction;
+  inferredAction?: boolean;
   min: number;
   max: number;
   step: number;
@@ -29,10 +30,13 @@ export function thermalModel(entity: HAState, unit = '°C'): ThermalModel {
   const range = allowRange && low !== undefined && high !== undefined && low <= high &&
     (mode === 'heat_cool' || mode === 'auto' || single === undefined && mode !== 'heat' && mode !== 'cool');
   const targets = !available || mode === 'off' ? {} : range ? { low, high } : allowSingle && single !== undefined ? { single } : {};
+  const current = available ? num(a.current_temperature) : undefined;
   const reported = a.hvac_action;
+  const inferred = reported == null && current !== undefined && targets.single !== undefined
+    && ((mode === 'heat' && current < targets.single) || (mode === 'cool' && current > targets.single));
   const action = !available ? 'other' : mode === 'off' || reported === 'off' ? 'off' : reported === 'heating' ? 'heat' :
-    reported === 'cooling' ? 'cool' : reported === 'idle' ? 'idle' : 'other';
-  return { id: entity.entity_id, mode, action, min, max, step: step > 0 ? step : .5, current: available ? num(a.current_temperature) : undefined, targets };
+    reported === 'cooling' ? 'cool' : reported === 'idle' ? 'idle' : inferred && (mode === 'heat' || mode === 'cool') ? mode : 'other';
+  return { id: entity.entity_id, mode, action, inferredAction: inferred, min, max, step: step > 0 ? step : .5, current, targets };
 }
 
 export function thermalLimits(m: ThermalModel, key: ThermalKey): [number, number] {

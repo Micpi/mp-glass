@@ -129,10 +129,10 @@ export class MPRoomThermostat extends LitElement {
     const modes = strings(state.attributes.hvac_modes), fanModes = strings(state.attributes.fan_modes), presets = strings(state.attributes.preset_modes);
     const unavailable = ['unknown','unavailable'].includes(state.state);
     const inComfort = !unavailable && model.action === 'idle' && model.current !== undefined && model.targets.low !== undefined && model.targets.high !== undefined && model.current >= model.targets.low && model.current <= model.targets.high;
-    const activity = inComfort ? tr('Dans la zone de confort') : model.action === 'heat' ? tr('En chauffe') : model.action === 'cool' ? tr('Refroidit') :
+    const activity = model.inferredAction ? '' : inComfort ? tr('Dans la zone de confort') : model.action === 'heat' ? tr('En chauffe') : model.action === 'cool' ? tr('Refroidit') :
       model.action === 'idle' ? tr('En veille') : model.action === 'off' ? tr('À l’arrêt') : unavailable ? tr('Indisponible') : '';
     const display = (x: string) => x in fanLabels ? tr(fanLabels[x as keyof typeof fanLabels]) : x;
-    const activeFan = !unavailable && state.state !== 'off' && (model.action === 'heat' || model.action === 'cool' || state.attributes.hvac_action === 'fan');
+    const activeFan = !unavailable && state.state !== 'off' && (!model.inferredAction && (model.action === 'heat' || model.action === 'cool') || state.attributes.hvac_action === 'fan');
     const fanMode = String(state.attributes.fan_mode ?? '');
     const activeSpeed = display(fanMode) || '—';
     const fanStatus = activeFan ? tr('Souffle en cours') : unavailable ? tr('Indisponible') : model.action === 'off' ? tr('À l’arrêt') : tr('En veille');

@@ -89,3 +89,23 @@ test('the thermal glass and controls fit on a narrow phone', async ({ page }) =>
   await expect(fan.locator('.fan-art .rotor path')).toHaveCount(3);
   await expect(fan.getByRole('button',{name:'Moyenne',exact:true})).toHaveAttribute('aria-pressed','true');
 });
+
+test('the room popup animates heating demand when the thermostat has no hvac_action', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/?spatial&v2');
+  await page.evaluate(() => {
+    const { hass } = (window as unknown as { demo: { hass: import('../../frontend/ha/client').Hass } }).demo;
+    hass.states['climate.cuisine'] = {
+      entity_id: 'climate.cuisine',
+      state: 'heat',
+      attributes: { current_temperature: 19.1, temperature: 24, min_temp: 7, max_temp: 35, hvac_modes: ['off', 'heat'], supported_features: 393 },
+    };
+  });
+  const nexus = page.locator('mp-nexus-view-v2');
+  await nexus.getByRole('group', {name:'Ambiance du plan',exact:true}).getByRole('button',{name:'Climat',exact:true}).click();
+  const viewer = nexus.locator('mp-spatial-viewer').first();
+  await viewer.getByRole('button',{name:/^Climat · Cuisine ·/}).click();
+  const card = viewer.locator('dialog.thermal-popup mp-room-thermostat');
+  await expect(card.locator('[data-air=heat] .mote').first()).toHaveCSS('animation-play-state', 'running');
+  await expect(card.getByText('En chauffe', { exact: true })).toHaveCount(0);
+});

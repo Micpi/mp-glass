@@ -31,9 +31,26 @@ describe('thermal window', () => {
     expect(thermalAir(m)).toBeUndefined();
     expect(thermalCommand(m, 'single', 22)).toBeUndefined();
   });
-  it('does not simulate a running device that reports idle or no action', () => {
-    for (const a of [{ hvac_action: 'idle' }, {}]) {
-      expect(thermalAir(thermalModel(state('heat', { temperature: 24, ...a })))).toBeUndefined();
+  it('uses the temperature gap for airflow when a manual mode does not report its activity', () => {
+    const heat = thermalModel(state('heat', {min_temp: 7, max_temp: 35, current_temperature: 19.1, temperature: 24, supported_features: 393}));
+    const cool = thermalModel(state('cool', {current_temperature: 26, temperature: 24}));
+    for (const [model, action] of [[heat, 'heat'], [cool, 'cool']] as const) {
+      expect(model).toMatchObject({ action, inferredAction: true });
+      expect(thermalAir(model)?.end).toBe(thermalX(model, 24));
+    }
+  });
+  it('honors explicit activity and skips inference with no demand, no measurement, or an automatic mode', () => {
+    for (const [mode, attributes] of [
+      ['heat', { temperature: 24, hvac_action: 'idle' }],
+      ['heat', { temperature: 24, hvac_action: 'fan' }],
+      ['heat', { temperature: 24, current_temperature: 24 }],
+      ['cool', { temperature: 24 }],
+      ['heat', { temperature: 24, current_temperature: null }],
+      ['auto', { temperature: 24 }],
+    ] as const) {
+      const model = thermalModel(state(mode, attributes));
+      expect(model.inferredAction).toBe(false);
+      expect(thermalAir(model)).toBeUndefined();
     }
   });
   it('attaches the running airflow to the active threshold and moves with it', () => {

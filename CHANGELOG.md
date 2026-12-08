@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.0 — Dashboard masqué tant qu’il n’est pas déployé
+
+- **Brouillon / Déployé.** Une nouvelle installation démarre en brouillon : l’installateur règle tout dans MP Nexus Studio, et les utilisateurs qui ne sont pas administrateurs ne voient qu’un écran « Dashboard en préparation » à la place du dashboard (le kiosque les y garde). Les administrateurs voient le vrai dashboard pour le vérifier, et le Studio reste toujours accessible.
+- **Déployer.** Dans l’en-tête du Studio, le bouton « Déployer » enregistre d’abord les modifications en attente puis ouvre le dashboard à tous. En mode expert, « Masquer le dashboard » le repasse en brouillon.
+- **Installations existantes.** Elles sont considérées comme déployées : rien ne change pour elles.
+- Technique : état stocké dans les options de l’intégration (`deployed`), lu via `mp_glass/project/get`, modifié par la commande administrateur `mp_glass/deploy`. À essayer sur place : recharger la page d’un utilisateur non administrateur en brouillon.
+
 ## 0.61.0 — Le sauna dans Climat
 
 - **Carte Sauna.** Dans Climat, une pièce de sauna (Klafs ou autre) a sa propre carte, au lieu d’un thermostat : une jauge de chauffe avec la température actuelle, « En chauffe / Prêt / À l’arrêt », le temps restant estimé (« Prêt dans environ 12 min », calculé d’après la vitesse de montée en température), la consigne réglable par pas de 5 °C, un grand bouton **Démarrer / Arrêter**, l’éclairage (Sunset) et la durée de la séance.

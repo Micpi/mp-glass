@@ -38,13 +38,17 @@ export class HARegistryReader {
   }
 }
 /** `version`: installed integration, returned by `project/get` since 0.2.7. */
-export interface ProjectResponse { revision: number; project: ProjectConfig; version?: string }
+/** `deployed`: false while the dashboard is a draft, hidden from non-administrators; absent from integrations older than 0.62.0. */
+export interface ProjectResponse { revision: number; project: ProjectConfig; version?: string; deployed?: boolean }
 export async function readProject(hass: Hass): Promise<ProjectResponse> {
   const response = await hass.callWS<ProjectResponse>({ type: 'mp_glass/project/get' });
-  return { revision: response.revision, project: parseProject(response.project), ...(typeof response.version === 'string' ? { version: response.version } : {}) };
+  return { revision: response.revision, project: parseProject(response.project), ...(typeof response.version === 'string' ? { version: response.version } : {}), ...(typeof response.deployed === 'boolean' ? { deployed: response.deployed } : {}) };
 }
 export async function saveProject(hass: Hass, response: ProjectResponse): Promise<ProjectResponse> {
   return hass.callWS({ type: 'mp_glass/project/save', revision: response.revision, project: parseProject(response.project) });
+}
+export async function setDeployed(hass: Hass, deployed: boolean): Promise<void> {
+  await hass.callWS({ type: 'mp_glass/deploy', deployed });
 }
 export const DASHBOARD_STRATEGY = 'custom:mp-glass';
 /**

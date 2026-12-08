@@ -29,7 +29,11 @@ export class MPGlassStrategy extends HTMLElement {
   static async generate(config: { debug?: boolean }, hass: Hass) {
     generated = true;
     followHass(hass);
-    const [snapshot, {project, version}] = await Promise.all([HARegistryReader.read(hass), readProjectWhenReady(hass)]);
+    const [snapshot, {project, version, deployed}] = await Promise.all([HARegistryReader.read(hass), readProjectWhenReady(hass)]);
+    // Draft: users other than administrators see a placeholder; administrators keep the real dashboard to check it.
+    if (deployed === false && !hass.user?.is_admin) {
+      return { title: project.project.name, views: [{ title: project.project.name, path: 'home', icon: 'mdi:wrench-clock', panel: false, cards: [{ type: 'markdown', content: `## ${tr('Dashboard en préparation')}\n\n${tr('Votre installateur finalise la configuration. Le dashboard sera disponible très bientôt.')}` }] }] };
+    }
     return MPDashboardComposer.compose(MPDiscoveryEngine.discover(snapshot, project), project, !!config.debug && !!hass.user?.is_admin, tr('Inventaire'), { lights: tr('Lumières'), rooms: tr('Pièces'), media: tr('Multimédia'), plus: tr('Plus') }, version);
   }
 }

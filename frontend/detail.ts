@@ -1,7 +1,10 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
 import { available, brightnessPercent, MPCapabilityEngine } from '../shared/capabilities';
 import type { HAState } from '../shared/models';
-import { canCover, canMedia, coverPosition, coverTilt, finite, mediaOn, mediaVolume, type CoverAction } from '../shared/spatial-state';
+import type { SpatialRoom } from '../shared/spatial';
+import { isSaunaThermostat } from '../shared/sauna';
+import { canCover, canMedia, coverPosition, coverTilt, finite, mediaOn, mediaVolume, roomTemperature, temperatureColor, type PlanPalette, type CoverAction } from '../shared/spatial-state';
 import { attributeRows, climateActionMode, domainOf, entityIcon, entityLabel, HVAC, hvacIcon, kindOf, RUN_SERVICES, since, stateDetail, stateLabel, stateName, TOGGLE_DOMAINS } from './entities';
 import type { Hass } from './ha/client';
 import { LanguageController, locale, tr } from './i18n';
@@ -10,6 +13,7 @@ import type { MessageKey } from './locales';
 import { defineElement } from './registry';
 import './controls';
 import './history';
+import './spatial/room-thermostat';
 
 /** Fired when the window closes, so the page that opened it forgets the device it was showing. */
 export const DETAIL_CLOSE = 'mp-glass-detail-close';
@@ -39,7 +43,7 @@ const released = (event:Event) => (event as CustomEvent<{value:number}>).detail.
  * domain, through the user's session. Home Assistant stays one touch away, for its settings and its logbook.
  */
 export class MPGlassDetail extends LitElement {
-  static properties = { hass:{attribute:false}, entity:{attribute:false}, busy:{state:true}, error:{state:true} };
+  static properties = { hass:{attribute:false}, entity:{attribute:false}, room:{attribute:false}, palette:{attribute:false}, busy:{state:true}, error:{state:true} };
   static styles = css`
     :host{display:contents;--accent:var(--mp-accent,#69b7ff);--line:var(--mp-control-border,rgba(213,234,255,.12));--warm:#f5c66b;--muted:#9eb1c3;--control-font:var(--mp-body-font,Inter,ui-sans-serif,system-ui,sans-serif)}
     *{box-sizing:border-box}
@@ -157,6 +161,21 @@ export class MPGlassDetail extends LitElement {
     .native>.mp-icon:last-child{margin-left:auto}
     .native:hover{color:#eef6ff}
     @media (max-width:430px){dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:calc(var(--mp-radius,22px) * 20 / 22)}.sheet{max-height:calc(100dvh - 18px)}header{padding:18px 16px;gap:11px}.body{padding:18px 16px;gap:18px}footer{padding:8px 16px}.stage{grid-template-columns:88px minmax(0,1fr)}.title h2{font-size:17px}.hero strong{font-size:21px}.hero{flex-wrap:wrap}.hero .when{max-width:100%;text-align:left}.group{padding:14px}.climate-options{grid-template-columns:repeat(2,minmax(0,1fr))}.program{grid-column:1/-1}.colors{gap:10px}.dial-row{gap:6px}}
+    dialog.thermal-popup{position:fixed;inset:9dvh 0 auto;width:min(540px,calc(100vw - 32px));margin:0 auto;max-height:89dvh;--thermal-field-opacity:.43;text-shadow:0 1px 5px #071222a0;backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%);-webkit-backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%)}
+    dialog.thermal-popup::backdrop{background:rgba(2,8,16,.45);backdrop-filter:none}
+    .thermal-popup .sheet{max-height:inherit}
+    .thermal-popup header{padding:16px 20px 5px;gap:10px;border-bottom:0}
+    .thermal-popup .title h2{margin-top:2px;font:400 24px/1.15 var(--mp-display-font,Georgia,serif);letter-spacing:normal}
+    .thermal-popup .title small{letter-spacing:.22em}
+    .thermal-popup .orb{width:38px;height:38px;color:var(--device-tone);background:rgba(197,220,243,.1);border-color:var(--line)}
+    .thermal-popup .body{padding:0 20px 12px;gap:8px}
+    @media(prefers-contrast:more){dialog.thermal-popup{--thermal-field-opacity:.70}}
+    @media(max-width:699px),(max-height:519px) and (max-width:999px){
+      dialog.thermal-popup{inset:auto 0 0;width:100%;max-width:none;max-height:88dvh;border-radius:28px 28px 0 0}
+      .thermal-popup header{padding:16px 16px 12px}
+      .thermal-popup .body{padding:0 16px 12px}
+      .thermal-popup footer{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+    }
     @keyframes rise{from{opacity:0;transform:translateY(12px) scale(.98)}}
     @keyframes fade{from{opacity:0}}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -164,6 +183,8 @@ export class MPGlassDetail extends LitElement {
   hass?: Hass;
   /** The entity shown; the window opens on the entity it is given and commands no other. */
   entity = '';
+  room?: SpatialRoom;
+  palette?: PlanPalette;
   private busy = false;
   private error = '';
   /** Closed by the person: the window stays closed until it is opened again, on another device or on the same one. */
@@ -360,18 +381,22 @@ export class MPGlassDetail extends LitElement {
     const kind=kindOf(id,state);
     const on=ready&&(state!.state==='on'||kind==='climate'&&state!.state!=='off'||kind==='media'&&mediaOn(state!)||kind==='cover'&&['open','opening','closing'].includes(state!.state));
     const tone=kind==='light'?'var(--warm)':kind==='climate'?HVAC_TONES[climateActionMode(state)??state?.state??'']??'var(--accent)':kind==='media'?'#c3b0ef':kind==='cover'?'#8cd9bd':'var(--accent)';
+    const thermal=!!state&&kind==='climate'&&!isSaunaThermostat(state,this.room,this.hass?.states);
+    const reading=thermal&&this.room?roomTemperature(this.room,this.hass?.states??{},this.hass?.config?.unit_system?.temperature??'°C'):undefined;
+    const roomTone=reading?temperatureColor(reading.celsius,this.palette):undefined;
     const rows=attributeRows(state),when=since(state);
-    const controls=ready?this.controls(state!):nothing;
+    const controls=ready&&!thermal?this.controls(state!):nothing;
     // What a player plays is told once, under its artwork; the state line would repeat it.
     const detail=kind==='media'&&state?.attributes.media_title?'':stateDetail(id,state);
-    return html`<dialog aria-labelledby="mp-detail-title" style=${`--device-tone:${tone}`} @close=${this.closed} @cancel=${this.closed} @click=${this.backdrop}>
+    return html`<dialog class=${thermal?'thermal-popup':nothing} aria-labelledby="mp-detail-title" style=${`--device-tone:${tone}`} @close=${this.closed} @cancel=${this.closed} @click=${this.backdrop}>
       <div class="sheet">
         <header>
           <span class=${`orb ${on?'on':''}`}>${mpIcon(entityIcon(id,state),23)}</span>
-          <div class="title"><small>${entityLabel(id)}</small><h2 id="mp-detail-title">${name}</h2></div>
+          <div class="title"><small>${thermal?this.room?.name??tr('Climat'):entityLabel(id)}</small><h2 id="mp-detail-title">${name}</h2></div>
           <button class="close" autofocus aria-label=${tr('Fermer')} title=${tr('Fermer')} @click=${this.close}>${mpIcon('close',18)}</button>
         </header>
         <div class="body">
+        ${thermal?keyed(id,html`<mp-room-thermostat .hass=${this.hass} .entity=${state} .title=${name} .roomTone=${roomTone} .ambientFixed=${true}></mp-room-thermostat>`):html`
         <div class="hero">
           <div class="state-copy"><div class="state-value"><span class=${`status-dot ${on?'on':''}`} aria-hidden="true"></span><strong>${stateLabel(id,state)}</strong></div>
           ${detail?html`<small>${detail}</small>`:nothing}</div>
@@ -379,7 +404,7 @@ export class MPGlassDetail extends LitElement {
         </div>
         ${!ready?html`<p class="error" role="status">${tr('Cet équipement ne répond pas pour le moment. Home Assistant le signale indisponible.')}</p>`:controls===nothing?nothing:html`<div class="group">${controls}</div>`}
         ${this.error?html`<p class="error" role="alert">${this.error}</p>`:nothing}
-        <mp-glass-history .hass=${this.hass} .entity=${id}></mp-glass-history>
+        <mp-glass-history .hass=${this.hass} .entity=${id}></mp-glass-history>`}
         <details>
           <summary>${mpIcon('info',15)}${tr('Détails techniques')}<span class="chevron">${mpIcon('arrow',14)}</span></summary>
           <dl>

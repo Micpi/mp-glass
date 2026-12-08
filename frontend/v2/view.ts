@@ -13,7 +13,7 @@ import type { Hass } from '../ha/client';
 import { claimHeader, kioskLeft, leaveKiosk, releaseHeader } from '../ha/header';
 import '../spatial/viewer';
 import { PLAN_LAYERS, roomIcon } from '../spatial/viewer';
-import { climateActionMode, domainOf, entityIcon, HVAC, hvacIcon, kindOf, RUN_SERVICES, since, stateDetail, stateLabel, stateName, TOGGLE_DOMAINS } from '../entities';
+import { domainOf, entityIcon, kindOf, RUN_SERVICES, since, stateDetail, stateLabel, TOGGLE_DOMAINS } from '../entities';
 import '../controls';
 import '../detail';
 import { chooseLanguage, language, LANGUAGE_NAMES, LANGUAGES, LanguageController, locale, tr, trPlan, type Language } from '../i18n';
@@ -29,7 +29,7 @@ import { voiceMedia, voiceTransfer } from './voice-media';
 import { confirmation, isVoiceRoutineRequest, parseVoiceRoutine, voiceRoutineAutomation, type VoiceRoutine, type VoiceScope } from './voice-routine';
 import { householdRequest } from './organization';
 import { AlertAnnouncements } from './announcements';
-import { HeatEstimate, isSaunaRoom, saunas, SAUNA_COLOR, type Sauna } from '../../shared/sauna';
+import { HeatEstimate, isSaunaRoom, isSaunaThermostat, saunas, SAUNA_COLOR, type Sauna } from '../../shared/sauna';
 import { withScreenArea } from './assist';
 import { WakeGuard } from './wake-guard';
 import { isAndroid, setAndroidWake } from './native-wake';
@@ -163,12 +163,6 @@ interface Enrollment { step: 'name'|'word'|'sentence'|'saving'|'done'|'error'; n
 /** Read aloud while making a wake word: ordinary speech, so that Nexus learns what is not its name. */
 const ENROLL_SENTENCES = ['Ce soir, je voudrais écouter un peu de musique dans le salon.', 'Pense à éteindre les lumières de la cuisine avant de partir.'] as const;
 /** Requests in a row without touching the screen, after the wake word; then Nexus waits for its name again. */
-/** The colour of a thermostat's arc: what it is doing, as the plan and the detail window show it. */
-/** The usual presets and fan speeds of thermostats, named in the interface language; others keep the name their integration gives. */
-const CLIMATE_NAMES: Record<string, 'Aucun'|'Éco'|'Confort'|'Absent'|'Nuit'|'Boost'|'Programme'|'Automatique'|'Faible'|'Moyenne'|'Forte'> = {
-  none: 'Aucun', eco: 'Éco', comfort: 'Confort', away: 'Absent', sleep: 'Nuit', boost: 'Boost', schedule: 'Programme', auto: 'Automatique', low: 'Faible', medium: 'Moyenne', high: 'Forte',
-};
-const climateName = (value: string) => { const key = CLIMATE_NAMES[value.toLowerCase()]; return key ? tr(key) : value; };
 /** The weather as Home Assistant names it, in the interface language. */
 const WEATHER: Record<string, 'Ensoleillé'|'Nuit claire'|'Nuageux'|'Éclaircies'|'Pluie'|'Averses'|'Neige'|'Neige et pluie'|'Brouillard'|'Venteux'|'Orage'|'Grêle'> = {
   sunny: 'Ensoleillé', 'clear-night': 'Nuit claire', cloudy: 'Nuageux', partlycloudy: 'Éclaircies', rainy: 'Pluie', pouring: 'Averses', snowy: 'Neige', 'snowy-rainy': 'Neige et pluie',
@@ -177,7 +171,6 @@ const WEATHER: Record<string, 'Ensoleillé'|'Nuit claire'|'Nuageux'|'Éclaircies
 const weatherName = (state: string) => { const key = WEATHER[state]; return key ? tr(key) : state; };
 /** The weather drawn from the icons at hand: rain, snow, a clear night, else the sun. */
 const weatherIcon = (state: string): MPIconName => ['rainy', 'pouring', 'lightning-rainy', 'hail'].includes(state) ? 'drop' : ['snowy', 'snowy-rainy'].includes(state) ? 'snow' : state === 'clear-night' ? 'moon' : state === 'windy' || state === 'windy-variant' ? 'fan' : 'sun';
-const HVAC_TONES: Record<string, string> = { heat: '#ff9a5c', cool: '#5cd8ff', dry: '#b08cff', fan_only: '#71d7c0', heat_cool: '#ffd45c', auto: '#ffd45c' };
 const TABS: Record<Tab, { label: 'Accueil'|'Lumières'|'Pièces'|'Multimédia'|'Plus'|'Climat'|'Ouvrants'|'Sécurité'; icon: MPIconName }> = {
   climate: { label: 'Climat', icon: 'thermo' }, covers: { label: 'Ouvrants', icon: 'shutter' }, security: { label: 'Sécurité', icon: 'shield' },
   home: { label: 'Accueil', icon: 'home' }, lights: { label: 'Lumières', icon: 'bulb' }, rooms: { label: 'Pièces', icon: 'rooms' },
@@ -619,8 +612,8 @@ export class MPNexusView extends LitElement {
   private openPanel(tab: Tab) {
     const type = PANEL_TABS[tab];
     if (!type) return;
-    const climates = this.climateIds();
-    this.sub = this.sub?.type === type ? undefined : { type, id: type === 'climate' && climates.length === 1 ? climates[0]! : '' };
+    if (type === 'climate') this.openClimate();
+    else this.sub = this.sub?.type === type ? undefined : { type, id: '' };
     this.requestUpdate();
   }
 
@@ -853,7 +846,7 @@ export class MPNexusView extends LitElement {
     if (this.held) { this.held = false; return; }
     const domain = domainOf(id), state = this.state(id);
     if (!available(state)) { this.detail = id; return; }
-    if (domain === 'climate') this.sub = { type: 'climate', id };
+    if (domain === 'climate') this.openThermostat(id);
     else if (SWITCHED.includes(domain)) this.call(domain, 'toggle', { entity_id: id });
     else if (RUN_SERVICES[domain]) this.call(domain, RUN_SERVICES[domain]!, { entity_id: id });
     else if (domain === 'media_player' && mediaOn(state) && canMedia(state, 'pause')) this.call('media_player', 'media_play_pause', { entity_id: id });
@@ -1037,7 +1030,7 @@ export class MPNexusView extends LitElement {
     const openCount = covers.filter(id => coverOpen(states[id])).length;
     return html`<div class="stat">
       ${lights.length ? pill('lights', 'bulb', html`<b>${lit}</b>${tr('allumée|allumées', { n: lit })}`, pages.includes('lights') ? () => this.go('lights') : undefined, tr('Lumières')) : nothing}
-      ${warm?.t ? pill('climate', 'thermo', html`<b>${this.format(warm.t.value)}°</b>${warm.p.room.name.toLocaleLowerCase(locale())}`, climates.length ? () => { this.sub = { type: 'climate', id: climates.length === 1 ? climates[0]! : '' }; } : undefined, tr('Climat')) : nothing}
+      ${warm?.t ? pill('climate', 'thermo', html`<b>${this.format(warm.t.value)}°</b>${warm.p.room.name.toLocaleLowerCase(locale())}`, climates.length ? () => this.openClimate() : undefined, tr('Climat')) : nothing}
       ${covers.length ? pill('openings', 'shutter', html`${tr('Volets')} <b>${openCount}/${covers.length}</b>${tr('ouverts')}`, () => { this.sub = { type: 'covers', id: '' }; }, tr('Ouvrants')) : nothing}
       ${contacts.length === 1 ? pill('openings', 'window', html`${tr('Ouvert :')} <b>${this.name(contacts[0]!)}</b>`, () => { this.detail = contacts[0]!; }, tr('Ouvrants'), true) : nothing}
       ${contacts.length > 1 ? pill('openings', 'window', html`<b>${contacts.length}</b>${tr('ouverture|ouvertures', { n: contacts.length })}`, () => { this.sub = { type: 'access', id: '' }; }, tr('Ouvrants'), true) : nothing}
@@ -1121,7 +1114,7 @@ export class MPNexusView extends LitElement {
     const suggestion = comfortSuggestions(this.placedAll.map(p => p.room), this.hass?.states ?? {}).find(s => !this.ignoredSuggestions.includes(s.key));
     if (!suggestion) return nothing;
     const explanation = suggestion.action === 'heating' ? tr('{window} est ouverte depuis au moins 20 minutes ; {climate} chauffe dans la même pièce.', { window: this.name(suggestion.window), climate: this.name(suggestion.climate) }) : tr('{window} est ouverte depuis au moins 20 minutes ; {climate} refroidit dans la même pièce.', { window: this.name(suggestion.window), climate: this.name(suggestion.climate) });
-    return html`<div class="live glass"><span class="ib">${mpIcon('sparkle', 16)}</span><div><b>${tr('Suggestion Nexus')} · ${suggestion.room}</b><small>${explanation}</small><div class="houses"><button class="pill" @click=${() => { this.sub = { type: 'climate', id: suggestion.climate }; }}>${tr('Vérifier le climat')}</button><button class="pill" @click=${() => { this.ignoredSuggestions = [...this.ignoredSuggestions, suggestion.key].slice(-100); try { localStorage.setItem('mp-nexus.suggestions.dismissed', JSON.stringify(this.ignoredSuggestions)); } catch { /* Dismissed until this page closes. */ } this.requestUpdate(); }}>${tr('Masquer cette suggestion')}</button></div></div></div>`;
+    return html`<div class="live glass"><span class="ib">${mpIcon('sparkle', 16)}</span><div><b>${tr('Suggestion Nexus')} · ${suggestion.room}</b><small>${explanation}</small><div class="houses"><button class="pill" @click=${() => this.openThermostat(suggestion.climate)}>${tr('Vérifier le climat')}</button><button class="pill" @click=${() => { this.ignoredSuggestions = [...this.ignoredSuggestions, suggestion.key].slice(-100); try { localStorage.setItem('mp-nexus.suggestions.dismissed', JSON.stringify(this.ignoredSuggestions)); } catch { /* Dismissed until this page closes. */ } this.requestUpdate(); }}>${tr('Masquer cette suggestion')}</button></div></div></div>`;
   }
   private noPlan() {
     return html`<p class="empty">${tr('Ajoutez votre plan dans Studio → Plan 3D.')}${this.hass?.user?.is_admin ? html` <a style="color:var(--accent)" href="/mp-glass-settings">${tr('Ouvrir le Studio')}</a>` : nothing}</p>`;
@@ -1140,7 +1133,7 @@ export class MPNexusView extends LitElement {
         ${this.whoRow()}
         ${weather ? html`<button class="live glass" aria-label=${tr('Météo')} @click=${() => { this.detail = weather.entity_id; }}><span class="ib">${mpIcon(weatherIcon(weather.state), 18)}</span><div><b>${finite(weather.attributes.temperature) === undefined ? weather.state : `${this.format(finite(weather.attributes.temperature)!)} ${String(weather.attributes.temperature_unit ?? '°')}`}</b><small>${[tr('Météo'), weatherName(weather.state)].join(' · ')}</small></div></button>` : nothing}
         ${playingGroups(playing, states, id => this.roomOf(id)).map(group => this.nowPlayingRow(group))}
-        ${running.map(s => html`<button class="live glass" @click=${() => { this.sub = { type: 'climate', id: s.entity_id }; }}><span class="ib">${mpIcon(entityIcon(s.entity_id, s), 18)}</span><div><b>${this.name(s.entity_id)}</b><small>${stateLabel(s.entity_id, s)} · ${stateDetail(s.entity_id, s)}</small></div></button>`)}
+        ${running.map(s => html`<button class="live glass" @click=${() => this.openThermostat(s.entity_id)}><span class="ib">${mpIcon(entityIcon(s.entity_id, s), 18)}</span><div><b>${this.name(s.entity_id)}</b><small>${stateLabel(s.entity_id, s)} · ${stateDetail(s.entity_id, s)}</small></div></button>`)}
         ${open.length ? html`<div class="rlab">${tr('À surveiller')}</div><div class="sg">${open.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><span class="ib" style="color:#ffb4b4">${mpIcon('window', 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, states[id])}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`)}</div>` : nothing}
         ${quiet ? html`<p class="empty">${tr('Tout est calme à la maison.')}</p>` : nothing}
       </div>
@@ -1923,7 +1916,11 @@ export class MPNexusView extends LitElement {
   // ——— Climate and covers, opened over the page ———
   private saunaList(): Sauna[] { return saunas(this.placedAll.map(p => p.room), this.hass?.states ?? {}).filter(s => !s.ids.every(id => this.setAside.has(id))); }
   private saunaOwned(): Set<string> { return new Set(this.saunaList().flatMap(s => [s.power, s.thermometer, s.setpoint].filter((id): id is string => !!id))); }
-  private climateIds() { const owned = this.saunaOwned(); return Object.keys(this.hass?.states ?? {}).filter(id => id.startsWith('climate.') && !owned.has(id) && !this.setAside.has(id) && available(this.state(id))).sort((a, b) => this.name(a).localeCompare(this.name(b), locale())); }
+  private climateIds() {
+    const owned = this.saunaOwned(), states = this.hass?.states ?? {};
+    const saunaRooms = new Set(this.placedAll.filter(p => isSaunaRoom(p.room, states)).flatMap(p => roomEntityIds(p.room)));
+    return Object.keys(states).filter(id => id.startsWith('climate.') && !owned.has(id) && !saunaRooms.has(id) && !this.setAside.has(id) && available(states[id]) && !isSaunaThermostat(states[id]!)).sort((a, b) => this.name(a).localeCompare(this.name(b), locale()));
+  }
   private heatEstimates = new Map<string, HeatEstimate>();
   private saunaLabel(sa: Sauna) { return sa.status === 'unavailable' ? tr('Sauna indisponible') : sa.status === 'off' ? tr('À l’arrêt') : sa.status === 'ready' ? tr('Prêt') : tr('En chauffe'); }
   private saunaEta(sa: Sauna) {
@@ -1982,40 +1979,23 @@ export class MPNexusView extends LitElement {
       ${light ? html`<div class="rlab">${tr('Éclairage')}</div><div class="tgrid">${this.tile(sa.light!, sa.room.name)}</div>` : nothing}
     </div>`;
   }
-  /** A thermostat as the room uses it: the dial of its setpoint, its modes, its fan and its presets. */
-  private climatePanel(id: string) {
+  private openThermostat(id: string) {
+    const sauna = this.saunaList().find(s => s.power === id || s.setpoint === id || s.thermometer === id);
+    if (sauna) this.sub = { type: 'sauna', id: sauna.room.id };
+    else this.detail = id;
+  }
+  private openClimate() {
+    const ids = this.climateIds();
+    if (ids.length === 1 && !this.saunaList().length) this.openThermostat(ids[0]!);
+    else this.sub = this.sub?.type === 'climate' ? undefined : { type: 'climate', id: '' };
+  }
+  private climatePanel() {
     const close = () => { this.sub = undefined; };
-    if (!id || !this.state(id)) {
-      const ids = this.climateIds(), saunaRows = this.saunaList();
-      return html`${this.head(tr('Climat'), tr('Toute la maison'), nothing, close)}<div class="body">
-        ${saunaRows.map(sa => this.saunaSummary(sa))}
-        ${ids.length ? html`<div class="sg">${ids.map(c => { const s = this.state(c); return html`<button class="rw" @click=${() => { this.sub = { type: 'climate', id: c }; }}><span class="ib">${mpIcon(entityIcon(c, s), 16)}</span><div><b>${this.name(c)}</b><small>${stateLabel(c, s)} · ${stateDetail(c, s)}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`; })}</div>` : (saunaRows.length ? nothing : html`<p class="empty">${tr('Aucun thermostat détecté pour le moment.')}</p>`)}
-      </div>`;
-    }
-    const state = this.state(id)!, a = state.attributes, room = this.placedAll.find(p => roomEntityIds(p.room).includes(id));
-    const num = (v: unknown) => finite(v), target = num(a.temperature), step = num(a.target_temp_step) ?? .5, min = num(a.min_temp) ?? 7, max = num(a.max_temp) ?? 35;
-    const low = num(a.target_temp_low), high = num(a.target_temp_high), current = num(a.current_temperature), humidity = num(a.current_humidity);
-    const modes = Array.isArray(a.hvac_modes) ? a.hvac_modes.map(String) : [], fans = Array.isArray(a.fan_modes) ? a.fan_modes.map(String) : [], presets = Array.isArray(a.preset_modes) ? a.preset_modes.map(String) : [];
-    const call = (service: string, data: Record<string, unknown>) => this.call('climate', service, { entity_id: id, ...data });
-    const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step));
-    const action = climateActionMode(state) ?? state.state, tone = HVAC_TONES[action] ?? 'var(--accent)';
-    const reading = [stateLabel(id, state), current === undefined || target !== undefined ? '' : tr('mesurée {n} °', { n: this.format(current) }), humidity === undefined ? '' : `${this.format(humidity, 0)} %`].filter(Boolean).join(' · ');
-    const pair = (label: string, value: number, set: (v: number) => void) => html`<div class="rh"><b>${label}</b><span class="end" style="display:flex;align-items:center;gap:8px"><button class="ib" aria-label=${tr('Baisser la consigne')} @click=${() => set(clamp(value - step))}>${mpIcon('minus', 16)}</button><b class="serif" style="font-size:22px;min-width:56px;text-align:center">${this.format(value)}°</b><button class="ib" aria-label=${tr('Monter la consigne')} @click=${() => set(clamp(value + step))}>${mpIcon('plus', 16)}</button></span></div>`;
-    return html`${this.head(this.name(id, room?.room.name), room?.room.name ?? tr('Climat'), html`<button class="ib" aria-label=${tr('Détails')} title=${tr('Détails')} @click=${() => { this.detail = id; }}>${mpIcon('tune', 16)}</button>`, close)}
-      <div class="body">
-        ${this.layout === 'phone' && room && this.plan ? this.banner(120, this.viewer({ key: 'clim', focus: room.room.id, quiet: true, layer: 'climate' })) : nothing}
-        ${target !== undefined ? html`<div class="dialrow">
-          <button class="ib round" aria-label=${tr('Baisser la consigne')} ?disabled=${target <= min} @click=${() => call('set_temperature', { temperature: clamp(target - step) })}>${mpIcon('minus', 20)}</button>
-          <mp-glass-dial label=${tr('Consigne')} .min=${min} .max=${max} .step=${step} .value=${target} tone=${tone} reading=${current === undefined ? '' : tr('mesurée {n} °', { n: this.format(current) })}
-            @mp-control-change=${(e: Event) => call('set_temperature', { temperature: clamp((e as CustomEvent<{ value: number }>).detail.value) })}></mp-glass-dial>
-          <button class="ib round" aria-label=${tr('Monter la consigne')} ?disabled=${target >= max} @click=${() => call('set_temperature', { temperature: clamp(target + step) })}>${mpIcon('plus', 20)}</button>
-        </div>` : nothing}
-        ${target === undefined && low !== undefined && high !== undefined ? html`<div class="sg" style="padding:6px 12px">${pair(tr('Minimum'), low, v => call('set_temperature', { target_temp_low: Math.min(v, high), target_temp_high: high }))}${pair(tr('Maximum'), high, v => call('set_temperature', { target_temp_low: low, target_temp_high: Math.max(v, low) }))}</div>` : nothing}
-        <p class="muted" style="text-align:center;margin:0">${reading}</p>
-        ${modes.length ? html`<div class="layers mtabs" role="group" aria-label=${tr('Mode')}>${modes.map(m => html`<button aria-pressed=${m === state.state} @click=${() => call('set_hvac_mode', { hvac_mode: m })}>${mpIcon(m === 'off' ? 'power' : hvacIcon(m), 15)}<span>${stateName(HVAC, m)}</span></button>`)}</div>` : nothing}
-        ${fans.length ? html`<div class="rlab">${tr('Vitesse de ventilation')}</div><div class="houses">${fans.map(f => html`<button class="pill" aria-pressed=${f === a.fan_mode} @click=${() => call('set_fan_mode', { fan_mode: f })}>${mpIcon('fan', 13)}${climateName(f)}</button>`)}</div>` : nothing}
-        ${presets.length ? html`<div class="rlab">${tr('Préréglage')}</div><div class="houses">${presets.map(p => html`<button class="pill" aria-pressed=${p === a.preset_mode} @click=${() => call('set_preset_mode', { preset_mode: p })}>${mpIcon(p === 'eco' ? 'leaf' : p === 'sleep' ? 'moon' : 'sparkle', 13)}${climateName(p)}</button>`)}</div>` : nothing}
-      </div>`;
+    const ids = this.climateIds(), saunaRows = this.saunaList();
+    return html`${this.head(tr('Climat'), tr('Toute la maison'), nothing, close)}<div class="body">
+      ${saunaRows.map(sa => this.saunaSummary(sa))}
+      ${ids.length ? html`<div class="sg">${ids.map(id => { const s = this.state(id); return html`<button class="rw" @click=${() => this.openThermostat(id)}><span class="ib">${mpIcon(entityIcon(id, s), 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, s)} · ${stateDetail(id, s)}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`; })}</div>` : (saunaRows.length ? nothing : html`<p class="empty">${tr('Aucun thermostat détecté pour le moment.')}</p>`)}
+    </div>`;
   }
   /** Every shutter, blind and curtain, room by room: where it stands, a bar to move it, and all of them at once. */
   private coversPanel(roomId: string) {
@@ -2044,7 +2024,7 @@ export class MPNexusView extends LitElement {
   }
   private subPanel() {
     const sub = this.sub!;
-    const body = sub.type === 'shortcuts' ? this.shortcutsPanel() : sub.type === 'bar' ? this.barPanel() : sub.type === 'climate' ? this.climatePanel(sub.id) : sub.type === 'sauna' ? this.saunaPanel(sub.id) : sub.type === 'covers' ? this.coversPanel(sub.id) : sub.type === 'routines' ? this.routinesPanel() : sub.type === 'routine' ? this.routinePanel()
+    const body = sub.type === 'shortcuts' ? this.shortcutsPanel() : sub.type === 'bar' ? this.barPanel() : sub.type === 'climate' ? this.climatePanel() : sub.type === 'sauna' ? this.saunaPanel(sub.id) : sub.type === 'covers' ? this.coversPanel(sub.id) : sub.type === 'routines' ? this.routinesPanel() : sub.type === 'routine' ? this.routinePanel()
       : sub.type === 'energy' ? this.energyPanel() : sub.type === 'outdoor' ? this.outdoorPanel() : sub.type === 'access' ? this.accessPanel() : sub.type === 'history' ? this.historyPanel() : sub.type === 'backup' ? this.backupPanel() : sub.type === 'users' ? this.usersPanel() : sub.type === 'guest' ? this.guestPanel() : sub.type === 'appearance' ? this.appearancePanel() : sub.type === 'customize' ? this.customizePanel() : sub.type === 'educate' ? this.educatePanel() : this.saverPanel();
     return html`<section class=${`${this.layout === 'phone' ? 'main' : 'side'} panel card glass`}>${body}</section>`;
   }
@@ -3699,10 +3679,10 @@ export class MPNexusView extends LitElement {
     const covers = [...new Set([...this.entities, ...this.placedAll.flatMap(p => roomEntityIds(p.room))])].filter(id => id.startsWith('cover.') && states[id]);
     if (!climates.length && !covers.length) return nothing;
     const running = climates.filter(id => states[id]!.state !== 'off').length;
-    const row = (sub: SubPanel, icon: MPIconName, title: string, text: string) => html`<button class="rw" @click=${() => { this.sub = sub; }}><span class="ib">${mpIcon(icon, 16)}</span><div><b>${title}</b><small>${text}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`;
+    const row = (open: () => void, icon: MPIconName, title: string, text: string) => html`<button class="rw" @click=${open}><span class="ib">${mpIcon(icon, 16)}</span><div><b>${title}</b><small>${text}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`;
     return html`<div class="sg">
-      ${climates.length ? row({ type: 'climate', id: climates.length === 1 ? climates[0]! : '' }, 'thermo', tr('Climat'), tr('{n} sur {total}', { n: running, total: climates.length })) : nothing}
-      ${covers.length ? row({ type: 'covers', id: '' }, 'shutter', tr('Ouvrants'), tr('{n} ouvert sur {total}|{n} ouverts sur {total}', { n: covers.filter(id => coverOpen(states[id])).length, total: covers.length })) : nothing}
+      ${climates.length ? row(() => this.openClimate(), 'thermo', tr('Climat'), tr('{n} sur {total}', { n: running, total: climates.length })) : nothing}
+      ${covers.length ? row(() => { this.sub = { type: 'covers', id: '' }; }, 'shutter', tr('Ouvrants'), tr('{n} ouvert sur {total}|{n} ouverts sur {total}', { n: covers.filter(id => coverOpen(states[id])).length, total: covers.length })) : nothing}
     </div>`;
   }
   private infoMain() {
@@ -3778,6 +3758,6 @@ export class MPNexusView extends LitElement {
       ${this.scenesOpen && this.hass ? html`<mp-nexus-scenes .hass=${this.hass} @mp-scenes-close=${() => { this.scenesOpen = false; }}></mp-nexus-scenes>` : nothing}
       ${this.saving ? this.screensaver(background) : nothing}
       ${this.saving && this.overlay === 'voice' ? html`<section class="svoice panel glass" role="dialog" aria-label="Nexus" @pointerdown=${(e: Event) => e.stopPropagation()}>${this.voicePanel()}</section>` : nothing}
-      ${this.detail && this.hass ? html`<mp-glass-detail .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>` : nothing}`;
+      ${this.detail && this.hass ? html`<mp-glass-detail .room=${this.placedAll.find(p => roomEntityIds(p.room).includes(this.detail))?.room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>` : nothing}`;
   }
 }

@@ -59,10 +59,10 @@ test('the plan opens the window of a device, with the commands that device decla
   await page.getByRole('button', { name: 'Détails Radiateur' }).click();
   const window_ = page.getByRole('dialog');
   await expect(window_.getByRole('heading', { name: 'Chambre · Radiateur' })).toBeVisible();
-  await expect(window_.getByText('mesurée 19,5 ° · consigne 20 °')).toBeVisible();
+  await expect(window_.locator('mp-room-thermostat .fixed-reading strong')).toHaveText('19,5 °C');
   await expect(window_.getByRole('combobox', { name: 'Vitesse de ventilation' })).toHaveCount(0);
-  await expect(window_.getByRole('button', { name: 'Programme' })).toHaveCount(0);
-  await window_.getByRole('button', { name: 'Monter la consigne' }).click();
+  await expect(window_.getByRole('button', { name: 'Programme', exact: true })).toHaveCount(0);
+  await window_.getByRole('button', { name: 'Monter la consigne · Consigne' }).click();
   await window_.getByRole('button', { name: 'Arrêt' }).click();
   expect(await calls(page)).toEqual([
     { domain: 'climate', service: 'set_temperature', data: { entity_id: 'climate.chambre', temperature: 20.5 } },
@@ -139,7 +139,7 @@ for (const entity of ['light.circuit_0', 'climate.cuisine', 'cover.cuisine_store
     const settings = dialog.getByRole('button', { name: 'Réglages Home Assistant' });
     await expect(close).toBeInViewport({ ratio: 1 });
     await expect(settings).toBeInViewport({ ratio: 1 });
-    await dialog.locator('summary').click();
+    await dialog.locator('.body > details > summary').click();
     await dialog.locator('dd').last().scrollIntoViewIfNeeded();
     await expect(close).toBeInViewport({ ratio: 1 });
     await expect(settings).toBeInViewport({ ratio: 1 });
@@ -150,13 +150,15 @@ for (const entity of ['light.circuit_0', 'climate.cuisine', 'cover.cuisine_store
   });
 }
 
-test('the dial turns the setpoint of a thermostat', async ({ page }) => {
+test('the thermal slider adjusts the thermostat setpoint from the keyboard', async ({ page }) => {
   await page.goto('/?spatial');
   await page.locator('.strip .chip').filter({ hasText: 'Chambre' }).click();
   await page.getByRole('button', { name: 'Détails Radiateur' }).click();
   const dial = page.getByRole('dialog').getByRole('slider', { name: 'Consigne' });
   await expect(dial).toHaveAttribute('aria-valuenow', '20');
   await dial.press('ArrowUp');
+  await expect(dial).toHaveAttribute('aria-valuenow', '20.5');
+  await expect(page.getByText('Consigne confirmée', { exact: true })).toBeVisible();
   await dial.press('ArrowUp');
   expect(await calls(page)).toEqual([
     { domain: 'climate', service: 'set_temperature', data: { entity_id: 'climate.chambre', temperature: 20.5 } },
@@ -176,9 +178,11 @@ test('climate modes stay on one row, and supported fan and schedule presets comm
   const desktopOverflow = await window_.getByRole('group', { name: 'Mode' }).evaluate(group => group.scrollWidth - group.clientWidth);
   expect(desktopOverflow).toBeLessThanOrEqual(1);
 
-  await window_.getByRole('combobox', { name: 'Vitesse de ventilation' }).selectOption('high');
-  await window_.getByRole('button', { name: 'Programme' }).click();
-  await expect(window_.getByRole('button', { name: 'Programme' })).toHaveAttribute('aria-pressed', 'true');
+  await window_.locator('.fan-disclosure summary').click();
+  await window_.getByRole('button', { name: 'Forte', exact: true }).click();
+  await window_.locator('mp-room-thermostat details:not(.fan-disclosure) summary').click();
+  await window_.getByRole('button', { name: 'schedule', exact: true }).click();
+  await expect(window_.getByRole('button', { name: 'schedule', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(await calls(page)).toEqual([
     { domain: 'climate', service: 'set_fan_mode', data: { entity_id: 'climate.cuisine', fan_mode: 'high' } },
     { domain: 'climate', service: 'set_preset_mode', data: { entity_id: 'climate.cuisine', preset_mode: 'schedule' } },
@@ -217,4 +221,24 @@ test('a light without a recorder says so, and its window still commands it', asy
   const window_ = page.getByRole('dialog');
   await expect(window_.getByText('Historique indisponible')).toBeVisible();
   await expect(window_.getByRole('button', { name: 'Allumer' })).toBeEnabled();
+});
+
+test('the device popup preserves the legacy controls for a sauna thermostat', async ({ page }) => {
+  await page.goto('/?spatial');
+  await page.waitForFunction(() => 'demo' in window && customElements.get('mp-glass-detail'));
+  await page.evaluate(() => {
+    const { hass } = (window as unknown as { demo: { hass: import('../../frontend/ha/client').Hass } }).demo;
+    const entity = 'climate.klafs';
+    const state = hass.states['climate.chambre']!;
+    const detail = document.createElement('mp-glass-detail') as import('../../frontend/detail').MPGlassDetail;
+    detail.hass = { ...hass, states: { ...hass.states, [entity]: { ...state, entity_id: entity, attributes: {
+      ...state.attributes, friendly_name: 'Sauna', current_temperature: 65, temperature: 75, min_temp: 40, max_temp: 110,
+    } } } };
+    detail.entity = entity;
+    document.body.append(detail);
+  });
+  const popup = page.getByRole('dialog');
+  await expect(popup.getByRole('heading', { name: 'Sauna' })).toBeVisible();
+  await expect(popup.locator('mp-glass-dial')).toBeVisible();
+  await expect(popup.locator('mp-room-thermostat')).toHaveCount(0);
 });

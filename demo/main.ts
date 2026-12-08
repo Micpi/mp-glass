@@ -93,7 +93,11 @@ function commanded(domain:string,service:string,data:Record<string,unknown>,old:
     return {...old,state,attributes};
   }
   if(domain==='climate'){
-    if(service==='set_temperature')attributes.temperature=Number(data.temperature);
+    if(service==='set_temperature'){
+      if(typeof data.temperature==='number')attributes.temperature=data.temperature;
+      if(typeof data.target_temp_low==='number')attributes.target_temp_low=data.target_temp_low;
+      if(typeof data.target_temp_high==='number')attributes.target_temp_high=data.target_temp_high;
+    }
     if(service==='set_preset_mode')attributes.preset_mode=String(data.preset_mode);
     if(service==='set_fan_mode')attributes.fan_mode=String(data.fan_mode);
     if(service==='set_hvac_mode')return {...old,state:String(data.hvac_mode),attributes:{...attributes,hvac_action:({heat:'heating',cool:'cooling',dry:'drying',fan_only:'fan'} as Record<string,string>)[String(data.hvac_mode)]??'idle'}};

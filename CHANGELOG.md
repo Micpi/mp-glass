@@ -6,6 +6,29 @@
 - **Déployer.** Dans l’en-tête du Studio, le bouton « Déployer » enregistre d’abord les modifications en attente puis ouvre le dashboard à tous. En mode expert, « Masquer le dashboard » le repasse en brouillon.
 - **Installations existantes.** Elles sont considérées comme déployées : rien ne change pour elles.
 - Technique : état stocké dans les options de l’intégration (`deployed`), lu via `mp_glass/project/get`, modifié par la commande administrateur `mp_glass/deploy`. À essayer sur place : recharger la page d’un utilisateur non administrateur en brouillon.
+- **Inclut les préversions 0.61.1-beta.1 à beta.5** (carte thermostat du plan Climat, thermostats unifiés), détaillées ci-dessous.
+
+## 0.61.1-beta.5 — Thermostats unifiés
+
+- La carte animée du plan est aussi accessible depuis Climat, les raccourcis et les détails des appareils. Chaque thermostat conserve ses commandes compatibles, son historique et sa programmation Nexus.
+- La carte dédiée au Sauna reste disponible.
+
+## 0.61.1-beta.4 — Fond du popup Climat
+
+- Le popup Climat et son volet Ventilation reprennent le verre et les fonds de commande du thème Nexus actif.
+
+## 0.61.1-beta.3 — Flux et ventilation
+
+- Le souffle dépasse la barre de consigne et s’estompe en chauffage et en climatisation.
+- Le ventilateur s’anime aussi pendant une demande estimée si le thermostat ne fournit pas son état réel.
+
+## 0.61.1-beta.2 — Animation du souffle
+
+- Anime la demande de chauffage ou de climatisation selon l’écart à la consigne quand le thermostat ne fournit pas `hvac_action`.
+
+## 0.61.1-beta.1 — Carte thermostat du plan Climat
+
+Préversion publique prévue pour HACS. Le plan ouvre la carte du thermostat sélectionné avec consigne glissable, historique, ventilation et programme hebdomadaire. Validation sur équipements simulés.
 
 ## 0.61.0 — Le sauna dans Climat
 

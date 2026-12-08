@@ -11,6 +11,9 @@ const nameOf=(s:HAState)=>`${s.entity_id} ${String(s.attributes.friendly_name??'
 /** A sauna is not a room to live in: Klafs and the like are recognised by name, the others by a switch in the Studio. */
 export const isSaunaRoom=(room:SpatialRoom,states:Record<string,HAState>={})=>
   room.sauna===true||(room.sauna!==false&&(/sauna|sanarium|hammam/.test(plain(room.name))||(room.entityIds??[]).some(id=>/klafs/i.test(nameOf(states[id]??{entity_id:id,state:'',attributes:{}} as HAState)))));
+/** Exclude sauna thermostats even when a standalone device window has no room context. */
+export const isSaunaThermostat=(state:HAState,room?:SpatialRoom,states:Record<string,HAState>={})=>
+  state.entity_id.startsWith('climate.')&&(room?.sauna!==false&&(/sauna|klafs|sanarium|hammam/.test(plain(nameOf(state)))||!!room&&isSaunaRoom(room,states)));
 export type SaunaStatus='off'|'heating'|'ready'|'unavailable';
 export interface Sauna {
   room:SpatialRoom;

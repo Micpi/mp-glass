@@ -3,6 +3,9 @@ import { html } from 'lit';
 const icons = {
   heart: '<path d="M20.5 4.6a5.5 5.5 0 0 0-7.8 0L12 5.3l-.7-.7a5.5 5.5 0 0 0-7.8 7.8L12 21l8.5-8.6a5.5 5.5 0 0 0 0-7.8Z"/>',
   coffee: '<path d="M4 8h13v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zm13 1h2a3 3 0 0 1 0 6h-2M7 2v3m4-3v3m4-3v3M3 22h16"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18m-14 4h3m4 0h3m-10 3h3"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
+  thermalGraph: '<path d="M3 19h18M4 15l4-4 4 2 6-7 2 2"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   star: '<path d="m12 2 3.1 6.3 7 1-5 4.9 1.2 7L12 18l-6.3 3.3 1.2-7-5-4.9 7-1Z"/>',
   party: '<path d="m4 12 8 8-10 2zm3-3 1-4m7 10 4 1M14 3l-1 4m7-1-3 3m3 3h2M8 2H6m13 19 2-2"/>',

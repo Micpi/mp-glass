@@ -1,4 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
+import './room-thermostat';
 import { ambientEquipmentIds, equipmentReadings, filterEquipmentIds, mergeEquipmentEntries, type EquipmentEntry } from './equipment';
 import { climateAppearance, roomClimateAppearance, type ClimateAppearance } from './climate';
 import type { Hass } from '../ha/client';
@@ -14,7 +16,7 @@ import { climateActionMode, entityLabel, COVER_STATES, HVAC, hvacIcon, kindOf, K
 import '../detail';
 import { defineElement } from '../registry';
 import type { CameraView, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
-import { isSaunaRoom, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
+import { isSaunaRoom, isSaunaThermostat, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
 import { canCover, canMedia, coverClosed, coverOpen, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, roomAmbient, roomEntityIds, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 
 interface EquipmentInfo { name:string;room:SpatialRoom;icon:MPIconName;entityIds:string[];laundry?:boolean;group?:PlanMode;items?:EquipmentEntry[];climate?:ClimateAppearance }
@@ -155,8 +157,12 @@ export class MPSpatialViewer extends LitElement {
     .shutter.unknown{opacity:.45}.shutter.unknown::before{background:none}.shutter.unknown::after{content:'?';position:absolute;inset:0;text-align:center;font:9px/11px system-ui}
     /* The plan opens the same viewport-sized glass panel as Alerts and Search, outside the clipped canvas. */
     .equipment-popup{position:fixed;inset:9dvh 0 auto;width:min(560px,calc(100vw - 32px));max-width:none;max-height:min(82dvh,720px);margin:0 auto;padding:0;overflow:hidden;border:1px solid var(--mp-control-border,rgba(213,234,255,.24));border-radius:calc(var(--mp-radius,22px) * 24 / 22);background:var(--mp-panel-background,#102f49);box-shadow:0 20px 50px rgba(0,8,18,var(--mp-shadow,.35)),inset 0 1px rgba(255,255,255,.12);backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%);-webkit-backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%);color:#f7fbff;font:14px/1.4 var(--mp-body-font,Inter,system-ui,sans-serif);cursor:auto}
+    .equipment-popup.thermal-popup{--thermal-field-opacity:.43;text-shadow:0 1px 5px #071222a0}
+    @media(prefers-contrast:more){.equipment-popup.thermal-popup{--thermal-field-opacity:.70}}
+    .thermal-popup .equipment-body{padding-bottom:12px}.thermal-popup header{padding-bottom:5px}
+    .equipment-popup.thermal-popup header .close{background:transparent;border-color:transparent}.equipment-popup.thermal-popup header .close:hover{background:rgba(197,220,243,.12)}.thermal-popup header .close:focus-visible{outline:2px solid var(--mp-accent,#9bcfff);outline-offset:-2px}
     .equipment-popup[open]{display:flex;flex-direction:column}.equipment-popup::backdrop{background:rgba(2,8,16,.45)}
-    .equipment-popup header{display:flex;align-items:center;gap:10px;flex:none;padding:16px 20px 12px}.equipment-popup header>div{flex:1;min-width:0}.equipment-popup h3{font:400 24px/1.15 var(--mp-display-font,Georgia,serif);margin:2px 0 0;overflow-wrap:anywhere}.equipment-popup small{color:var(--mp-text-secondary,#aebfd0);font-size:11px;line-height:1.4}.equipment-popup header small{display:block;font-size:10px;letter-spacing:.22em;text-transform:uppercase}
+    .equipment-popup header{display:flex;align-items:center;gap:10px;flex:none;padding:16px 20px 12px}.equipment-popup header>div{flex:1;min-width:0}.equipment-popup h3{font:400 24px/1.15 var(--mp-display-font,Georgia,serif);margin:2px 0 0;overflow-wrap:anywhere}.equipment-popup h3[tabindex]:focus{outline:none}.equipment-popup small{color:var(--mp-text-secondary,#aebfd0);font-size:11px;line-height:1.4}.equipment-popup header small{display:block;font-size:10px;letter-spacing:.22em;text-transform:uppercase}
     .equipment-popup .equipment-heading-icon,.equipment-popup .equipment-item-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);background:rgba(197,220,243,.1);border:1px solid var(--mp-control-border,rgba(213,234,255,.12));color:var(--mp-accent,#69b7ff)}
     .equipment-popup .equipment-hvac-icon{color:var(--equipment-tone,#a9bfce)}
     .equipment-popup .equipment-body{flex:1 1 auto;min-height:0;padding:0 20px 18px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(213,234,255,.2) transparent}
@@ -167,6 +173,7 @@ export class MPSpatialViewer extends LitElement {
     .equipment-popup .equipment-back{display:flex;align-items:center;gap:8px;min-height:42px;margin:0 0 10px;padding:0;border:0;background:transparent;color:var(--mp-accent,#69b7ff);font-size:13px}
     .equipment-popup .equipment-summary{margin:12px 0 18px;font-size:13px}.equipment-popup .equipment-summary>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--mp-control-border,rgba(213,234,255,.12))}.equipment-popup dt{color:var(--mp-text-secondary,#aebfd0)}.equipment-popup dd{margin:0;text-align:right;overflow-wrap:anywhere;font-weight:600}
     .equipment-popup .equipment-details{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));border-radius:calc(var(--mp-radius,22px) * 14 / 22);background:var(--mp-control-background,rgba(8,28,48,.42));font-weight:600}
+    @media(min-width:700px) and (min-height:520px){.equipment-popup.thermal-popup{width:min(540px,calc(100vw - 32px));max-height:89dvh}}
     @media(max-width:699px),(max-height:519px) and (max-width:999px){.equipment-popup{inset:auto 0 0;width:100%;max-height:88dvh;border-radius:28px 28px 0 0;padding-bottom:max(10px,env(safe-area-inset-bottom))}.equipment-popup header{padding:16px 16px 12px}.equipment-popup .equipment-body{padding:0 16px 18px}}
 
     .modes{position:absolute;left:12px;bottom:12px;z-index:2;display:flex;gap:3px;padding:3px;border-radius:calc(var(--mp-radius,22px) * 13 / 22)}
@@ -463,7 +470,10 @@ export class MPSpatialViewer extends LitElement {
     const ask=this.renderRoot.querySelector<HTMLDialogElement>('dialog.ask');
     if(ask&&this.asking&&!ask.open)ask.showModal();else if(ask&&!this.asking&&ask.open)ask.close();
     const equipmentDialog=this.renderRoot.querySelector<HTMLDialogElement>('dialog.equipment-popup');
-    if(equipmentDialog&&this.isConnected&&!equipmentDialog.open)equipmentDialog.showModal();
+    if(equipmentDialog&&this.isConnected&&!equipmentDialog.open){
+      equipmentDialog.showModal();
+      equipmentDialog.querySelector<HTMLElement>('h3[tabindex="-1"]')?.focus({preventScroll:true});
+    }
     if (!this.plan || !this.currentFloor) return;
     // The ambiance chosen and the floors on screen, told to the page: the section below the plan arranges itself on them.
     if(!this.preview){
@@ -994,7 +1004,8 @@ export class MPSpatialViewer extends LitElement {
     const info=this.equipmentInfo();
     if(!info||info.group||info.laundry)return undefined;
     const states=this.hass?.states??{};
-    return equipmentReadings(info.entityIds,states,info.laundry,this.temperatureUnit).find(row=>row.entityId)?.entityId??info.entityIds.find(id=>available(states[id]));
+    const id=equipmentReadings(info.entityIds,states,info.laundry,this.temperatureUnit).find(row=>row.entityId)?.entityId??info.entityIds.find(id=>available(states[id]));
+    return id&&this.thermostatIds(info).includes(id)?undefined:id;
   }
   /** Resolve the clicked model against the saved plan and current HA discovery, never a cached state. */
   private equipmentInfo():EquipmentInfo|undefined{
@@ -1052,23 +1063,33 @@ export class MPSpatialViewer extends LitElement {
         return html`<button class="ambient-item" aria-label=${tr('Informations de {name}',{name:item.name})} @click=${()=>this.pickAmbient(info.room,item)}>${item.entityIds.length===1&&item.entityIds[0]?.startsWith('climate.')?html`<span class="equipment-item-icon equipment-hvac-icon" style=${'--equipment-tone:'+(climateAppearance(this.hass?.states[item.entityIds[0]])?.color??'#a9bfce')}>${mpIcon(item.icon,17)}</span>`:html`<span class="equipment-item-icon">${mpIcon(item.icon,20)}</span>`}<span class="equipment-copy"><strong>${item.name}</strong><small>${value}</small></span>${mpIcon('arrow',12)}</button>`;
       })}${keys.length?nothing:html`<p role="status">${tr('Aucun équipement trouvé.')}</p>`}</div>`;
   }
+  private thermostatIds(info:EquipmentInfo):string[]{
+    const states=this.hass?.states??{};
+    if((info.group??this.equipmentReturn)!=='climate'||isSaunaRoom(info.room,states))return [];
+    return info.entityIds.filter(id=>id.startsWith('climate.')&&!!states[id]&&!isSaunaThermostat(states[id]!,info.room,states));
+  }
   private equipmentPopup(){
     const info=this.equipmentInfo();if(!info)return nothing;
     const states=this.hass?.states??{},rows=info.group?[]:equipmentReadings(info.entityIds,states,info.laundry,this.temperatureUnit);
     const ambient=info.group?undefined:this.equipmentReturn;
     const detailId=rows.find(row=>row.entityId)?.entityId??info.entityIds.find(id=>available(states[id]));
-    return html`<dialog class="equipment-popup" aria-modal="true" @close=${()=>{if(this.equipment)this.closeEquipment();}} @cancel=${(e:Event)=>{e.preventDefault();this.closeEquipment();}} @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape')e.stopPropagation();}} @click=${(e:MouseEvent)=>{const d=e.currentTarget as HTMLDialogElement,r=d.getBoundingClientRect();if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))this.closeEquipment();}} aria-label=${tr('Informations de {name}',{name:info.name})}>
-      <header><span class="equipment-heading-icon">${info.group==='climate'||info.entityIds[0]?.startsWith('climate.')?html`<span class="equipment-hvac-icon" style=${'--equipment-tone:'+(info.climate?.color??'#a9bfce')}>${mpIcon(info.climate?.icon??info.icon,20)}</span>`:mpIcon(info.icon,20)}</span><div><small>${info.room.name}</small><h3>${info.name}</h3></div><button class="close" aria-label=${tr('Fermer')} title=${tr('Fermer')} @click=${this.closeEquipment}>${mpIcon('close',15)}</button></header>
+    const thermostats=this.thermostatIds(info), thermostat=thermostats.length===1?thermostats[0]:undefined;
+    const showThermostat=!!thermostat&&(!info.group||info.items?.length===1);
+    const thermalReading=showThermostat?roomTemperature(info.room,states,this.temperatureUnit):undefined;
+    const roomTone=thermalReading?temperatureColor(thermalReading.celsius,this.palette):undefined;
+    return html`<dialog class=${showThermostat?'equipment-popup thermal-popup':'equipment-popup'} aria-modal="true" @close=${()=>{if(this.equipment)this.closeEquipment();}} @cancel=${(e:Event)=>{e.preventDefault();this.closeEquipment();}} @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape')e.stopPropagation();}} @click=${(e:MouseEvent)=>{const d=e.currentTarget as HTMLDialogElement,r=d.getBoundingClientRect();if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))this.closeEquipment();}} aria-label=${tr('Informations de {name}',{name:info.name})}>
+      <header><span class="equipment-heading-icon">${info.group==='climate'||info.entityIds[0]?.startsWith('climate.')?html`<span class="equipment-hvac-icon" style=${'--equipment-tone:'+(info.climate?.color??'#a9bfce')}>${mpIcon(info.climate?.icon??info.icon,20)}</span>`:mpIcon(info.icon,20)}</span><div><small>${info.room.name}</small><h3 tabindex=${showThermostat?-1:nothing}>${info.name}</h3></div><button class="close" aria-label=${tr('Fermer')} title=${tr('Fermer')} @click=${this.closeEquipment}>${mpIcon('close',15)}</button></header>
       <div class="equipment-body">${ambient?html`<button class="equipment-back" @click=${()=>this.pickRoomAmbient(info.room,ambient)}>${mpIcon('back',16)} ${tr(this.equipmentCategory(ambient).label)}</button>`:nothing}
-      ${info.group?this.ambientList(info):html`${rows.length?html`<dl class="equipment-summary">${rows.map(row=>html`<div><dt>${row.label}</dt><dd>${row.value}</dd></div>`)}</dl>`:html`<p>${tr('Aucune information disponible.')}</p>`}`}
-      ${!info.group&&detailId?html`<button class="equipment-details" @click=${()=>this.moreInfo(detailId)}>${tr('Détails')} ${mpIcon('arrow',12)}</button>`:nothing}
+      ${showThermostat ? keyed(thermostat,html`<mp-room-thermostat .ambientFixed=${true} .roomTone=${roomTone} .hass=${this.hass} .entity=${states[thermostat!]} .title=${this.equipmentName(thermostat!,info.room)}></mp-room-thermostat>`) : info.group?this.ambientList(info):html`${rows.length?html`<dl class="equipment-summary">${rows.map(row=>html`<div><dt>${row.label}</dt><dd>${row.value}</dd></div>`)}</dl>`:html`<p>${tr('Aucune information disponible.')}</p>`}`}
+      ${!showThermostat&&!info.group&&detailId?html`<button class="equipment-details" @click=${()=>this.moreInfo(detailId)}>${tr('Détails')} ${mpIcon('arrow',12)}</button>`:nothing}
       </div>
     </dialog>`;
   }
   /** The detail window of the device touched, drawn again on every state Home Assistant sends while it stays open. */
   private detailWindow() {
     if(!this.detail||!this.hass) return nothing;
-    return html`<mp-glass-detail .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${()=>{this.detail='';}}></mp-glass-detail>`;
+    const room=this.plan?.floors.flatMap(floor=>floor.rooms).find(room=>roomEntityIds(room).includes(this.detail));
+    return html`<mp-glass-detail .room=${room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${()=>{this.detail='';}}></mp-glass-detail>`;
   }
   private lightsStat(total: number, on: number) {
     return html`<div class="stat ${on?'warm':''}"><small>${tr('Lumières')}</small><strong>${on}<em> / ${total}</em></strong><span>${tr('allumée|allumées',{n:on})}</span></div>`;

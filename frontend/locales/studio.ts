@@ -168,4 +168,13 @@ export const STUDIO = {
   '{n} équipement (pièce, nom ou visibilité)|{n} équipements (pièce, nom ou visibilité)': ['{n} device (room, name or visibility)|{n} devices (room, name or visibility)', '{n} устройство (комната, имя или видимость)|{n} устройства (комната, имя или видимость)|{n} устройств (комната, имя или видимость)'],
   'le plan 3D': ['the 3D plan', '3D-план'],
   'les rôles': ['the roles', 'роли'],
+  'Le dashboard est déployé : tous les utilisateurs y ont accès.': ['The dashboard is deployed: every user can open it.', 'Дашборд развёрнут: он доступен всем пользователям.'],
+  'Le dashboard est de nouveau masqué aux utilisateurs.': ['The dashboard is hidden from users again.', 'Дашборд снова скрыт от пользователей.'],
+  'Déployé': ['Deployed', 'Развёрнут'],
+  'Masquer le dashboard': ['Hide the dashboard', 'Скрыть дашборд'],
+  'Le dashboard est masqué aux utilisateurs tant qu’il n’est pas déployé.': ['The dashboard stays hidden from users until it is deployed.', 'Дашборд скрыт от пользователей, пока не развёрнут.'],
+  'Brouillon : dashboard masqué': ['Draft: dashboard hidden', 'Черновик: дашборд скрыт'],
+  'Déployer': ['Deploy', 'Развернуть'],
+  'Dashboard en préparation': ['Dashboard being prepared', 'Дашборд готовится'],
+  'Votre installateur finalise la configuration. Le dashboard sera disponible très bientôt.': ['Your installer is finishing the setup. The dashboard will be available very soon.', 'Установщик завершает настройку. Дашборд скоро будет доступен.'],
 } satisfies Messages;

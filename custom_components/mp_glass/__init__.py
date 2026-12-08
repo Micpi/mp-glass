@@ -54,6 +54,7 @@ async def async_setup_entry(hass, entry):
     if not hass.data.get("mp_glass_ws_registered"):
         websocket_api.async_register_command(hass, websocket_get)
         websocket_api.async_register_command(hass, websocket_save)
+        websocket_api.async_register_command(hass, websocket_deploy)
         websocket_api.async_register_command(hass, websocket_job)
         websocket_api.async_register_command(hass, websocket_cancel)
         websocket_api.async_register_command(hass, websocket_normalize)
@@ -114,7 +115,22 @@ def websocket_get(hass, connection, msg):
     if runtime is None:
         connection.send_error(msg["id"], "not_loaded", "MP Nexus is not loaded")
         return
-    connection.send_result(msg["id"], {**runtime.read(), "version": VERSION})
+    entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    connection.send_result(msg["id"], {**runtime.read(), "version": VERSION, "deployed": entry is None or entry.options.get("deployed", True)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "mp_glass/deploy", vol.Required("deployed"): bool})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_deploy(hass, connection, msg):
+    """Draft or deployed: until deployed, the dashboard shows non-administrators a placeholder. Existing installs count as deployed."""
+    entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    if entry is None:
+        connection.send_error(msg["id"], "not_loaded", "MP Nexus is not loaded")
+        return
+    if entry.options.get("deployed", True) != msg["deployed"]:
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "deployed": msg["deployed"]})
+    connection.send_result(msg["id"], {"deployed": msg["deployed"]})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "mp_glass/project/save", vol.Required("revision"): vol.All(int, vol.Range(min=0)), vol.Required("project"): dict})

@@ -17,7 +17,8 @@ class MPGlassConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         if user_input is not None:
-            return self.async_create_entry(title=user_input["name"], data=user_input)
+            # A new install starts as a draft: the dashboard stays hidden from users until the Studio deploys it.
+            return self.async_create_entry(title=user_input["name"], data=user_input, options={"deployed": False})
         return self.async_show_form(step_id="user", data_schema=vol.Schema({vol.Required("name", default="MP Nexus"): vol.All(str, vol.Length(min=1, max=100))}))
 
     @staticmethod

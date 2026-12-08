@@ -91,13 +91,24 @@ test('a long equipment list scrolls inside the panel and keeps its close button 
 });
 
 test('the climate popup keeps the equipment state colours inside the shared glass style', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mp-nexus.appearance', JSON.stringify({
+    glassTint: '#674831', glassOpacity: .78, glassBlur: 9, radius: 26,
+  })));
+  await page.emulateMedia({ contrast: 'more' });
   await page.goto('/?spatial&v2');
   const nexus = page.locator('mp-nexus-view-v2');
+  await nexus.getByRole('button', { name: 'Rechercher', exact: true }).click();
+  const search = nexus.locator('.modal.search');
+  await expect(search).toBeVisible();
+  const { background, border, radius, blur } = await material(search);
+  await search.getByRole('button', { name: 'Fermer', exact: true }).click();
   await nexus.getByRole('group', { name: 'Ambiance du plan', exact: true }).getByRole('button', { name: 'Climat', exact: true }).click();
   const viewer = nexus.locator('mp-spatial-viewer').first();
   await viewer.getByRole('button', { name: /^Climat · Cuisine ·/ }).click();
   const popup = viewer.locator('dialog.equipment-popup');
   await expect(popup).toBeVisible();
+  expect(await material(popup)).toMatchObject({ background, border, radius, blur });
   await expect(popup.locator('header .equipment-hvac-icon')).toHaveCSS('color', 'rgb(124, 232, 255)');
-  await expect(popup.locator('.ambient-item .equipment-hvac-icon')).toHaveCSS('color', 'rgb(124, 232, 255)');
+  await expect(popup.locator('mp-room-thermostat mp-nexus-thermal-window')).toBeVisible();
+  await expect(popup.getByRole('slider', { name: 'Consigne' })).toBeVisible();
 });

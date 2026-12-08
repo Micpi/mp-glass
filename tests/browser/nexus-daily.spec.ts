@@ -105,6 +105,15 @@ test('each screen chooses the tabs of its bar; a panel tab opens over the page',
   await expect(nav.getByRole('link', { name: 'Lumières' })).toHaveCount(0);
   await nav.getByRole('button', { name: 'Climat' }).click();
   await expect(nexus.locator('.side .hd')).toContainText('Climat');
+  const list = nexus.locator('.side');
+  await list.getByRole('button', { name: /Cuisine · Climatisation/ }).click();
+  const popup = nexus.locator('mp-glass-detail dialog.thermal-popup');
+  await expect(popup.locator('mp-room-thermostat')).toBeVisible();
+  await expect(popup.locator('mp-room-thermostat [data-air=cool]')).toBeVisible();
+  await popup.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await list.getByRole('button', { name: /Chambre · Radiateur/ }).click();
+  await expect(popup.locator('mp-room-thermostat [data-air=heat]')).toBeVisible();
+  await popup.getByRole('button', { name: 'Fermer', exact: true }).click();
   await expect(nexus.locator('.main').getByRole('link', { name: /Lumières/ })).toBeVisible();
 });
 

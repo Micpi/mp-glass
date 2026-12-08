@@ -302,7 +302,8 @@ export class MPGlassView extends LitElement {
   /** The window of the device touched, drawn again on every state Home Assistant sends while it stays open. */
   private detailWindow() {
     if (!this.detail || !this.hass) return nothing;
-    return html`<mp-glass-detail .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>`;
+    const room=this.spatial?.floors.flatMap(floor=>floor.rooms).find(room=>roomEntityIds(room).includes(this.detail));
+    return html`<mp-glass-detail .room=${room} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>`;
   }
   private format(value: number, digits = 1) { return new Intl.NumberFormat(locale(),{maximumFractionDigits:digits}).format(value); }
   /** "Salon · Téléviseur" shown as "Téléviseur" inside its Salon group. */

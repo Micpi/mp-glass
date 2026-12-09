@@ -315,7 +315,7 @@ export function placeMarks(draft: LevelDraft, marks: readonly DraftFixture[]) {
     // An id already used in its new room is made unique there.
     for (let n = 2; list.some(other => other !== item && other.id === item.id); n++) item.id = `${id.slice(0, 60)}-${n}`;
     const from = old?.item as Record<string, unknown> | undefined;
-    for (const key of isOpening(mark.kind) ? ['name', 'height', 'sill', 'entityIds'] : ['name', 'entityId']) if (from?.[key] !== undefined) (item as unknown as Record<string, unknown>)[key] = from[key];
+    for (const key of isOpening(mark.kind) ? ['name', 'height', 'sill', 'thickness', 'entityIds'] : ['name', 'entityId']) if (from?.[key] !== undefined) (item as unknown as Record<string, unknown>)[key] = from[key];
   }
   return { level: { frame, rooms, zones: draft.zones, fixtures: levelMarks(rooms, frame).fixtures }, refused };
 }

@@ -113,6 +113,7 @@
                       "width": {"type": "number", "minimum": 0.3, "maximum": 12},
                       "height": {"type": "number", "minimum": 0.3, "maximum": 8},
                       "sill": {"type": "number", "minimum": 0, "maximum": 6},
+                      "thickness": {"type": "number", "minimum": 0.02, "maximum": 0.6},
                       "entityIds": {"type": "array", "maxItems": 4, "uniqueItems": true, "items": {"type": "string", "pattern": "^(cover|binary_sensor)\\.[a-z0-9_]+$", "maxLength": 255}}
                     }
                   }

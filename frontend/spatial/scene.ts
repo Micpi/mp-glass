@@ -45,7 +45,7 @@ export interface CameraView { target:[number,number,number]; offset:[number,numb
  * A door or a window as drawn: its middle on its wall, `tangent` along the wall and `inward` into its room, its width and,
  * from the floor, its sill and its height. `covers`: its shutters, blinds and curtains, and how each hangs.
  */
-export interface SceneOpening { key:string; room:string; kind:OpeningKind; center:Point; tangent:Point; inward:Point; width:number; height:number; sill:number; covers:{id:string;style:CoverStyle}[] }
+export interface SceneOpening { key:string; room:string; kind:OpeningKind; center:Point; tangent:Point; inward:Point; width:number; height:number; sill:number; thickness?:number; covers:{id:string;style:CoverStyle}[] }
 /** A television or a speaker standing at `at`, a television turned towards `facing`. */
 export interface SceneMedia { key:string; room:string; kind:MediaKind; at:Point; facing:Point }
 /** A washing machine, positioned automatically in its room and shown when the laundry ambiance is selected. */
@@ -401,13 +401,15 @@ export class SpatialScene {
     }
     const top=Math.max(.3,Math.min(opening.sill+opening.height,floor.height-.04)),bottom=Math.min(opening.sill,top-.25),height=top-bottom;
     parts.top=top;parts.bottom=bottom;
-    holder.add(strokes(kind==='window'
-      ?[[-half,bottom,0],[half,bottom,0],[half,bottom,0],[half,top,0],[half,top,0],[-half,top,0],[-half,top,0],[-half,bottom,0]]
-      :[[-half,0,0],[-half,top,0],[-half,top,0],[half,top,0],[half,top,0],[half,0,0]],frame));
+    // The frame has the thickness of its wall: drawn on both faces and joined by its reveals, so it reads as a solid opening.
+    const depth=Math.min(.6,Math.max(.02,opening.thickness??(kind==='door'?.12:.1))),d=depth/2;
+    const outline:number[][]=kind==='window'?[[-half,bottom],[half,bottom],[half,top],[-half,top],[-half,bottom]]:[[-half,0],[-half,top],[half,top],[half,0]];
+    for(const z of [-d,d])holder.add(strokes(outline.flatMap((p,i)=>i?[[outline[i-1]![0]!,outline[i-1]![1]!,z],[p[0]!,p[1]!,z]]:[]),frame));
+    holder.add(strokes(outline.flatMap(p=>[[p[0]!,p[1]!,-d],[p[0]!,p[1]!,d]]),frame));
     for(const hinge of hinges){
       const toward=hinge<0?1:-1,pivot=new T.Group();
       pivot.position.set(hinge,bottom,0);holder.add(pivot);
-      const pane=new T.Mesh(new T.PlaneGeometry(leafWidth,height),new T.MeshBasicMaterial({color:kind==='door'?LEAF:GLASS,transparent:true,opacity:kind==='door'?.24:.15,side:T.DoubleSide,depthWrite:false}));
+      const pane=new T.Mesh(new T.PlaneGeometry(leafWidth,height),new T.MeshBasicMaterial({color:kind==='door'?LEAF:GLASS,transparent:true,opacity:kind==='door'?.38:.15,side:T.DoubleSide,depthWrite:false}));
       pane.position.set(toward*leafWidth/2,height/2,0);pivot.add(pane);this.fixture(pane,opening.key,opening.room,floor.id);
       const x=toward*leafWidth;
       pivot.add(strokes([[0,0,0],[x,0,0],[x,0,0],[x,height,0],[x,height,0],[0,height,0],[0,height,0],[0,0,0]],new T.LineBasicMaterial({color:FRAME,transparent:true,opacity:.45})));

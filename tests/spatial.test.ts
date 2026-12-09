@@ -287,3 +287,12 @@ describe('doors, windows, televisions and speakers',()=>{
     expect(floors[1]!.rooms[0]!.media![0]!.at).toEqual([1,1]);
   });
 });
+
+describe('opening thickness', () => {
+  it('defaults by kind and follows a custom value', () => {
+    const room = { id: 'r', name: 'R', polygon: [[0, 0], [4, 0], [4, 3], [0, 3]] as [number, number][] };
+    const base = { id: 'd', kind: 'door' as const, side: 0, at: .5, width: .9 };
+    expect(openingPlacement(room, base)!.thickness).toBe(OPENING_SIZES.door.thickness);
+    expect(openingPlacement(room, { ...base, thickness: .3 })!.thickness).toBe(.3);
+  });
+});

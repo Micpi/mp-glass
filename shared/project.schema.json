@@ -784,6 +784,11 @@
                             "minimum": 0,
                             "maximum": 6
                           },
+                          "thickness": {
+                            "type": "number",
+                            "minimum": 0.02,
+                            "maximum": 0.6
+                          },
                           "entityIds": {
                             "type": "array",
                             "maxItems": 4,

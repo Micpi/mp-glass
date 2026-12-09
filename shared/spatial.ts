@@ -10,7 +10,7 @@ export type OpeningKind = 'door' | 'window' | 'french_window';
  * or `sill` (height of its bottom above the floor), those usual for its kind. `entityIds`: its shutters, blinds and curtains
  * (covers) and the contact sensors that tell whether it is open.
  */
-export interface SpatialOpening { id: string; kind: OpeningKind; name?: string; side: number; at: number; width: number; height?: number; sill?: number; entityIds?: string[] }
+export interface SpatialOpening { id: string; kind: OpeningKind; name?: string; side: number; at: number; width: number; height?: number; sill?: number; thickness?: number; entityIds?: string[] }
 export type MediaKind = 'tv' | 'speaker';
 /** A television or a speaker standing at `at`, in metres like the room's corners, and the media player that runs it. */
 export interface SpatialMedia { id: string; kind: MediaKind; name?: string; at: Point; entityId?: string }
@@ -174,8 +174,8 @@ export function splitSide(polygon: Point[], arcs: number[] | undefined, index: n
   return { polygon: points, arcs: bends };
 }
 /** Usual size of each kind of opening, in metres: its width, its height and the height of its bottom above the floor. */
-export const OPENING_SIZES: Record<OpeningKind, { width: number; height: number; sill: number }> = {
-  door: { width: .9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.25, sill: .9 }, french_window: { width: 1.4, height: 2.15, sill: 0 },
+export const OPENING_SIZES: Record<OpeningKind, { width: number; height: number; sill: number; thickness: number }> = {
+  door: { width: .9, height: 2.04, sill: 0, thickness: .12 }, window: { width: 1.2, height: 1.25, sill: .9, thickness: .1 }, french_window: { width: 1.4, height: 2.15, sill: 0, thickness: .1 },
 };
 /** Length of side `index`, along its curve when it is curved. */
 export function sideLength(room: Shape, index: number): number {
@@ -208,7 +208,7 @@ export function openingPlacement(room: Shape, opening: SpatialOpening) {
   const width = Math.min(opening.width, Math.max(length * .8, length - .1)), half = width / 2 / length;
   const t = Math.min(1 - half, Math.max(half, opening.at)), { point, tangent, inward } = wallFrame(room, opening.side, t);
   const size = OPENING_SIZES[opening.kind];
-  return { center: point, tangent, inward, width, t, height: opening.height ?? size.height, sill: opening.sill ?? size.sill };
+  return { center: point, tangent, inward, width, t, height: opening.height ?? size.height, sill: opening.sill ?? size.sill, thickness: opening.thickness ?? size.thickness };
 }
 export type OpeningPlacement = NonNullable<ReturnType<typeof openingPlacement>>;
 /** The side of a room nearest to `p`: its index, where along it (0 to 1, along the curve of a curved side) and how far `p` is. */

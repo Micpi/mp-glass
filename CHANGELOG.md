@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.1 — Portes mieux proportionnées et réglages par élément dans le Studio
+
+- **Portes.** Hauteur usuelle ramenée à 2,04 m, vantail plus opaque, et cadre dessiné sur l’épaisseur du mur : une porte se lit comme une porte pleine, plus comme un voile fin.
+- **Réglages par ouverture.** Chaque porte, fenêtre ou porte-fenêtre a des curseurs Largeur / Hauteur / Allège / Épaisseur (en cm, avec saisie précise), les valeurs modifiées sont mises en évidence, et « Rétablir les dimensions usuelles » remet tout à zéro. Nouveau champ `thickness` du plan.
+- **Studio plus lisible.** Le panneau d’une pièce est découpé en onglets : Équipements, Ouvertures, Médias et buanderie, Pièce.
+- À essayer sur place : aspect des portes sur le vrai plan, et enregistrement d’un plan avec épaisseur.
+
 ## 0.62.0 — Dashboard masqué tant qu’il n’est pas déployé
 
 - **Brouillon / Déployé.** Une nouvelle installation démarre en brouillon : l’installateur règle tout dans MP Nexus Studio, et les utilisateurs qui ne sont pas administrateurs ne voient qu’un écran « Dashboard en préparation » à la place du dashboard (le kiosque les y garde). Les administrateurs voient le vrai dashboard pour le vérifier, et le Studio reste toujours accessible.

@@ -546,7 +546,7 @@ export class MPSpatialViewer extends LitElement {
       const near=nearestSide({polygon:ring},placed.center),a=ring[near.side]!,b=ring[(near.side+1)%ring.length]!;
       const center:Point=near.distance<.35?[a[0]+(b[0]-a[0])*near.t,a[1]+(b[1]-a[1])*near.t]:placed.center;
       const covers=(opening.entityIds??[]).filter(id=>id.startsWith('cover.')).map(id=>({id,style:coverStyle(states[id])}));
-      return [{key:this.openingKey(floor,room,opening),room:this.roomKey(floor,room),kind:opening.kind,center,tangent:placed.tangent,inward:placed.inward,width:placed.width,height:placed.height,sill:placed.sill,covers}];
+      return [{key:this.openingKey(floor,room,opening),room:this.roomKey(floor,room),kind:opening.kind,center,tangent:placed.tangent,inward:placed.inward,width:placed.width,height:placed.height,sill:placed.sill,thickness:placed.thickness,covers}];
     });
   }
   /** Televisions and speakers of a room; a television faces the room from its nearest wall. */

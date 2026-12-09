@@ -223,6 +223,7 @@ export const EDITOR = {
   'Éléments de la pièce': ['Room elements', 'Элементы комнаты'],
   'Ouvertures': ['Openings', 'Проёмы'],
   'Médias et buanderie': ['Media and laundry', 'Медиа и прачечная'],
+  'Maisons et plan de masse': ['Houses and site plan', 'Дома и генплан'],
   'Largeur': ['Width', 'Ширина'],
   'Hauteur': ['Height', 'Высота'],
   'Allège': ['Sill height', 'Высота подоконника'],

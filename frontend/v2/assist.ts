@@ -1,3 +1,4 @@
+import { accessSummary } from '../../shared/readings';
 import type { HAState } from '../../shared/models';
 import { available } from '../../shared/capabilities';
 import { contactSensor, finite } from '../../shared/spatial-state';
@@ -42,18 +43,18 @@ const ALARM_CLASSES = ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 
  * running low, heating or cooling with a window open in the same room, and updates waiting. Each one carries the moment
  * its state last changed, so an alert marked as read comes back when it happens again.
  */
-export function houseAlerts(states: Record<string, HAState>, roomOf: (entityId: string) => string | undefined): Alert[] {
+export function houseAlerts(states: Record<string, HAState>, roomOf: (entityId: string) => string | undefined, access = accessSummary(states)): Alert[] {
   const alerts: Alert[] = [], key = (s: HAState, kind: string) => `${kind}|${s.entity_id}|${s.last_changed ?? ''}`;
-  const openRooms = new Set<string>();
+  const openRooms = new Set<string>(), open = new Set(access.open), locks = new Set(access.locks);
   for (const s of Object.values(states)) {
     if (!available(s)) continue;
     const domain = s.entity_id.split('.')[0], deviceClass = String(s.attributes.device_class ?? '');
     if (domain === 'binary_sensor' && s.state === 'on' && ALARM_CLASSES.includes(deviceClass)) alerts.push({ key: key(s, 'alarm'), level: 'alarm', kind: 'alarm', entity: s.entity_id, room: roomOf(s.entity_id) });
-    else if (domain === 'binary_sensor' && s.state === 'on' && contactSensor(s)) {
+    else if (open.has(s.entity_id)) {
       const room = roomOf(s.entity_id);
       if (room) openRooms.add(room);
       alerts.push({ key: key(s, 'open'), level: 'security', kind: 'open', entity: s.entity_id, room });
-    } else if (domain === 'lock' && ['unlocked', 'open', 'jammed'].includes(s.state)) alerts.push({ key: key(s, 'lock'), level: 'security', kind: 'unlocked', entity: s.entity_id, room: roomOf(s.entity_id) });
+    } else if (locks.has(s.entity_id)) alerts.push({ key: key(s, 'lock'), level: 'security', kind: 'unlocked', entity: s.entity_id, room: roomOf(s.entity_id) });
     else if (domain === 'sensor' && deviceClass === 'battery') {
       const value = finite(s.state);
       if (value !== undefined && value <= 15) alerts.push({ key: `battery|${s.entity_id}`, level: 'house', kind: 'battery', entity: s.entity_id, value, room: roomOf(s.entity_id) });

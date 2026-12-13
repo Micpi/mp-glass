@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.62.2 — Bilans fiables, commandes suivies et reprise après coupure
+
+- **Accès.** L’accueil, Plus, Sécurité et les alertes utilisées pour le bilan de la maison partagent le même calcul. Les contacts et les portails ouverts sont distingués des serrures à vérifier. Les équipements masqués sont exclus. Un accès sans état ou une installation sans accès surveillé ne donnent plus un bilan « Tout est fermé ».
+- **États inconnus.** Les compteurs de lumières et d’ouvrants signalent les données manquantes, y compris sur le plan par niveau. Un bilan incomplet est signalé à l’accueil et dans le résumé français. Les interrupteurs de groupe de la page Lumières ne ciblent que les lampes disponibles.
+- **Commandes V2.** Les commandes rapides indiquent l’équipement et signalent les refus, échecs ou délais dépassés. Pour les lumières, l’attente se termine sur le retour de l’état marche/arrêt. Une nouvelle tentative manuelle est proposée après un échec explicite d’allumage ou d’extinction, sans répétition automatique.
+- **Connexion.** Sur les deux interfaces, la perte de liaison suspend les commandes et affiche la dernière synchronisation connue, même sans horloge. La reprise attend une relecture des états. Si elle échoue, un bouton permet de relancer uniquement cette lecture.
+- **Vérifications.** Tests des bilans partiels, des refus et réponses différées, du changement de connexion et de la reprise à 390, 820, 1 440 et 1 920 pixels. Messages d’interface disponibles en français, anglais, allemand, italien et russe.
+
 ## 0.62.1 — Portes mieux proportionnées et réglages par élément dans le Studio
 
 - **Portes.** Hauteur usuelle ramenée à 2,04 m, vantail plus opaque, et cadre dessiné sur l’épaisseur du mur : une porte se lit comme une porte pleine, plus comme un voile fin.

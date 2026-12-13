@@ -1,3 +1,5 @@
+import { tally } from '../../shared/readings';
+import { countText, missingText } from '../readings';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import './room-thermostat';
@@ -17,7 +19,7 @@ import '../detail';
 import { defineElement } from '../registry';
 import type { CameraView, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
 import { isSaunaRoom, isSaunaThermostat, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
-import { canCover, canMedia, coverClosed, coverOpen, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, roomAmbient, roomEntityIds, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
+import { canCover, canMedia, coverClosed, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, roomAmbient, roomEntityIds, roomContacts, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 
 interface EquipmentInfo { name:string;room:SpatialRoom;icon:MPIconName;entityIds:string[];laundry?:boolean;group?:PlanMode;items?:EquipmentEntry[];climate?:ClimateAppearance }
 interface Device { id:string; kind:Kind; name:string; ready:boolean; switchable:boolean; on:boolean; detail:string; value?:string; numeric?:number; percent?:number; dimmable:boolean; mode?:string }
@@ -817,7 +819,7 @@ export class MPSpatialViewer extends LitElement {
   /** Shutters, blinds and curtains of `rooms`, each once: those that move together, never a garage door or a gate. */
   private groupCovers(rooms: SpatialRoom[]) {
     const states=this.hass?.states??{};
-    return [...new Set(rooms.flatMap(r=>[...this.roomEntities(r)].filter(id=>id.startsWith('cover.'))))].filter(id=>!!states[id]&&groupCover(states[id]));
+    return [...new Set(rooms.flatMap(r=>[...this.roomEntities(r)].filter(id=>id.startsWith('cover.'))))].filter(id=>groupCover(states[id]));
   }
   /** Opens or closes the covers `ids` of `rooms` in one command. */
   private async covers(rooms: SpatialRoom[], action: 'open_cover'|'close_cover', ids: string[]) {
@@ -906,17 +908,19 @@ export class MPSpatialViewer extends LitElement {
   /** Doors and windows of a floor standing open, and how many of its shutters let daylight in; everything closed said once. */
   private levelOpenings(floor: SpatialFloor) {
     const states=this.hass?.states??{},rooms=floor.rooms;
-    const open=[...new Set(rooms.flatMap(r=>roomOpen(r,states)))].length,covers=this.groupCovers(rooms),up=covers.filter(id=>coverOpen(states[id])).length;
+    const open=[...new Set(rooms.flatMap(r=>roomOpen(r,states)))].length,covers=this.groupCovers(rooms),up=tally(covers,states).active;
     if(!rooms.some(r=>hasOpenings(r,states))) return nothing;
-    if(!open&&!up) return html`<span class="reading">${tr('Tout est fermé')}</span>`;
-    return html`${open?html`<span class="reading ajar">${mpIcon('window',12)}<span>${tr('{n} ouverte|{n} ouvertes',{n:open})}</span></span>`:nothing}${up?html`<span class="reading" title=${tr('Volets ouverts')}>${mpIcon('shutter',12)}<span>${up} / ${covers.length}</span></span>`:nothing}`;
+    const ids=rooms.flatMap(r=>[...roomContacts(r,states),...roomEntityIds(r).filter(id=>id.startsWith('cover.')),...(r.openings??[]).flatMap(o=>o.entityIds??[]).filter(id=>id.startsWith('binary_sensor.'))]);
+    const unknown=tally(ids,states).unknown;
+    if(!open&&!up&&!unknown) return html`<span class="reading">${tr('Tout est fermé')}</span>`;
+    return html`${open?html`<span class="reading ajar">${mpIcon('window',12)}<span>${tr('{n} ouverte|{n} ouvertes',{n:open})}</span></span>`:nothing}${up?html`<span class="reading" title=${tr('Volets ouverts')}>${mpIcon('shutter',12)}<span>${up} / ${covers.length}</span></span>`:nothing}${unknown?html`<span class="reading">${missingText(unknown)}</span>`:nothing}`;
   }
   /** Televisions and speakers of a floor playing, else those on. */
   private levelMedia(floor: SpatialFloor) {
     const states=this.hass?.states??{},players=[...new Set(floor.rooms.flatMap(r=>roomPlayers(r,states)))].map(id=>states[id]);
     if(!players.length) return nothing;
-    const playing=players.filter(mediaPlaying).length,on=players.filter(mediaOn).length;
-    return html`<span class=${`reading ${playing?'media':''}`}>${playing?html`${mpIcon('play',12)}<span>${tr('{n} en lecture',{n:playing})}</span>`:on?tr('{n} allumé|{n} allumés',{n:on}):tr('Tout est éteint')}</span>`;
+    const playing=players.filter(mediaPlaying).length,on=players.filter(mediaOn).length,unknown=players.filter(p=>!available(p)).length;
+    return html`<span class=${`reading ${playing?'media':''}`}>${playing?html`${mpIcon('play',12)}<span>${tr('{n} en lecture',{n:playing})}</span>`:on?tr('{n} allumé|{n} allumés',{n:on}):unknown?nothing:tr('Tout est éteint')}${unknown?(on||playing?' · ':'')+missingText(unknown):nothing}</span>`;
   }
   private levelLaundry(floor:SpatialFloor){
     const units=[...new Map(floor.rooms.flatMap(room=>this.laundryForRoom(room)).map(unit=>[unit.key,unit])).values()];
@@ -924,11 +928,16 @@ export class MPSpatialViewer extends LitElement {
     const active=units.filter(unit=>this.laundryInfo(unit).running),time=active.map(unit=>this.laundryInfo(unit).remaining).find(Boolean);
     return html`<span class=${`reading ${active.length?'laundry':''}`}>${mpIcon('washer',12)}<span>${active.length?`${tr('{n} en cours',{n:active.length})}${time?` · ${time}`:''}`:tr('{n} machines détectées',{n:units.length})}</span></span>`;
   }
+  private lightsText(ids: string[], empty = tr('Tout est éteint')) {
+    const counts=tally(ids,this.hass?.states??{});
+    if(counts.unknown) return countText(counts,'lights');
+    return counts.active?tr('{n} lumière allumée|{n} lumières allumées',{n:counts.active}):empty;
+  }
   /** A floor of the whole house on the plan: its name, a warm dot while a light is on, and what its ambiance reads. */
   private levelLabel(floor: SpatialFloor, mode: PlanMode) {
     const {all,on}=this.lightsOf(floor.rooms);
     const readings=mode==='climate'?this.temperatures(floor):mode==='openings'?this.levelOpenings(floor):mode==='media'?this.levelMedia(floor):mode==='laundry'?this.levelLaundry(floor)
-      :all.length?html`<span class="reading">${on.length?tr('{n} lumière allumée|{n} lumières allumées',{n:on.length}):tr('Tout est éteint')}</span>`:nothing;
+      :all.length?html`<span class="reading">${this.lightsText(all,tr('Tout est éteint'))}</span>`:nothing;
     return html`<button class="${readings===nothing?'':'rich'} ${this.pointed===floor.id||this.opening===floor.id?'pointed':''}" style="visibility:hidden" data-floor=${floor.id} title=${tr('Ouvrir ce niveau')}
       @click=${()=>this.openFloor(floor.id)} @pointerenter=${()=>{this.pointed=floor.id;}} @pointerleave=${()=>{if(this.pointed===floor.id)this.pointed='';}}>
       <span class="name">${on.length&&mode==='lights'?html`<i></i>`:nothing}<span>${floor.name}</span></span>${readings===nothing?nothing:html`<span class="readings">${readings}</span>`}</button>`;
@@ -1091,14 +1100,17 @@ export class MPSpatialViewer extends LitElement {
     const room=this.plan?.floors.flatMap(floor=>floor.rooms).find(room=>roomEntityIds(room).includes(this.detail));
     return html`<mp-glass-detail .room=${room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${()=>{this.detail='';}}></mp-glass-detail>`;
   }
-  private lightsStat(total: number, on: number) {
+  private lightsStat(ids: string[]) {
+    const counts=tally(ids,this.hass?.states??{}),{total,active:on}=counts;
+    if(counts.unknown) return html`<div class="stat"><small>${tr('Lumières')}</small><span>${countText(counts,'lights')}</span></div>`;
     return html`<div class="stat ${on?'warm':''}"><small>${tr('Lumières')}</small><strong>${on}<em> / ${total}</em></strong><span>${tr('allumée|allumées',{n:on})}</span></div>`;
   }
   /** Shutters, blinds and curtains of `rooms` letting daylight in, out of all of them. */
   private coversStat(rooms: SpatialRoom[]) {
     const ids=this.groupCovers(rooms);
     if(!ids.length) return nothing;
-    const open=ids.filter(id=>coverOpen(this.hass?.states[id])).length;
+    const counts=tally(ids,this.hass?.states??{}),open=counts.active;
+    if(counts.unknown) return html`<div class="stat"><small>${tr('Volets')}</small><span>${countText(counts,'covers')}</span></div>`;
     return html`<div class="stat"><small>${tr('Volets')}</small><strong>${open}<em> / ${ids.length}</em></strong><span>${tr('ouvert|ouverts',{n:open})}</span></div>`;
   }
   /** Opens or closes every shutter, blind and curtain of `rooms` in one command; a single one is commanded on its own row. */
@@ -1112,12 +1124,11 @@ export class MPSpatialViewer extends LitElement {
     </div>`;
   }
   private overviewCard(floor: SpatialFloor) {
-    const lights=floor.rooms.flatMap(r=>(r.entityIds??[]).filter(id=>id.startsWith('light.')));
-    const lit=lights.filter(id=>this.hass?.states[id]?.state==='on'),on=lit.length;
+    const {all:lights,on:lit}=this.lightsOf(floor.rooms),on=lit.length;
     return html`<section class="card ${on?'lit':''}" aria-label=${tr('Vue d’ensemble du niveau')}>
       <header><span class="orb">${mpIcon('home',24)}</span><div class="title"><small>${tr('Vue d’ensemble')}</small><h3>${floor.name}</h3></div></header>
-      <div class="stats"><div class="stat"><small>${tr('Pièces')}</small><strong>${floor.rooms.length}</strong></div>${lights.length?this.lightsStat(lights.length,on):nothing}${this.coversStat(floor.rooms)}</div>
-      ${lights.length?html`<button class="master ${on?'on':''}" ?disabled=${this.busy||!on} @click=${()=>this.lights(floor.rooms,'turn_off',lit)}>${mpIcon('power',16)}<span>${on?tr('Éteindre tout le niveau'):tr('Tout est éteint')}</span></button>`:nothing}
+      <div class="stats"><div class="stat"><small>${tr('Pièces')}</small><strong>${floor.rooms.length}</strong></div>${lights.length?this.lightsStat(lights):nothing}${this.coversStat(floor.rooms)}</div>
+      ${lights.length?html`<button class="master ${on?'on':''}" ?disabled=${this.busy||!on} @click=${()=>this.lights(floor.rooms,'turn_off',lit)}>${mpIcon('power',16)}<span>${on?tr('Éteindre tout le niveau'):this.lightsText(lights)}</span></button>`:nothing}
       ${this.coverPair(floor.rooms,'floor')}
       <p class="lead">${tr('Touchez une pièce sur le plan ou dans la liste pour afficher ses équipements.')}</p>
     </section>`;
@@ -1128,8 +1139,8 @@ export class MPSpatialViewer extends LitElement {
     const order=floors.map((floor,index)=>({floor,index})).sort((a,b)=>b.floor.elevation-a.floor.elevation||b.index-a.index).map(({floor})=>floor);
     return html`<section class="card ${on.length?'lit':''}" aria-label=${tr('Vue d’ensemble de la maison')}>
       <header><span class="orb">${mpIcon('layers',24)}</span><div class="title"><small>${tr('Vue d’ensemble')}</small><h3>${tr('Toute la maison')}</h3></div></header>
-      <div class="stats"><div class="stat"><small>${tr('Niveaux')}</small><strong>${floors.length}</strong></div><div class="stat"><small>${tr('Pièces')}</small><strong>${rooms.length}</strong></div>${all.length?this.lightsStat(all.length,on.length):nothing}${this.coversStat(rooms)}</div>
-      ${all.length?html`<button class="master ${on.length?'on':''}" ?disabled=${this.busy||!on.length} @click=${()=>this.lights(rooms,'turn_off',on)}>${mpIcon('power',16)}<span>${on.length?tr('Éteindre toute la maison'):tr('Tout est éteint')}</span></button>`:nothing}
+      <div class="stats"><div class="stat"><small>${tr('Niveaux')}</small><strong>${floors.length}</strong></div><div class="stat"><small>${tr('Pièces')}</small><strong>${rooms.length}</strong></div>${all.length?this.lightsStat(all):nothing}${this.coversStat(rooms)}</div>
+      ${all.length?html`<button class="master ${on.length?'on':''}" ?disabled=${this.busy||!on.length} @click=${()=>this.lights(rooms,'turn_off',on)}>${mpIcon('power',16)}<span>${on.length?tr('Éteindre toute la maison'):this.lightsText(all)}</span></button>`:nothing}
       ${this.coverPair(rooms,'house')}
       <ul class="levels" aria-label=${tr('Niveaux')}>${order.map(f=>this.levelRow(f))}</ul>
       <p class="lead">${tr('Touchez un niveau sur le plan ou dans la liste pour l’ouvrir.')}</p>
@@ -1137,7 +1148,7 @@ export class MPSpatialViewer extends LitElement {
   }
   private levelRow(floor: SpatialFloor) {
     const {all,on}=this.lightsOf(floor.rooms),count=floor.rooms.length;
-    const lights=!all.length?'':` · ${on.length?tr('{n} lumière allumée|{n} lumières allumées',{n:on.length}):tr('lumières éteintes')}`;
+    const lights=!all.length?'':` · ${this.lightsText(all,tr('lumières éteintes'))}`;
     return html`<li><button class="level ${on.length?'on':''} ${this.pointed===floor.id?'pointed':''}" title=${tr('Ouvrir ce niveau')} @click=${()=>this.openFloor(floor.id)} @pointerenter=${()=>{this.pointed=floor.id;}} @pointerleave=${()=>{if(this.pointed===floor.id)this.pointed='';}}>
       <span class="dev-icon">${mpIcon(on.length?'bulb':'layers',20)}</span>
       <span class="text"><strong>${floor.name}</strong><small>${tr('{n} pièce|{n} pièces',{n:count})}${lights}</small></span>
@@ -1161,7 +1172,7 @@ export class MPSpatialViewer extends LitElement {
     return html`<section class="card ${lit?'lit':''}" aria-labelledby="room-title">
       <header><span class="orb">${mpIcon(roomIcon(room.name),26)}</span><div class="title"><small>${floor.name}</small><h3 id="room-title">${room.name}</h3></div><button class="close" aria-label=${tr('Fermer la pièce')} title=${tr('Fermer')} @click=${this.close}>${mpIcon('close',18)}</button></header>
       <div class="stats">
-        ${lights.length?this.lightsStat(lights.length,on.length):nothing}
+        ${lights.length?this.lightsStat(lights.map(d=>d.id)):nothing}
         ${temperature===undefined?nothing:html`<div class="stat"><small>${tr('Température')}</small><strong title=${temperature.id}>${this.format(temperature.value)}${temperature.unit==='°C'?'°':temperature.unit}</strong></div>`}
         ${humidity===undefined?nothing:html`<div class="stat"><small>${tr('Humidité')}</small><strong>${tr('{n} %',{n:this.format(humidity,0)})}</strong></div>`}
       </div>

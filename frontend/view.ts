@@ -1,3 +1,4 @@
+import { DashboardConnection } from './ha/connection';
 import { appearanceVariables } from './appearance';
 import { LitElement, html, css, nothing } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
@@ -45,7 +46,7 @@ interface ViewConfig {
 }
 
 export class MPGlassView extends LitElement {
-  static properties = { cards:{attribute:false}, badges:{attribute:false}, hass:{attribute:false}, languageOpen:{state:true}, planMode:{state:true}, planFloors:{state:true}, building:{state:true}, online:{state:true}, detail:{state:true} };
+  static properties = { cards:{attribute:false}, badges:{attribute:false}, hass:{attribute:false}, languageOpen:{state:true}, planMode:{state:true}, planFloors:{state:true}, building:{state:true},  detail:{state:true} };
   static styles = css`
     :host{display:block;flex:1 1 100%;width:100%;min-width:0;min-height:100vh;container-type:inline-size;box-sizing:border-box;color:#f8fbff;font-family:var(--mp-body-font,Inter,ui-sans-serif,system-ui,sans-serif);position:relative;isolation:isolate;overflow:hidden;background:#061421}
     *{box-sizing:border-box}.backdrop,.shade,.ambient{position:fixed;inset:0;pointer-events:none}.backdrop{z-index:-4;background-size:cover;background-repeat:no-repeat;transform:scale(1.035);filter:blur(var(--mp-bg-blur,0)) saturate(var(--mp-bg-saturation,1))}.shade{z-index:-3;background:linear-gradient(90deg,rgba(2,13,25,.8),rgba(3,18,31,.17) 58%,rgba(2,10,19,.38)),linear-gradient(0deg,rgba(2,11,21,.95),transparent 72%)}.ambient{z-index:-2;background:radial-gradient(circle at 18% 15%,color-mix(in srgb,var(--mp-accent,#69b7ff) 14%,transparent),transparent 34%),radial-gradient(circle at 85% 70%,color-mix(in srgb,var(--mp-secondary,#efbd8b) 10%,transparent),transparent 28%)}
@@ -105,7 +106,11 @@ export class MPGlassView extends LitElement {
   `;
 
   cards: HTMLElement[] = [];
-  hass?: Hass;
+  private incoming?: Hass;
+  get hass(): Hass | undefined { return this.link.hass; }
+  set hass(value: Hass | undefined) { this.incoming = value; }
+  private get online() { return this.link.online; }
+  private link = new DashboardConnection(this, () => this.incoming);
   private language = new LanguageController(this);
   private spatial?: SpatialPlan;
   private spatialOrigin: ViewConfig['mp_spatial_origin'] = 'project';
@@ -153,21 +158,7 @@ export class MPGlassView extends LitElement {
     removeEventListener('keydown', this.escape);
     this.resize.disconnect();
   }
-  protected updated() { this.fitNavigation(); this.watchConnection(); }
-  /** False while the Home Assistant connection is interrupted: the clock dot and the section status say it. */
-  private online = true;
-  private connectionWatched?: object;
-  /** Follows the real connection events instead of assuming the dashboard is always in sync. */
-  private watchConnection() {
-    const conn = this.hass?.connection as unknown as { connected?: boolean; addEventListener?: (type: string, listener: () => void) => void } | undefined;
-    if (!conn?.addEventListener || this.connectionWatched === conn) return;
-    this.connectionWatched = conn;
-    const update = () => { this.online = conn.connected !== false; };
-    conn.addEventListener('ready', update);
-    conn.addEventListener('reconnected', update);
-    conn.addEventListener('disconnected', update);
-    update();
-  }
+  protected updated() { this.fitNavigation(); }
   /** Names of the navigation cut short on a narrow phone: only the page shown keeps its own. Measured, as it depends on the language and the fonts. */
   private fitNavigation() {
     const nav = this.renderRoot.querySelector('nav');
@@ -429,6 +420,7 @@ export class MPGlassView extends LitElement {
   }
 
   render() {
+    if (!this.online) return this.link.status();
     const now = new Date();
     const a = this.appearance;
     const night = isNight(this.hass?.states), bg = cssImage(wallpaperSource(a, this.hass, night, () => this.requestUpdate()));

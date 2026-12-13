@@ -1,3 +1,7 @@
+import { Commands } from './commands';
+import { DashboardConnection } from '../ha/connection';
+import { accessSummary, tally } from '../../shared/readings';
+import { accessText, countText } from '../readings';
 import { applyAppearance } from '../appearance';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
@@ -189,12 +193,28 @@ function engineLabel(hass: Hass | undefined, e: { id: string; name: string }) {
 }
 
 export class MPNexusView extends LitElement {
-  static properties = { cards:{attribute:false}, badges:{attribute:false}, hass:{attribute:false}, layout:{state:true}, room:{state:true}, full:{state:true}, layer:{state:true}, shownLayer:{state:true}, layers:{state:true}, detail:{state:true}, languageOpen:{state:true}, floorFilter:{state:true}, player:{state:true}, online:{state:true}, mediaTab:{state:true}, browsing:{state:true}, queue:{state:true}, mediaFavorites:{state:true}, mediaNotice:{state:true}, mediaSearch:{state:true}, mediaResults:{state:true}, mediaSearching:{state:true}, sub:{state:true}, scenesOpen:{state:true}, prefs:{state:true}, overlay:{state:true}, voiceState:{state:true}, voiceLevel:{state:true}, voiceHeard:{state:true}, voicePrefs:{state:true}, voiceEngines:{state:true}, voiceList:{state:true}, wakeList:{state:true}, wakeState:{state:true}, wakeOld:{state:true}, timerSnap:{state:true}, timerTick:{state:true}, enroll:{state:true}, query:{state:true}, answer:{state:true}, listening:{state:true}, draft:{state:true}, routineState:{state:true}, logbook:{state:true}, backupState:{state:true}, saver:{state:true}, saving:{state:true}, guests:{state:true}, guestDraft:{state:true}, invitation:{state:true}, guestNote:{state:true}, network:{state:true}, access:{state:true}, engine:{state:true}, musicSources:{state:true}, musicFlow:{state:true}, musicServicesOpen:{state:true}, remoteExtra:{state:true}, remoteMore:{state:true}, remoteSourceMenu:{state:true}, remoteText:{state:true} };
+  static properties = { cards:{attribute:false}, badges:{attribute:false}, hass:{attribute:false}, layout:{state:true}, room:{state:true}, full:{state:true}, layer:{state:true}, shownLayer:{state:true}, layers:{state:true}, detail:{state:true}, languageOpen:{state:true}, floorFilter:{state:true}, player:{state:true},  mediaTab:{state:true}, browsing:{state:true}, queue:{state:true}, mediaFavorites:{state:true}, mediaNotice:{state:true}, mediaSearch:{state:true}, mediaResults:{state:true}, mediaSearching:{state:true}, sub:{state:true}, scenesOpen:{state:true}, prefs:{state:true}, overlay:{state:true}, voiceState:{state:true}, voiceLevel:{state:true}, voiceHeard:{state:true}, voicePrefs:{state:true}, voiceEngines:{state:true}, voiceList:{state:true}, wakeList:{state:true}, wakeState:{state:true}, wakeOld:{state:true}, timerSnap:{state:true}, timerTick:{state:true}, enroll:{state:true}, query:{state:true}, answer:{state:true}, listening:{state:true}, draft:{state:true}, routineState:{state:true}, logbook:{state:true}, backupState:{state:true}, saver:{state:true}, saving:{state:true}, guests:{state:true}, guestDraft:{state:true}, invitation:{state:true}, guestNote:{state:true}, network:{state:true}, access:{state:true}, engine:{state:true}, musicSources:{state:true}, musicFlow:{state:true}, musicServicesOpen:{state:true}, remoteExtra:{state:true}, remoteMore:{state:true}, remoteSourceMenu:{state:true}, remoteText:{state:true} };
   static styles = nexusStyles;
 
   cards: HTMLElement[] = [];
   badges: HTMLElement[] = [];
-  hass?: Hass;
+  private incoming?: Hass;
+  get hass(): Hass | undefined { return this.link.hass; }
+  set hass(value: Hass | undefined) { this.incoming = value; }
+  private get online() { return this.link.online; }
+  private link = new DashboardConnection(this, () => this.incoming, () => {
+    this.commands.reset();
+    this.release();
+    this.dim = undefined;
+    this.dimShown = undefined;
+    this.stopListening();
+    this.endVoice();
+    this.stopWake();
+    this.voiceRelease?.();
+    this.voiceRelease = undefined;
+    this.overlay = '';
+  });
+  private commands = new Commands(this, this.link);
   private language = new LanguageController(this);
   private projectName = '';
   private spatial?: SpatialPlan;
@@ -232,7 +252,6 @@ export class MPNexusView extends LitElement {
   private languageOpen = false;
   private floorFilter = '';
   private player = mediaPlayer;
-  private online = true;
   private mediaTab: MediaTab = mediaTab;
   private browsing?: Browsing;
   private queue?: { player: string; next: { title: string; artist: string; image: string } };
@@ -318,7 +337,7 @@ export class MPNexusView extends LitElement {
   private wakeFor?: string;
   /** A conversation started by the wake word goes on without touching the screen, and closes by itself in silence. */
   private handsFree = false;
-  private tabletVolume = new TabletVolume(() => this.hass);
+  private tabletVolume = new TabletVolume(() => this.online ? this.hass : undefined);
   private announcements = new AlertAnnouncements();
   private announceMode: 'off'|'alarm'|'all' = (() => { try { const s = localStorage.getItem('mp-nexus.announcements'); return s === 'alarm' || s === 'all' ? s : 'off'; } catch { return 'off'; } })();
   private announcementSpeech?: Speech;
@@ -390,7 +409,6 @@ export class MPNexusView extends LitElement {
   private camTick = 0;
   private camTimer?: number;
   private resize = new ResizeObserver(() => this.measure());
-  private connectionWatched?: object;
 
   setConfig(config: ViewConfig) {
     this.projectName = config?.mp_project_name ?? config?.title ?? '';
@@ -502,7 +520,7 @@ export class MPNexusView extends LitElement {
     this.queueLoading = false;
   }
   protected updated() {
-    this.watchConnection();
+    if (!this.online) return;
     this.checkAnnouncements();
     void this.tabletVolume.set(this.overlay === 'voice' && this.voiceState === 'listening', this.voicePrefs.tabletVolume);
     // Every path back to the idle orb gets a deadline, including interrupted or empty conversations.
@@ -548,14 +566,6 @@ export class MPNexusView extends LitElement {
     const layout: Layout = width < 700 || (height < 520 && width < 1000) ? 'phone' : width >= 1200 ? 'desk' : height > width ? 'portrait' : 'rail';
     if (layout !== this.layout || this.getAttribute('layout') !== layout) { this.layout = layout; this.setAttribute('layout', layout); }
   };
-  private watchConnection() {
-    const conn = this.hass?.connection as unknown as { connected?: boolean; addEventListener?: (type: string, listener: () => void) => void } | undefined;
-    if (!conn?.addEventListener || this.connectionWatched === conn) return;
-    this.connectionWatched = conn;
-    const update = () => { this.online = conn.connected !== false; };
-    for (const type of ['ready', 'reconnected', 'disconnected']) conn.addEventListener(type, update);
-    update();
-  }
   private escape = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || this.detail || e.composedPath().some(node => node instanceof HTMLDialogElement && node.open)) return;
     if (this.languageOpen) this.languageOpen = false;
@@ -607,8 +617,9 @@ export class MPNexusView extends LitElement {
   private get bar(): BarItem[] { return barItems(this.daily.bar, this.barDefault, this.barOffered); }
   private get tabs(): Tab[] { return ['home', ...this.bar, 'plus']; }
   private setDaily(change: Partial<DailyPrefs>) { this.daily = { ...this.daily, ...change }; writeDaily(this.daily); this.requestUpdate(); }
-  private houseCovers() { const states = this.hass?.states ?? {}; return [...new Set([...this.entities, ...this.placedAll.flatMap(p => roomEntityIds(p.room))])].filter(id => id.startsWith('cover.') && states[id]); }
-  private securityCount() { return this.ofDomain('camera').length + this.ofDomain('lock').length + this.ofDomain('alarm_control_panel').length + this.ofDomain('cover', s => ['garage', 'gate', 'door'].includes(String(s.attributes.device_class ?? ''))).length; }
+  private houseCovers() { return [...new Set([...this.entities, ...this.placedAll.flatMap(p => roomEntityIds(p.room))])].filter(id => id.startsWith('cover.')); }
+  private get entrances() { return accessSummary(this.hass?.states ?? {}, this.setAside); }
+  private securityCount() { return this.ofDomain('camera').length + this.ofDomain('alarm_control_panel').length + this.entrances.total; }
   private openPanel(tab: Tab) {
     const type = PANEL_TABS[tab];
     if (!type) return;
@@ -712,19 +723,21 @@ export class MPNexusView extends LitElement {
     if (!room || !/^[\s·:|/–—-]/.test(rest) || name.slice(0, room.length).localeCompare(room, undefined, { sensitivity: 'base' }) !== 0) return name;
     return rest.replace(/^[\s·:|/–—-]+/, '') || name;
   }
-  private call(domain: string, service: string, data: Record<string, unknown>) { void this.hass?.callService(domain, service, data); }
+  private call(domain: string, service: string, data: Record<string, unknown>) { if (this.isConnected && this.online) void this.commands.send(domain, service, data); }
   private mediaFavoriteStorageKey() { return `mp-nexus.media-favorites:${this.hass?.user?.id ?? 'browser'}:${location.pathname}`; }
   private saveMediaFavorites(items: NexusFavorite[]) {
     this.mediaFavorites = items;
     try { localStorage.setItem(this.mediaFavoriteStorageKey(), JSON.stringify(items)); } catch { this.mediaNotice = tr('Les favoris ne peuvent pas être enregistrés sur cet appareil.'); }
   }
   private async mediaCall(service: string, data: Record<string, unknown>) {
+    if (!this.online) return false;
     this.mediaNotice = '';
     if (this.mediaReadOnlyGuest) { this.mediaNotice = tr('Cet accès invité est en lecture seule.'); return false; }
     try { await this.hass?.callService('media_player', service, data); return true; }
     catch { this.mediaNotice = tr('La commande multimédia a échoué. Vérifiez les droits et la disponibilité du lecteur.'); return false; }
   }
   private async remoteCall(route: { domain: string; service: string; data: Record<string, unknown> }) {
+    if (!this.online) return;
     try { await this.hass?.callService(route.domain, route.service, route.data); this.mediaNotice = ''; }
     catch { this.mediaNotice = tr('La commande multimédia a échoué. Vérifiez les droits et la disponibilité du lecteur.'); }
   }
@@ -946,7 +959,7 @@ export class MPNexusView extends LitElement {
     const value = id ? finite(this.state(id)?.state) : undefined;
     return value === undefined ? undefined : `${this.format(value, 0)} %`;
   }
-  private lightsIn(ids: string[]) { return ids.filter(id => id.startsWith('light.') && !!this.state(id)); }
+  private lightsIn(ids: string[]) { return ids.filter(id => id.startsWith('light.')); }
   private allOff(ids: string[]) {
     const lights = this.lightsIn(ids).filter(id => this.on(id));
     if (lights.length) this.call('light', 'turn_off', { entity_id: lights });
@@ -1022,18 +1035,19 @@ export class MPNexusView extends LitElement {
     // The lights of the dashboard and those of the plan: a light linked to a room only is still a light of the house.
     const lights = this.lightsIn([...new Set([...this.entities, ...placed.flatMap(p => roomEntityIds(p.room))])]), lit = lights.filter(id => this.on(id)).length;
     const warm = placed.map(p => ({ p, t: this.temperature(p.room) })).find(x => x.t);
-    const covers = [...new Set(placed.flatMap(p => roomEntityIds(p.room)).filter(id => id.startsWith('cover.') && states[id]))];
-    const contacts = [...new Set(placed.flatMap(p => roomEntityIds(p.room)).filter(id => id.startsWith('binary_sensor.') && contactSensor(states[id]) && states[id]!.state === 'on'))];
+    const covers = this.houseCovers(), access = this.entrances, contacts = access.open;
+    const lightCounts = tally(lights, states), coverCounts = tally(covers, states);
     const playing = this.media.filter(id => mediaPlaying(states[id])).length;
     const pages = this.navigation.items as string[], climates = this.climateIds();
     const pill = (mode: PlanMode, icon: MPIconName, body: TemplateResult, open: (() => void) | undefined, label: string, warn = false) => html`<button class=${`pill ${warn ? 'warn' : ''}`} title=${label} @click=${() => { this.chooseLayer(mode); open?.(); }}>${mpIcon(icon, 14)}${body}</button>`;
-    const openCount = covers.filter(id => coverOpen(states[id])).length;
+    const openCount = coverCounts.active;
     return html`<div class="stat">
-      ${lights.length ? pill('lights', 'bulb', html`<b>${lit}</b>${tr('allumée|allumées', { n: lit })}`, pages.includes('lights') ? () => this.go('lights') : undefined, tr('Lumières')) : nothing}
+      ${lights.length ? pill('lights', 'bulb', lightCounts.unknown ? html`${tr('Lumières')} ${countText(lightCounts, 'lights')}` : html`<b>${lit}</b>${tr('allumée|allumées', { n: lit })}`, pages.includes('lights') ? () => this.go('lights') : undefined, tr('Lumières')) : nothing}
       ${warm?.t ? pill('climate', 'thermo', html`<b>${this.format(warm.t.value)}°</b>${warm.p.room.name.toLocaleLowerCase(locale())}`, climates.length ? () => this.openClimate() : undefined, tr('Climat')) : nothing}
-      ${covers.length ? pill('openings', 'shutter', html`${tr('Volets')} <b>${openCount}/${covers.length}</b>${tr('ouverts')}`, () => { this.sub = { type: 'covers', id: '' }; }, tr('Ouvrants')) : nothing}
+      ${covers.length ? pill('openings', 'shutter', coverCounts.unknown ? html`${tr('Volets')} ${countText(coverCounts, 'covers')}` : html`${tr('Volets')} <b>${openCount}/${covers.length}</b>${tr('ouverts')}`, () => { this.sub = { type: 'covers', id: '' }; }, tr('Ouvrants')) : nothing}
       ${contacts.length === 1 ? pill('openings', 'window', html`${tr('Ouvert :')} <b>${this.name(contacts[0]!)}</b>`, () => { this.detail = contacts[0]!; }, tr('Ouvrants'), true) : nothing}
       ${contacts.length > 1 ? pill('openings', 'window', html`<b>${contacts.length}</b>${tr('ouverture|ouvertures', { n: contacts.length })}`, () => { this.sub = { type: 'access', id: '' }; }, tr('Ouvrants'), true) : nothing}
+      ${access.locks.length || access.unknown.length ? pill('openings', 'shield', html`${accessText(access, false)}`, () => { this.sub = { type: 'access', id: '' }; }, tr('Sécurité'), true) : nothing}
       ${playing ? pill('media', 'music', html`<b>${playing}</b>${tr('en lecture')}`, () => this.go('media'), tr('Multimédia')) : nothing}
       ${this.prefs.quietNight && inQuietHours() ? html`<button class="pill night" @click=${() => this.openOverlay('alerts')}>${mpIcon('moon', 14)}${tr('Nuit silencieuse')}</button>` : nothing}
     </div>`;
@@ -1123,10 +1137,12 @@ export class MPNexusView extends LitElement {
   private now() {
     const states = this.hass?.states ?? {};
     const playing = this.media.filter(id => mediaPlaying(states[id]));
-    const running = Object.values(states).filter(s => s.entity_id.startsWith('climate.') && ['heating', 'cooling', 'drying', 'fan'].includes(String(s.attributes.hvac_action ?? '')));
-    const open = [...new Set(this.placed.flatMap(p => roomEntityIds(p.room)))].filter(id => id.startsWith('binary_sensor.') && contactSensor(states[id]) && states[id]!.state === 'on');
+    const running = Object.values(states).filter(s => s.entity_id.startsWith('climate.') && available(s) && ['heating', 'cooling', 'drying', 'fan'].includes(String(s.attributes.hvac_action ?? '')));
+    const access = this.entrances, open = [...access.open, ...access.locks];
+    const observed = Object.values(states).filter(s => /^(light|switch|cover|climate|binary_sensor|lock|media_player|alarm_control_panel)\./.test(s.entity_id) && !this.setAside.has(s.entity_id));
+    const incomplete = !observed.length || access.unknown.length || this.placedAll.some(p => roomEntityIds(p.room).some(id => !states[id])) || observed.some(s => !available(s) || (s.entity_id.startsWith('cover.') && coverOpen(s) === undefined));
     const weather = Object.values(states).find(s => s.entity_id.startsWith('weather.') && available(s));
-    const quiet = !playing.length && !running.length && !open.length;
+    const quiet = !playing.length && !running.length && !open.length && !observed.some(s => s.entity_id.startsWith('alarm_control_panel.') && s.state === 'triggered') && !this.alerts.some(a => a.level === 'alarm');
     return html`<section class="side panel card glass">
       ${this.head(tr('En ce moment'), new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}
       <div class="body">
@@ -1134,8 +1150,8 @@ export class MPNexusView extends LitElement {
         ${weather ? html`<button class="live glass" aria-label=${tr('Météo')} @click=${() => { this.detail = weather.entity_id; }}><span class="ib">${mpIcon(weatherIcon(weather.state), 18)}</span><div><b>${finite(weather.attributes.temperature) === undefined ? weather.state : `${this.format(finite(weather.attributes.temperature)!)} ${String(weather.attributes.temperature_unit ?? '°')}`}</b><small>${[tr('Météo'), weatherName(weather.state)].join(' · ')}</small></div></button>` : nothing}
         ${playingGroups(playing, states, id => this.roomOf(id)).map(group => this.nowPlayingRow(group))}
         ${running.map(s => html`<button class="live glass" @click=${() => this.openThermostat(s.entity_id)}><span class="ib">${mpIcon(entityIcon(s.entity_id, s), 18)}</span><div><b>${this.name(s.entity_id)}</b><small>${stateLabel(s.entity_id, s)} · ${stateDetail(s.entity_id, s)}</small></div></button>`)}
-        ${open.length ? html`<div class="rlab">${tr('À surveiller')}</div><div class="sg">${open.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><span class="ib" style="color:#ffb4b4">${mpIcon('window', 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, states[id])}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`)}</div>` : nothing}
-        ${quiet ? html`<p class="empty">${tr('Tout est calme à la maison.')}</p>` : nothing}
+        ${open.length ? html`<div class="rlab">${tr('À surveiller')}</div><div class="sg">${open.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><span class="ib" style="color:#ffb4b4">${mpIcon(entityIcon(id, states[id]), 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, states[id])}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`)}</div>` : nothing}
+        ${quiet ? html`<p class="empty">${incomplete ? tr('États incomplets') : tr('Tout est calme à la maison.')}</p>` : nothing}
       </div>
     </section>`;
   }
@@ -1224,12 +1240,13 @@ export class MPNexusView extends LitElement {
     }).filter(g => g.ids.length);
     const rest = lights.filter(id => !placedIds.has(id)), several = (this.spatial?.floors.length ?? 0) > 1;
     const group = (key: string, title: string, sub: string, ids: string[], room = '') => {
-      const on = ids.some(id => this.on(id));
-      return html`<div class="rh" data-room=${key}><b>${title}</b><small>${sub}</small><button class="end" role="switch" aria-checked=${on} aria-label=${title} @click=${() => this.call('light', on ? 'turn_off' : 'turn_on', { entity_id: ids })}><span class=${`tgl ${on ? '' : 'off'}`}></span></button></div>
+      const usable = ids.filter(id => available(this.state(id))), on = usable.some(id => this.on(id));
+      const label = usable.length === ids.length ? sub : [sub, countText(tally(ids, this.hass?.states ?? {}), 'lights')].filter(Boolean).join(' · ');
+      return html`<div class="rh" data-room=${key}><b>${title}</b><small>${label}</small><button class="end" role="switch" ?disabled=${!usable.length} aria-checked=${on} aria-label=${title} @click=${() => this.call('light', on ? 'turn_off' : 'turn_on', { entity_id: usable })}><span class=${`tgl ${on ? '' : 'off'}`}></span></button></div>
         <div class="tgrid">${ids.map(id => this.tile(id, room))}</div>`;
     };
     return html`<section class="main panel card glass">
-      ${this.head(tr('Lumières'), tr('{n} allumée sur {total}|{n} allumées sur {total}', { n: lit.length, total: lights.length }), html`<button class="pill" ?disabled=${!lit.length} @click=${() => this.allOff(lights)}>${mpIcon('power', 14)}${tr('Tout éteindre')}</button>`)}
+      ${this.head(tr('Lumières'), countText(tally(lights, this.hass?.states ?? {}), 'lights'), html`<button class="pill" ?disabled=${!lit.length} @click=${() => this.allOff(lights)}>${mpIcon('power', 14)}${tr('Tout éteindre')}</button>`)}
       <div class="body">
         ${lights.length ? nothing : html`<p class="empty">${tr('Aucune lumière détectée pour le moment.')}</p>`}
         ${groups.map(g => group(g.room.id, g.room.name, several ? g.floor.name : tr('Pièce'), g.ids, g.room.name))}
@@ -1916,10 +1933,10 @@ export class MPNexusView extends LitElement {
   // ——— Climate and covers, opened over the page ———
   private saunaList(): Sauna[] { return saunas(this.placedAll.map(p => p.room), this.hass?.states ?? {}).filter(s => !s.ids.every(id => this.setAside.has(id))); }
   private saunaOwned(): Set<string> { return new Set(this.saunaList().flatMap(s => [s.power, s.thermometer, s.setpoint].filter((id): id is string => !!id))); }
-  private climateIds() {
+  private climateIds(includeUnknown = false) {
     const owned = this.saunaOwned(), states = this.hass?.states ?? {};
     const saunaRooms = new Set(this.placedAll.filter(p => isSaunaRoom(p.room, states)).flatMap(p => roomEntityIds(p.room)));
-    return Object.keys(states).filter(id => id.startsWith('climate.') && !owned.has(id) && !saunaRooms.has(id) && !this.setAside.has(id) && available(states[id]) && !isSaunaThermostat(states[id]!)).sort((a, b) => this.name(a).localeCompare(this.name(b), locale()));
+    return Object.keys(states).filter(id => id.startsWith('climate.') && !owned.has(id) && !saunaRooms.has(id) && !this.setAside.has(id) && (includeUnknown || available(states[id])) && !isSaunaThermostat(states[id]!)).sort((a, b) => this.name(a).localeCompare(this.name(b), locale()));
   }
   private heatEstimates = new Map<string, HeatEstimate>();
   private saunaLabel(sa: Sauna) { return sa.status === 'unavailable' ? tr('Sauna indisponible') : sa.status === 'off' ? tr('À l’arrêt') : sa.status === 'ready' ? tr('Prêt') : tr('En chauffe'); }
@@ -1985,13 +2002,13 @@ export class MPNexusView extends LitElement {
     else this.detail = id;
   }
   private openClimate() {
-    const ids = this.climateIds();
-    if (ids.length === 1 && !this.saunaList().length) this.openThermostat(ids[0]!);
+    const ids = this.climateIds(true);
+    if (ids.length === 1 && available(this.state(ids[0]!)) && !this.saunaList().length) this.openThermostat(ids[0]!);
     else this.sub = this.sub?.type === 'climate' ? undefined : { type: 'climate', id: '' };
   }
   private climatePanel() {
     const close = () => { this.sub = undefined; };
-    const ids = this.climateIds(), saunaRows = this.saunaList();
+    const ids = this.climateIds(true), saunaRows = this.saunaList();
     return html`${this.head(tr('Climat'), tr('Toute la maison'), nothing, close)}<div class="body">
       ${saunaRows.map(sa => this.saunaSummary(sa))}
       ${ids.length ? html`<div class="sg">${ids.map(id => { const s = this.state(id); return html`<button class="rw" @click=${() => this.openThermostat(id)}><span class="ib">${mpIcon(entityIcon(id, s), 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, s)} · ${stateDetail(id, s)}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`; })}</div>` : (saunaRows.length ? nothing : html`<p class="empty">${tr('Aucun thermostat détecté pour le moment.')}</p>`)}
@@ -2001,10 +2018,10 @@ export class MPNexusView extends LitElement {
   private coversPanel(roomId: string) {
     const close = () => { this.sub = undefined; };
     const rooms = this.placedAll.filter(p => !roomId || p.room.id === roomId), states = this.hass?.states ?? {}, seen = new Set<string>();
-    const groups = rooms.map(p => ({ p, ids: roomEntityIds(p.room).filter(id => id.startsWith('cover.') && states[id] && !seen.has(id) && !!seen.add(id)) })).filter(g => g.ids.length);
-    const rest = roomId ? [] : [...new Set(this.entities)].filter(id => id.startsWith('cover.') && states[id] && !seen.has(id));
+    const groups = rooms.map(p => ({ p, ids: roomEntityIds(p.room).filter(id => id.startsWith('cover.') && !seen.has(id) && !!seen.add(id)) })).filter(g => g.ids.length);
+    const rest = roomId ? [] : [...new Set(this.entities)].filter(id => id.startsWith('cover.') && !seen.has(id));
     const all = [...groups.flatMap(g => g.ids), ...rest], together = all.filter(id => groupCover(states[id]));
-    const open = all.filter(id => coverOpen(states[id])).length;
+    const counts = tally(all, states);
     const row = (id: string, room = '') => {
       const s = states[id], position = coverPosition(s), features = finite(s?.attributes.supported_features) ?? 0, cover = (service: string, data: Record<string, unknown> = {}) => this.call('cover', service, { entity_id: id, ...data });
       return html`<div class="cv">
@@ -2014,7 +2031,7 @@ export class MPNexusView extends LitElement {
       </div>`;
     };
     const title = roomId ? rooms[0]?.room.name ?? tr('Ouvrants') : tr('Ouvrants');
-    return html`${this.head(title, all.length ? tr('{n} ouvert sur {total}|{n} ouverts sur {total}', { n: open, total: all.length }) : tr('Ouvrants'), nothing, close)}
+    return html`${this.head(title, all.length ? countText(counts, 'covers') : tr('Ouvrants'), nothing, close)}
       <div class="body">
         ${together.length > 1 ? html`<div class="acts"><button class="btn" @click=${() => this.call('cover', 'open_cover', { entity_id: together })}>${tr('Tout ouvrir')}</button><button class="btn" @click=${() => this.call('cover', 'set_cover_position', { entity_id: together.filter(id => (finite(states[id]?.attributes.supported_features) ?? 0) & 4), position: 50 })}>${tr('Mi-ombre')}</button><button class="btn" @click=${() => this.call('cover', 'close_cover', { entity_id: together })}>${tr('Tout fermer')}</button></div>` : nothing}
         ${groups.map(g => html`${roomId ? nothing : html`<div class="rh"><b>${g.p.room.name}</b><small>${(this.spatial?.floors.length ?? 0) > 1 ? g.p.floor.name : ''}</small></div>`}<div class="sg">${g.ids.map(id => row(id, g.p.room.name))}</div>`)}
@@ -2056,7 +2073,7 @@ export class MPNexusView extends LitElement {
   private get alerts(): Alert[] {
     const states = this.hass?.states ?? {};
     const ready = this.saunaList().filter(s => s.status === 'ready' && s.power).map((s): Alert => ({ key: `sauna|${s.power}|${states[s.power!]?.last_changed ?? ''}`, level: 'house', kind: 'sauna', entity: s.power!, room: s.room.name }));
-    return [...houseAlerts(states, this.roomOfEntity), ...ready];
+    return [...houseAlerts(states, this.roomOfEntity, this.entrances), ...ready];
   }
   private checkAnnouncements() {
     if (this.announceMode === 'off' || !this.hass) { this.announcements.reset(); return; }
@@ -2122,7 +2139,7 @@ export class MPNexusView extends LitElement {
   }
   private async ask(text: string, voice = false) {
     const hass = this.hass;
-    if (!hass) return;
+    if (!hass || !this.online) return;
     if (voice && language() === 'fr' && this.pendingVoiceRoutine) {
       const pending = this.pendingVoiceRoutine;
       this.pendingVoiceRoutine = undefined;
@@ -2159,11 +2176,14 @@ export class MPNexusView extends LitElement {
     }
     if (language() === 'fr' && wantsHouseSummary(text)) {
       const report = houseSummary(hass.states, this.alerts);
+      const lights = tally(Object.keys(hass.states).filter(id => id.startsWith('light.')), hass.states);
+      const incomplete = !Object.keys(hass.states).length || report.unavailable > 0 || this.entrances.unknown.length > 0;
       const descriptions: Record<Alert['kind'], string> = { sauna: 'sauna prêt', alarm: 'alarme détectée', open: 'ouvert', unlocked: 'serrure non verrouillée', battery: 'batterie faible', 'heating-open': 'chauffage ou climatisation en marche avec une ouverture', update: 'mise à jour disponible' };
       const details = report.alerts.slice(0, 4).map(a => `${this.name(a.entity)} : ${descriptions[a.kind]}${a.room ? `, ${a.room}` : ''}`);
-      const messages = [report.lights ? `${report.lights} lumière${report.lights > 1 ? 's sont allumées' : ' est allumée'}.` : 'Aucune lumière allumée signalée.'];
+      const messages = [!lights.total || lights.unknown === lights.total ? 'État des lumières indisponible.' : report.lights ? `${report.lights} lumière${report.lights > 1 ? 's sont allumées' : ' est allumée'}.` : 'Aucune lumière allumée signalée.'];
       if (details.length) messages.push(`Points à vérifier : ${details.join(' ; ')}${report.alerts.length > details.length ? ` ; et ${report.alerts.length - details.length} autre(s)` : ''}.`);
-      else messages.push('Aucune alerte détectée par les capteurs disponibles.');
+      else if (!incomplete) messages.push('Aucune alerte détectée par les capteurs disponibles.');
+      if (incomplete) messages.push('Bilan incomplet.');
       if (report.unavailable) messages.push(`${report.unavailable} entité${report.unavailable > 1 ? 's sont indisponibles ou sans état' : ' est indisponible ou sans état'}.`);
       this.answer = { text: messages.join(' ') };
       return;
@@ -2596,7 +2616,7 @@ export class MPNexusView extends LitElement {
   private wakeName() { return this.wakeList?.find(w => w.id === this.voicePrefs.wake)?.name ?? 'Nexus'; }
   /** Starts, follows or stops listening for the word as the choice, the page and the voice change. */
   private keepWake() {
-    const word = this.voicePrefs.wake, wanted = this.voicePrefs.nativeWake !== 'android' && !!word && !!this.hass && canRecord() && document.visibilityState === 'visible' && this.overlay !== 'enroll';
+    const word = this.voicePrefs.wake, wanted = this.online && this.voicePrefs.nativeWake !== 'android' && !!word && !!this.hass && canRecord() && document.visibilityState === 'visible' && this.overlay !== 'enroll';
     if (!wanted) { if (this.wakeListener || this.wakeState !== 'off') this.stopWake(); return; }
     if (!this.wakeList) this.loadWakeList();
     const key = `${word}:${this.voicePrefs.wakeSensitivity ?? 'normal'}:${this.voicePrefs.wakeLearn !== false}`;
@@ -3125,8 +3145,7 @@ export class MPNexusView extends LitElement {
     const states = this.hass?.states ?? {};
     const cameras = this.ofDomain('camera', s => available(s)), locks = this.ofDomain('lock', s => available(s));
     const gates = this.ofDomain('cover', s => available(s) && ['garage', 'gate', 'door'].includes(String(s.attributes.device_class ?? ''))), alarms = this.ofDomain('alarm_control_panel', s => available(s));
-    const contacts = [...new Set([...this.entities, ...this.placedAll.flatMap(p => roomEntityIds(p.room))])].filter(id => id.startsWith('binary_sensor.') && contactSensor(states[id]) && states[id]!.state === 'on');
-    const open = locks.filter(s => s.state !== 'locked').length + gates.filter(s => s.state !== 'closed').length + contacts.length;
+    const access = this.entrances, contacts = access.contacts;
     // Cameras are only fetched while this panel is open: a fresh picture every ten seconds.
     if (cameras.length && !this.camTimer) this.camTimer = window.setInterval(() => { if (this.sub?.type !== 'access' || !this.isConnected) { clearInterval(this.camTimer); this.camTimer = undefined; return; } this.camTick++; this.requestUpdate(); }, 10_000);
     const picture = (s: HAState) => { const url = typeof s.attributes.entity_picture === 'string' ? s.attributes.entity_picture : ''; return url ? `background-image:url("${(/^(data|blob):/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}mp=${this.camTick}`).replace(/"/g, '%22')}")` : ''; };
@@ -3140,15 +3159,16 @@ export class MPNexusView extends LitElement {
     };
     const watched = new Set([...locks, ...gates, ...alarms].map(s => s.entity_id));
     const passages = Array.isArray(this.logbook) ? this.logbook.filter(e => e.entity_id && (watched.has(e.entity_id) || contactSensor(states[e.entity_id]) || ['motion', 'occupancy'].includes(String(states[e.entity_id]?.attributes.device_class ?? '')))).slice(0, 8) : [];
-    return html`${this.head(tr('Sécurité'), open ? tr('{n} ouvert|{n} ouverts', { n: open }) : tr('Tout est fermé'), nothing, this.back)}
+    return html`${this.head(tr('Sécurité'), accessText(access), nothing, this.back)}
       <div class="body">
         ${alarms.map(alarm)}
         ${cameras.length ? html`<div class="cams">${cameras.map(s => html`<button class="cam" @click=${() => { this.detail = s.entity_id; }}><span style=${picture(s)}></span><b>${this.name(s.entity_id)}</b></button>`)}</div>` : nothing}
         ${contacts.length ? html`<div class="rlab">${tr('Ouvert en ce moment')}</div><div class="sg">${contacts.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><span class="ib" style="color:#ffb4b4">${mpIcon('window', 16)}</span><div><b>${this.name(id)}</b><small>${[stateLabel(id, states[id]), since(states[id])].filter(Boolean).join(' · ')}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`)}</div>` : nothing}
+        ${access.unknown.length ? html`<div class="rlab">${tr('États incomplets')}</div><div class="sg">${access.unknown.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><b>${this.name(id)}</b><small>${stateLabel(id, states[id])}</small></button>`)}</div>` : nothing}
         ${locks.length ? html`<div class="rlab">${tr('Serrures')}</div><div class="sg">${locks.map(s => html`<div class="rw"><span class="ib">${mpIcon('lock', 16)}</span><div><b>${this.name(s.entity_id)}</b><small>${stateLabel(s.entity_id, s)}</small></div><span class="end"><button class="pill" @click=${() => this.call('lock', s.state === 'locked' ? 'unlock' : 'lock', { entity_id: s.entity_id })}>${s.state === 'locked' ? tr('Déverrouiller') : tr('Verrouiller')}</button></span></div>`)}</div>` : nothing}
         ${gates.length ? html`<div class="rlab">${tr('Portes et portails')}</div><div class="sg">${gates.map(s => html`<div class="rw"><span class="ib">${mpIcon('door', 16)}</span><div><b>${this.name(s.entity_id)}</b><small>${stateLabel(s.entity_id, s)}</small></div><span class="end"><button class="pill" @click=${() => this.call('cover', s.state === 'closed' ? 'open_cover' : 'close_cover', { entity_id: s.entity_id })}>${s.state === 'closed' ? tr('Ouvrir') : tr('Fermer#cover')}</button></span></div>`)}</div>` : nothing}
         ${passages.length ? html`<div class="rlab">${tr('Derniers passages')}</div><div class="sg">${passages.map(e => html`<button class="rw" @click=${() => { this.detail = e.entity_id!; }}><span class="ib">${mpIcon(entityIcon(e.entity_id!, this.state(e.entity_id!)), 16)}</span><div><b>${e.name ?? this.name(e.entity_id!)}</b><small>${e.message ?? (e.state ? stateLabel(e.entity_id!, { ...this.state(e.entity_id!)!, state: e.state }) : '')}</small></div><span class="end"><small>${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(e.when * 1000)}</small></span></button>`)}</div>` : nothing}
-        ${cameras.length || locks.length || gates.length || alarms.length || contacts.length ? nothing : html`<p class="empty">${tr('Aucune caméra, serrure, alarme ni portail détecté. Tout est fermé.')}</p>`}
+        ${cameras.length || locks.length || gates.length || alarms.length || access.total ? nothing : html`<p class="empty">${tr('Aucun accès surveillé')}</p>`}
       </div>`;
   }
   /** What happened at home over the last day, newest first, for the devices of the dashboard and of the plan. */
@@ -3630,7 +3650,6 @@ export class MPNexusView extends LitElement {
     const link = (href: string, icon: MPIconName, title: string, sub: string) => html`<a class="rw" href=${href}><span class="ib">${mpIcon(icon, 16)}</span><div><b>${title}</b><small>${sub}</small></div><span class="end">${mpIcon('arrow', 16)}</span></a>`;
     const open = (type: SubPanel['type'], icon: MPIconName, title: string, sub: string) => html`<button class="rw" aria-pressed=${this.sub?.type === type} @click=${() => { this.sub = { type, id: '' }; }}><span class="ib">${mpIcon(icon, 16)}</span><div><b>${title}</b><small>${sub}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`;
     const automations = this.ofDomain('automation', s => s.state === 'on').length, { power } = energySummary(states);
-    const locksOpen = this.ofDomain('lock', s => available(s) && s.state !== 'locked').length + this.ofDomain('cover', s => available(s) && ['garage', 'gate', 'door'].includes(String(s.attributes.device_class ?? '')) && s.state !== 'closed').length;
     const saver = this.saver;
     return html`<section class="main panel card glass">
       ${this.head(tr('Plus'), tr('Toute la maison'))}
@@ -3641,7 +3660,7 @@ export class MPNexusView extends LitElement {
           ${open('routines', 'sparkle', tr('Routines « Si… alors… »'), tr('{n} active|{n} actives', { n: automations }))}
           ${open('energy', 'gauge', tr('Énergie'), power[0] ? tr('En ce moment · {value}', { value: power[0].watts >= 1000 ? `${this.format(power[0].watts / 1000, 2)} kW` : `${this.format(power[0].watts, 0)} W` }) : tr('Puissance et consommation'))}
           ${open('outdoor', 'leaf', tr('Extérieur & arrosage'), tr('Météo, soleil et arrosage'))}
-          ${open('access', 'shield', tr('Sécurité'), locksOpen ? tr('{n} ouvert|{n} ouverts', { n: locksOpen }) : tr('Tout est fermé'))}
+          ${open('access', 'shield', tr('Sécurité'), accessText(this.entrances))}
           ${open('history', 'scan', tr('Historique'), tr('Dernières 24 heures'))}
         </div>
         ${this.housePanels()}
@@ -3675,14 +3694,13 @@ export class MPNexusView extends LitElement {
   }
   /** The climate and the covers of the whole house, each a touch away. */
   private housePanels() {
-    const states = this.hass?.states ?? {}, climates = this.climateIds();
-    const covers = [...new Set([...this.entities, ...this.placedAll.flatMap(p => roomEntityIds(p.room))])].filter(id => id.startsWith('cover.') && states[id]);
+    const states = this.hass?.states ?? {}, climates = this.climateIds(true), covers = this.houseCovers();
     if (!climates.length && !covers.length) return nothing;
-    const running = climates.filter(id => states[id]!.state !== 'off').length;
+    const running = tally(climates, states, s => available(s) ? s!.state !== 'off' : undefined);
     const row = (open: () => void, icon: MPIconName, title: string, text: string) => html`<button class="rw" @click=${open}><span class="ib">${mpIcon(icon, 16)}</span><div><b>${title}</b><small>${text}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`;
     return html`<div class="sg">
-      ${climates.length ? row(() => this.openClimate(), 'thermo', tr('Climat'), tr('{n} sur {total}', { n: running, total: climates.length })) : nothing}
-      ${covers.length ? row(() => { this.sub = { type: 'covers', id: '' }; }, 'shutter', tr('Ouvrants'), tr('{n} ouvert sur {total}|{n} ouverts sur {total}', { n: covers.filter(id => coverOpen(states[id])).length, total: covers.length })) : nothing}
+      ${climates.length ? row(() => this.openClimate(), 'thermo', tr('Climat'), countText(running, 'climate')) : nothing}
+      ${covers.length ? row(() => { this.sub = { type: 'covers', id: '' }; }, 'shutter', tr('Ouvrants'), countText(tally(covers, states), 'covers')) : nothing}
     </div>`;
   }
   private infoMain() {
@@ -3737,6 +3755,7 @@ export class MPNexusView extends LitElement {
   }
 
   render() {
+    if (!this.online) return this.link.status();
     const a = this.appearance;
     const source = wallpaperSource(a, this.hass, isNight(this.hass?.states), () => this.requestUpdate());
     const background = `background-image:${cssImage(source)};background-position:${a.backgroundPosition ?? libraryWallpaper(activeWallpaper(a, isNight(this.hass?.states)))?.position ?? 'right'} center`;
@@ -3758,6 +3777,7 @@ export class MPNexusView extends LitElement {
       ${this.scenesOpen && this.hass ? html`<mp-nexus-scenes .hass=${this.hass} @mp-scenes-close=${() => { this.scenesOpen = false; }}></mp-nexus-scenes>` : nothing}
       ${this.saving ? this.screensaver(background) : nothing}
       ${this.saving && this.overlay === 'voice' ? html`<section class="svoice panel glass" role="dialog" aria-label="Nexus" @pointerdown=${(e: Event) => e.stopPropagation()}>${this.voicePanel()}</section>` : nothing}
+      ${this.commands.render()}
       ${this.detail && this.hass ? html`<mp-glass-detail .room=${this.placedAll.find(p => roomEntityIds(p.room).includes(this.detail))?.room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>` : nothing}`;
   }
 }

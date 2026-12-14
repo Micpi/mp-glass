@@ -5,6 +5,8 @@ interface Session {
   change: (patch: Partial<ProjectConfig>, appearance?: Partial<ProjectConfig['appearance']>) => void;
   deploy: (value: boolean) => void;
   mount: (path: string) => void;
+  disconnect: () => void;
+  reconnect: () => void;
   pause: () => void;
   resume: () => void;
   reads: number;
@@ -24,14 +26,14 @@ async function dashboard(page: Page, version: 1|2 = 2, deployed = true, admin = 
     let push: (data: object) => void = () => undefined;
     let release: (() => void) | undefined, waiting: Promise<void> | undefined;
     const event = () => ({ revision, config_revision: revision, screens: project.interface?.screens ?? {}, deployed });
-    const connection = {
+    const connection = Object.assign(new EventTarget(), {
       async subscribeMessage(send: typeof push, message: { type: string }) {
         if (message.type !== 'mp_glass/screens/subscribe') throw { code: 'unknown_command' };
         push = send;
         push(event());
         return () => { if (send === push) push = () => undefined; };
       },
-    };
+    });
     const session: Session = window.liveTest = {
       reads: 0,
       change(patch, appearance) {
@@ -40,6 +42,11 @@ async function dashboard(page: Page, version: 1|2 = 2, deployed = true, admin = 
         push(event());
       },
       deploy(value) { deployed = value; push(event()); },
+      disconnect() {
+        connection.dispatchEvent(new Event('disconnected'));
+        push = () => undefined;
+      },
+      reconnect() { connection.dispatchEvent(new Event('ready')); },
       pause() { waiting = new Promise(resolve => { release = resolve; }); },
       resume() { release?.(); waiting = undefined; },
       mount(path) {
@@ -61,6 +68,7 @@ async function dashboard(page: Page, version: 1|2 = 2, deployed = true, admin = 
             if (waiting) await waiting;
             return copy;
           }
+          case 'get_states': return Object.values(snapshot.states);
           case 'config/area_registry/list': return snapshot.areas;
           case 'config/floor_registry/list': return snapshot.floors;
           case 'config/device_registry/list': return snapshot.devices;
@@ -155,4 +163,23 @@ test('a later save wins over a delayed project response, even while the Studio i
   await expect(live.locator('.brand b')).toHaveText('Dernier choix');
   await page.evaluate(() => window.liveTest.deploy(true));
   await expect(live.locator('.brand b')).toHaveText('Dernier choix');
+});
+
+test('a silent reconnect catches up on missed Studio saves and keeps receiving changes without a reload', async ({ page }) => {
+  const live = await dashboard(page);
+  const title = live.locator('.brand b');
+  await expect(title).toHaveText('Maison initiale');
+  await live.evaluate(node => { node.id = 'still-open'; });
+  await page.evaluate(() => window.liveTest.disconnect());
+  await expect(live.locator('.connection-status')).toBeVisible();
+  await page.evaluate(() => {
+    window.liveTest.change({ project: { name: 'Premier choix' } });
+    window.liveTest.change({ project: { name: 'Maison au retour' } });
+    window.liveTest.reconnect();
+  });
+  await expect(title).toHaveText('Maison au retour', { timeout: 10000 });
+  await page.evaluate(() => window.liveTest.change({ project: { name: 'Dernier choix' } }));
+  await expect(title).toHaveText('Dernier choix');
+  await expect(live).toHaveAttribute('id', 'still-open');
+  expect(await page.evaluate(() => window.liveTest.reads)).toBe(3);
 });

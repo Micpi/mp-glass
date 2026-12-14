@@ -79,4 +79,65 @@ describe('live Studio profiles', () => {
       expect(stop).toHaveBeenCalledOnce();
     } finally { vi.useRealTimers(); }
   });
+
+  it('recovers when the server registers the Studio command after the first connection', async () => {
+    vi.useFakeTimers();
+    try {
+      const stop = vi.fn();
+      const subscribeMessage = vi.fn(async (send: Send) => { send({ revision: 3, screens }); return stop; })
+        .mockRejectedValueOnce({ code: 'unknown_command' }).mockRejectedValueOnce({ code: 'not_loaded' });
+      const feed = screenFeed({ subscribeMessage });
+      const off = feed.watch(vi.fn());
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(subscribeMessage).toHaveBeenCalledTimes(3);
+      expect(feed.screens).toEqual(screens);
+      off();
+      expect(stop).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('leaves a restored feed alone, replaces a silent one and stops watching on detach', async () => {
+    vi.useFakeTimers();
+    try {
+      const stop = vi.fn();
+      const subscribeMessage = vi.fn(async (send: Send) => { send({ revision: 1, screens }); return stop; });
+      const socket = Object.assign(new EventTarget(), { subscribeMessage });
+      const feed = screenFeed(socket);
+      const off = feed.watch(vi.fn());
+      const reconnect = () => {
+        socket.dispatchEvent(new Event('disconnected'));
+        socket.dispatchEvent(new Event('ready'));
+        socket.dispatchEvent(new Event('reconnected'));
+      };
+      await Promise.resolve();
+      const original = subscribeMessage.mock.calls[0]![0];
+      reconnect();
+      original({ revision: 1, screens });
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(subscribeMessage).toHaveBeenCalledTimes(1);
+      reconnect();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(subscribeMessage).toHaveBeenCalledTimes(2);
+      expect(stop).toHaveBeenCalledOnce();
+      original({ revision: 9, screens: {} });
+      expect(feed.screens).toEqual(screens);
+      reconnect();
+      off();
+      reconnect();
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(subscribeMessage).toHaveBeenCalledTimes(2);
+      expect(stop).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([['unauthorized', 1], ['unknown_command', 10]] as const)('bounds retries for %s', async (code, attempts) => {
+    vi.useFakeTimers();
+    try {
+      const subscribeMessage = vi.fn().mockRejectedValue({ code });
+      const off = screenFeed({ subscribeMessage }).watch(vi.fn());
+      await vi.advanceTimersByTimeAsync(600000);
+      expect(subscribeMessage).toHaveBeenCalledTimes(attempts);
+      off();
+    } finally { vi.useRealTimers(); }
+  });
 });

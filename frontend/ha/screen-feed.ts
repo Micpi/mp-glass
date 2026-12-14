@@ -3,6 +3,8 @@ import { HOME_STYLES, type ScreenProfiles } from '../../shared/models';
 interface Snapshot { revision: number; screens: ScreenProfiles; config_revision?: number; deployed?: boolean }
 type Stop = () => void | Promise<void>;
 interface Socket {
+  addEventListener?(event: string, handler: () => void): void;
+  removeEventListener?(event: string, handler: () => void): void;
   subscribeMessage?: (receive: (data: Snapshot) => void, message: { type: string }) => Promise<Stop>;
 }
 
@@ -28,6 +30,7 @@ class ScreenFeed {
   private generation = 0;
   private stop?: Stop;
   private retry?: ReturnType<typeof setTimeout>;
+  private waitingForSnapshot = false;
   constructor(private socket: Socket) {}
 
   get screens() { return this.latest?.screens; }
@@ -52,29 +55,66 @@ class ScreenFeed {
 
   watch(update: () => void) {
     this.listeners.add(update);
-    if (this.listeners.size === 1) void this.start(++this.generation);
+    if (this.listeners.size === 1 && this.socket.subscribeMessage) {
+      this.socket.addEventListener?.('disconnected', this.disconnected);
+      this.socket.addEventListener?.('ready', this.ready);
+      this.socket.addEventListener?.('reconnected', this.ready);
+      void this.start(++this.generation);
+    }
     return () => {
       if (!this.listeners.delete(update) || this.listeners.size) return;
-      this.generation++;
-      clearTimeout(this.retry);
-      if (this.stop) void unsubscribe(this.stop);
-      this.stop = undefined;
+      this.socket.removeEventListener?.('disconnected', this.disconnected);
+      this.socket.removeEventListener?.('ready', this.ready);
+      this.socket.removeEventListener?.('reconnected', this.ready);
+      this.close();
     };
   }
 
-  private async start(generation: number, delay = 2000) {
+  private close() {
+    this.generation++;
+    this.waitingForSnapshot = false;
+    clearTimeout(this.retry);
+    if (this.stop) void unsubscribe(this.stop);
+    this.stop = undefined;
+  }
+
+  private disconnected = () => {
+    clearTimeout(this.retry);
+    this.waitingForSnapshot = true;
+  };
+
+  private ready = () => {
+    // Let HA restore the original subscription first. A snapshot, even at the
+    // same revision, confirms it is alive. Replace only a silent subscription.
+    if (!this.waitingForSnapshot) return;
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => {
+      if (!this.waitingForSnapshot || !this.listeners.size) return;
+      this.close();
+      void this.start(this.generation);
+    }, 3000);
+  };
+
+  private async start(generation: number, attempt = 0) {
     if (!this.socket.subscribeMessage || generation !== this.generation) return;
     try {
       // HA restores subscribeMessage on reconnect. Each subscription starts with the latest saved profiles.
       const stop = await this.socket.subscribeMessage(snapshot => {
-        if (generation === this.generation) this.accept(snapshot);
+        if (generation !== this.generation) return;
+        this.waitingForSnapshot = false;
+        clearTimeout(this.retry);
+        this.accept(snapshot);
       }, { type: 'mp_glass/screens/subscribe' });
       if (generation !== this.generation) void unsubscribe(stop);
       else this.stop = stop;
     } catch (error) {
-      // A connection can drop before the subscription is acknowledged. Keep the existing layout meanwhile.
-      if (generation !== this.generation || (error as { code?: string })?.code === 'unknown_command') return;
-      this.retry = setTimeout(() => void this.start(generation, Math.min(30000, delay * 2)), delay);
+      if (generation !== this.generation || this.waitingForSnapshot) return;
+      const code = (error as { code?: string })?.code;
+      // The WebSocket may be ready before the integration registers its commands.
+      // Bound the startup retries on older installations that never provide this API.
+      if (code === 'unauthorized' || (code === 'unknown_command' && attempt >= 9)) return;
+      const delay = Math.min(30000, 2000 * 2 ** attempt);
+      this.retry = setTimeout(() => void this.start(generation, attempt + 1), delay);
     }
   }
 }

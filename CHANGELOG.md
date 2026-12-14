@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.64.1 — Reprise de la synchronisation du Studio après une coupure
+
+- **Démarrage.** Un écran peut se connecter avant que Home Assistant ait enregistré la commande de synchronisation. MP Nexus réessaie alors progressivement, en conservant la vue affichée. Les tentatives sont limitées si la commande reste inconnue et s’arrêtent immédiatement en cas de refus d’accès.
+- **Reconnexion.** Si l’abonnement reprend normalement, MP Nexus le conserve, même lorsque le projet n’a pas changé. Si aucun état ne revient dans les trois secondes après la reconnexion, MP Nexus remplace l’abonnement silencieux et récupère les réglages enregistrés pendant la coupure.
+- **Écrans ouverts.** Les vues continuent à partager un abonnement par connexion. Les messages d’un ancien abonnement sont ignorés et la fermeture de la dernière vue annule les tentatives en attente. Aucun rechargement de page, changement de profil ou renvoi de commande aux équipements n’est nécessaire pour cette reprise.
+
 ## 0.64.0 — Réglages du Studio en direct sur tous les écrans
 
 - **Enregistrement.** Les écrans connectés au tableau de bord MP Nexus suivent le projet enregistré. Les essais, annulations dans le Studio, conflits et échecs de sauvegarde restent sans effet sur la maison. Les réglages propres à chaque appareil gardent la priorité.

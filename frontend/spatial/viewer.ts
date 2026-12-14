@@ -296,6 +296,14 @@ export class MPSpatialViewer extends LitElement {
     :host([bare]){height:100%}:host([bare]) .layout,:host([bare]) .stage-col{height:100%;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
     :host([bare]) .side,:host([bare]) .rooms,:host([bare]) .modes{display:none}
     :host([bare]) .stage,:host([bare][stacked]) .stage{height:var(--mp-stage-height,100%);min-height:180px;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
+    /* The plan may be only 278px tall above the home controls. Keep the toolbar inside it. */
+    :host([bare][expandable]) .stage{container-type:size}
+    :host([bare][expandable]) .labels{overflow:clip}
+    :host([bare][expandable]) .rail{max-height:calc(100% - 24px);box-sizing:border-box;overflow-y:auto;scrollbar-width:thin}
+    :host([bare][expandable]) .rail>*{flex-shrink:0}
+    @container (max-height:374px){:host([bare][expandable]) .rail .zoom{display:none}}
+    @container (max-height:301px){:host([bare][expandable]) .rail .sep{display:none}}
+    @container (max-width:480px){:host([bare][expandable]) .floors button{padding:0 6px;gap:3px;font-size:11px}}
     :host([bare]) .legend{bottom:12px;right:62px}
     :host([quiet]) .floors,:host([quiet]) .floor-tag,:host([quiet]) .rail,:host([quiet]) .hint,:host([quiet]) .legend{display:none}
     @media (pointer:coarse){.rail .zoom{display:none}.rail button{width:40px;height:40px}.hint .touch{display:inline}.hint .fine{display:none}.more{display:none!important}}

@@ -74,6 +74,7 @@ export class MPDashboardComposer {
       mp_project_name: project.project.name,
       mp_appearance: project.appearance,
       mp_navigation: project.navigation,
+      ...(v2 && project.interface?.screens ? { mp_screens: project.interface.screens } : {}),
       mp_view_kind: kind,
       mp_view_path: path,
       mp_view_title: title,

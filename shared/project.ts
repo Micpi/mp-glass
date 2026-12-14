@@ -37,7 +37,7 @@ export function projectChanges(before: ProjectConfig, after: ProjectConfig): Pro
   const appearance = differing(before.appearance, after.appearance);
   if (appearance) changes.push({ field: 'appearance', count: appearance });
   if (!same(before.navigation, after.navigation)) changes.push({ field: 'navigation' });
-  if (interfaceVersion(before) !== interfaceVersion(after)) changes.push({ field: 'interface' });
+  if (interfaceVersion(before) !== interfaceVersion(after) || !same(before.interface?.screens ?? {}, after.interface?.screens ?? {})) changes.push({ field: 'interface' });
   const overrides = differing(before.overrides, after.overrides);
   if (overrides) changes.push({ field: 'overrides', count: overrides });
   if (!same(before.spatial, after.spatial)) changes.push({ field: 'spatial' });

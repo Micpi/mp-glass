@@ -1,3 +1,7 @@
+import { HomeScreen, PROFILES_SAVED, resolveLayout } from '../home-layout';
+import { pickerStyles, screenPicker } from '../home-picker';
+import { homeStyles, moveTVFocus } from './home-styles';
+import type { ScreenProfiles } from '../../shared/models';
 import { Commands } from './commands';
 import { DashboardConnection } from '../ha/connection';
 import { accessSummary, tally } from '../../shared/readings';
@@ -76,6 +80,7 @@ const ALARM_STATES: Record<string, 'Désactivée'|'Activée · présent'|'Activ�
 const SUGGESTED: Record<SuggestionKey, 'Soirée'|'Cinéma'|'Nuit'|'Départ'> = { evening: 'Soirée', cinema: 'Cinéma', night: 'Nuit', leave: 'Départ' };
 interface AreaSummary { id:string; name:string; icon?:string; picture?:string; deviceCount:number; lightCount:number }
 interface ViewConfig {
+  mp_screens?: ScreenProfiles;
   title?: string;
   mp_project_name?: string;
   mp_spatial?: SpatialPlan;
@@ -194,7 +199,7 @@ function engineLabel(hass: Hass | undefined, e: { id: string; name: string }) {
 
 export class MPNexusView extends LitElement {
   static properties = { cards:{attribute:false}, badges:{attribute:false}, hass:{attribute:false}, layout:{state:true}, room:{state:true}, full:{state:true}, layer:{state:true}, shownLayer:{state:true}, layers:{state:true}, detail:{state:true}, languageOpen:{state:true}, floorFilter:{state:true}, player:{state:true},  mediaTab:{state:true}, browsing:{state:true}, queue:{state:true}, mediaFavorites:{state:true}, mediaNotice:{state:true}, mediaSearch:{state:true}, mediaResults:{state:true}, mediaSearching:{state:true}, sub:{state:true}, scenesOpen:{state:true}, prefs:{state:true}, overlay:{state:true}, voiceState:{state:true}, voiceLevel:{state:true}, voiceHeard:{state:true}, voicePrefs:{state:true}, voiceEngines:{state:true}, voiceList:{state:true}, wakeList:{state:true}, wakeState:{state:true}, wakeOld:{state:true}, timerSnap:{state:true}, timerTick:{state:true}, enroll:{state:true}, query:{state:true}, answer:{state:true}, listening:{state:true}, draft:{state:true}, routineState:{state:true}, logbook:{state:true}, backupState:{state:true}, saver:{state:true}, saving:{state:true}, guests:{state:true}, guestDraft:{state:true}, invitation:{state:true}, guestNote:{state:true}, network:{state:true}, access:{state:true}, engine:{state:true}, musicSources:{state:true}, musicFlow:{state:true}, musicServicesOpen:{state:true}, remoteExtra:{state:true}, remoteMore:{state:true}, remoteSourceMenu:{state:true}, remoteText:{state:true} };
-  static styles = nexusStyles;
+  static styles = [nexusStyles, pickerStyles, homeStyles];
 
   cards: HTMLElement[] = [];
   badges: HTMLElement[] = [];
@@ -232,6 +237,22 @@ export class MPNexusView extends LitElement {
   private lookNote?: { ok: boolean; text: string };
   private navigation: NavigationConfig = { items: ['home', 'lights', 'rooms'], showLabels: true };
   private kind: ViewKind = 'home';
+  private homeScreen = new HomeScreen(this);
+  private profiles: ScreenProfiles = {};
+  private activeRoomButton?: HTMLElement;
+  private initialRoom?: string;
+  private homeContext = '';
+  private folded = false;
+  private get homeLayout() { return resolveLayout(this.homeScreen.choice, this.profiles); }
+  private screensSaved = (event: Event) => {
+    this.profiles = (event as CustomEvent<ScreenProfiles>).detail;
+    this.requestUpdate();
+  };
+  private tvNavigation = (event: KeyboardEvent) => {
+    if (this.online && this.homeLayout.tv && this.kind === 'home' && !this.overlay && !this.saving && !this.detail && !this.scenesOpen) {
+      moveTVFocus(this.renderRoot, event);
+    }
+  };
   private path = 'home';
   private viewTitle = '';
   private areas: AreaSummary[] = [];
@@ -411,6 +432,7 @@ export class MPNexusView extends LitElement {
   private resize = new ResizeObserver(() => this.measure());
 
   setConfig(config: ViewConfig) {
+    this.profiles = config?.mp_screens ?? {};
     this.projectName = config?.mp_project_name ?? config?.title ?? '';
     this.spatial = config?.mp_spatial;
     this.spatialOrigin = config?.mp_spatial_origin ?? 'project';
@@ -425,7 +447,7 @@ export class MPNexusView extends LitElement {
     this.info = config?.mp_info;
     this.entityIds = config?.mp_entities ?? [];
     this.mediaIds = config?.mp_media ?? [];
-    this.layer = PAGE_LAYERS[this.kind] ?? chosenLayer;
+    this.layer = this.kind === 'home' && this.homeLayout.style === 'activite' ? 'media' : PAGE_LAYERS[this.kind] ?? chosenLayer;
     this.takeAskedRoom();
     this.applyLook();
   }
@@ -473,6 +495,8 @@ export class MPNexusView extends LitElement {
     addEventListener('keydown', this.escape);
     addEventListener('pointerdown', this.outside);
     addEventListener(LOOK_CHANGED, this.lookChanged);
+    addEventListener(PROFILES_SAVED, this.screensSaved);
+    addEventListener('keydown', this.tvNavigation);
     addEventListener('storage', this.lookChanged);
     // A page Home Assistant kept aside comes back with the look chosen meanwhile on another page.
     this.lookChanged(new Event(LOOK_CHANGED));
@@ -502,6 +526,8 @@ export class MPNexusView extends LitElement {
     removeEventListener('keydown', this.escape);
     removeEventListener('pointerdown', this.outside);
     removeEventListener(LOOK_CHANGED, this.lookChanged);
+    removeEventListener(PROFILES_SAVED, this.screensSaved);
+    removeEventListener('keydown', this.tvNavigation);
     removeEventListener('storage', this.lookChanged);
     clearTimeout(this.engineTimer); clearTimeout(this.flowTimer);
     clearTimeout(this.wakeCooldownTimer); this.wakeCooldownTimer = undefined;
@@ -521,6 +547,12 @@ export class MPNexusView extends LitElement {
   }
   protected updated() {
     if (!this.online) return;
+    const button = this.renderRoot.querySelector<HTMLElement>('.room-strip [aria-pressed=true]') ?? undefined;
+    if (button && button !== this.activeRoomButton) {
+      const strip = button.parentElement!;
+      strip.scrollLeft += button.getBoundingClientRect().left - strip.getBoundingClientRect().left + (button.clientWidth - strip.clientWidth) / 2;
+    }
+    this.activeRoomButton = button;
     this.checkAnnouncements();
     void this.tabletVolume.set(this.overlay === 'voice' && this.voiceState === 'listening', this.voicePrefs.tabletVolume);
     // Every path back to the idle orb gets a deadline, including interrupted or empty conversations.
@@ -1054,7 +1086,7 @@ export class MPNexusView extends LitElement {
   }
   /** The devices and scenes this screen keeps at hand, above everything else. */
   private shortcutsRow() {
-    const ids = this.daily.shortcuts.filter(id => this.state(id));
+    const ids = this.visible(this.daily.shortcuts).filter(id => this.state(id));
     const open = () => { this.sub = { type: 'shortcuts', id: '' }; };
     if (!ids.length) return html`<button class="pill addsc" @click=${open}>${mpIcon('star', 14)}${tr('Choisir mes raccourcis')}</button>`;
     return html`<div class="sec"><b>${tr('Raccourcis')}</b><button @click=${open}>${tr('Modifier')}</button></div><div class="short">${ids.map(id => this.tile(id))}</div>`;
@@ -1112,14 +1144,97 @@ export class MPNexusView extends LitElement {
         : !scenes.length ? html`<p class="muted">${tr('Une scène règle plusieurs appareils d’un seul toucher : cinéma, réveil, départ ou soirée.')}</p>` : nothing}
       ${this.sceneNote ? html`<p class="note info" role="status">${this.sceneNote}</p>` : nothing}`;
   }
+  /** Enter a screen's preferred room once. A manual return to the house survives state updates. */
+  protected willUpdate() {
+    const { style, roomId, tv } = this.homeLayout;
+    const home = this.kind === 'home';
+    this.toggleAttribute('tv-display', !!tv);
+    const initialRoom = home && style === 'immersion' && this.spatial?.enabled ? roomId : undefined;
+    if (initialRoom && this.initialRoom !== initialRoom) {
+      const house = this.houses.find(h => h.floors.some(f => f.rooms.some(r => r.id === initialRoom)));
+      if (house) this.building = house.building.id;
+    }
+    this.initialRoom = initialRoom;
+    const key = home ? JSON.stringify([style, roomId, this.building, this.spatial?.enabled]) : '';
+    if (key === this.homeContext) return;
+    if (home) {
+      this.folded = false;
+      if (this.homeContext) this.room = '';
+      if (style === 'immersion') {
+        const rooms = this.placed;
+        const initial = rooms.find(p => p.room.id === roomId)
+          ?? rooms.find(p => this.prefs.screenArea && p.room.areaId === this.prefs.screenArea)
+          ?? rooms.find(p => roomEntityIds(p.room).some(id => /^(light|cover|climate|media_player|switch)\./.test(id) && this.state(id)))
+          ?? rooms[0];
+        this.room = initial?.room.id ?? '';
+      }
+      this.layer = style === 'activite' ? 'media' : chosenLayer;
+    }
+    this.homeContext = key;
+  }
+
+  private roomStrip() {
+    const rooms = this.placed;
+    if (!rooms.length) return nothing;
+    return html`<div class="room-strip" role="group" aria-label=${tr('Choisir une pièce')}>
+      <button class="pill" aria-pressed=${!this.room} @click=${() => { this.room = ''; this.sub = undefined; }}>${mpIcon('layers', 16)}${tr('Maison')}</button>
+      ${rooms.map(p => html`<button class="pill" aria-pressed=${this.room === p.room.id}
+        title=${p.floor.name} @click=${() => { this.room = p.room.id; this.sub = undefined; }}>${mpIcon('rooms', 14)}${p.room.name}</button>`)}
+    </div>`;
+  }
+
+  private favoritesRow() {
+    const ids = this.visible(this.daily.shortcuts).filter(id => this.state(id));
+    // Offer a useful first row without saving invented favorites or running any scene.
+    const suggested = ids.length ? [] : [...new Set([...this.placed.flatMap(p => roomEntityIds(p.room)), ...this.entities])]
+      .filter(id => /^(light|cover)\./.test(id) && available(this.state(id)) && !this.setAside.has(id)).slice(0, 4);
+    const shown = ids.length ? ids : suggested;
+    if (!shown.length) return this.shortcutsRow();
+    return html`<div class="sec"><b>${tr('Raccourcis')}</b><button @click=${() => { this.sub = { type: 'shortcuts', id: '' }; }}>${ids.length ? tr('Modifier') : tr('Choisir mes raccourcis')}</button></div>
+      <div class="home-favorites">${shown.map(id => this.tile(id))}</div>`;
+  }
+
+  private activityPlayer() {
+    const players = this.players.filter(id => available(this.state(id)));
+    const id = players.find(p => p === this.player) ?? players.find(p => !mediaIsTv(this.state(p)) && mediaPlaying(this.state(p)))
+      ?? players.find(p => mediaPlaying(this.state(p))) ?? players[0];
+    const fold = () => { this.folded = !this.folded; this.requestUpdate(); };
+    const label = this.folded ? tr('Déplier le lecteur') : tr('Replier le lecteur');
+    return html`<div class="activity-player">
+      <div class="sec"><b>${tr('Multimédia')}</b>
+        <button class="pill" aria-expanded=${!this.folded} aria-label=${label} title=${label} @click=${fold}>${mpIcon(this.folded ? 'down' : 'up', 17)}${label}</button></div>
+      ${this.folded ? nothing : !id ? html`<p class="empty">${tr('Aucun lecteur disponible')}</p>` : html`
+        <select aria-label=${tr('Lecteurs')} @change=${(e: Event) => this.selectPlayer((e.target as HTMLSelectElement).value)}>
+          ${players.map(p => html`<option value=${p} .selected=${p === id}>${this.playerLabel(p)}</option>`)}
+        </select>
+        ${this.mediaNotice ? html`<p class="note" role="alert">${this.mediaNotice}</p>` : nothing}
+        ${this.playing(id, true)}
+        <button class="btn" @click=${() => this.openPlayer(id)}>${mpIcon('music', 16)}${tr('Multimédia')}${mpIcon('arrow', 15)}</button>
+        ${this.activityControls(id)}`}
+    </div>`;
+  }
+
+  private activityControls(id: string) {
+    const room = this.placed.find(p => roomEntityIds(p.room).includes(id))?.room;
+    const ids = room ? roomEntityIds(room).filter(key => /^(light|climate|cover)\./.test(key) && this.state(key)).slice(0, 4) : [];
+    return room && ids.length ? html`<div class="rlab">${room.name}</div><div class="tgrid">${ids.map(key => this.tile(key, room.name))}</div>` : nothing;
+  }
+
   private homeMain() {
+    const style = this.homeLayout.style, immersion = style === 'immersion', activity = style === 'activite';
+    const phone = this.layout === 'phone', placed = immersion && this.room ? this.find(this.room) : undefined;
+    const title = placed?.room.name || (activity ? tr('Activité') : this.projectName || tr('Ma maison'));
     return html`<section class="main panel card glass">
-      ${this.head(this.projectName || tr('Ma maison'), this.greeting(), html`${this.whoStack()}${this.layout === 'desk' ? nothing : this.headerActions()}`)}
+      ${this.head(title, placed?.floor.name ?? this.greeting(), html`${immersion ? nothing : this.whoStack()}${this.layout === 'desk' ? nothing : this.headerActions()}`)}
       <div class="body">
-        ${this.appearance.showStats === false ? nothing : this.stats()}${this.houseButtons()}
-        ${this.shortcutsRow()}
+        ${immersion ? html`${this.houseButtons()}${this.roomStrip()}` : nothing}
+        ${this.appearance.showStats === false ? nothing : this.stats()}${immersion ? nothing : this.houseButtons()}
+        ${style === 'original' ? this.shortcutsRow() : nothing}
         ${this.comfortSuggestion()}
-        ${this.plan ? html`<div class="plan3d hero">${this.viewer({ key: 'home', expandable: true })}</div>${this.layerButtons()}` : this.noPlan()}
+        ${this.plan ? html`<div class="plan3d hero">${this.viewer({ key: immersion && !placed ? 'house' : 'home', expandable: true })}</div>${this.layerButtons()}` : this.noPlan()}
+        ${style === 'maison' && (phone || this.layout === 'portrait') ? this.favoritesRow() : nothing}
+        ${phone && placed ? html`<div class="inline-room">${this.roomCard(placed, 'side')}</div>` : nothing}
+        ${activity && (phone || this.folded) ? this.activityPlayer() : nothing}
         ${this.appearance.showScenes === false ? nothing : this.scenes()}
       </div>
     </section>`;
@@ -1146,11 +1261,11 @@ export class MPNexusView extends LitElement {
     return html`<section class="side panel card glass">
       ${this.head(tr('En ce moment'), new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}
       <div class="body">
+        ${open.length ? html`<div class="rlab">${tr('À surveiller')}</div><div class="sg">${open.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><span class="ib" style="color:#ffb4b4">${mpIcon(entityIcon(id, states[id]), 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, states[id])}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`)}</div>` : nothing}
         ${this.whoRow()}
         ${weather ? html`<button class="live glass" aria-label=${tr('Météo')} @click=${() => { this.detail = weather.entity_id; }}><span class="ib">${mpIcon(weatherIcon(weather.state), 18)}</span><div><b>${finite(weather.attributes.temperature) === undefined ? weather.state : `${this.format(finite(weather.attributes.temperature)!)} ${String(weather.attributes.temperature_unit ?? '°')}`}</b><small>${[tr('Météo'), weatherName(weather.state)].join(' · ')}</small></div></button>` : nothing}
         ${playingGroups(playing, states, id => this.roomOf(id)).map(group => this.nowPlayingRow(group))}
         ${running.map(s => html`<button class="live glass" @click=${() => this.openThermostat(s.entity_id)}><span class="ib">${mpIcon(entityIcon(s.entity_id, s), 18)}</span><div><b>${this.name(s.entity_id)}</b><small>${stateLabel(s.entity_id, s)} · ${stateDetail(s.entity_id, s)}</small></div></button>`)}
-        ${open.length ? html`<div class="rlab">${tr('À surveiller')}</div><div class="sg">${open.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><span class="ib" style="color:#ffb4b4">${mpIcon(entityIcon(id, states[id]), 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, states[id])}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`)}</div>` : nothing}
         ${quiet ? html`<p class="empty">${incomplete ? tr('États incomplets') : tr('Tout est calme à la maison.')}</p>` : nothing}
       </div>
     </section>`;
@@ -1418,7 +1533,7 @@ export class MPNexusView extends LitElement {
     </section>`;
   }
   /** The immersive player: the cover, the track, where it stands, and its commands. */
-  private playing(id: string) {
+  private playing(id: string, home = false) {
     const states = this.hass?.states ?? {}, state = this.state(id), duration = finite(state?.attributes.media_duration), at = elapsed(state);
     const progress = at !== undefined && duration ? Math.min(100, at / duration * 100) : undefined;
     const muted = state?.attributes.is_volume_muted === true;
@@ -1447,7 +1562,7 @@ export class MPNexusView extends LitElement {
       <div class="track"><div class="serif">${title}</div><div class="muted">${artist || stateLabel(id, state)}</div></div>
       ${sourceName ? html`<div class="playing-source">${this.mediaSourceBadge(sourceName)}<span>${sourceName}</span></div>` : nothing}
       <div class="player-actions">
-        ${this.players.length > 1 ? html`<button class="pill out" aria-label=${tr('Pièces et groupes')} title=${tr('Pièces et groupes')} @click=${() => { this.mediaTab = mediaTab = 'rooms'; }}>${mpIcon('speaker', 14)}<span class="ol">${this.zoneLabel(zone)}</span>${mpIcon('arrow', 12)}</button>` : nothing}
+        ${!home && this.players.length > 1 ? html`<button class="pill out" aria-label=${tr('Pièces et groupes')} title=${tr('Pièces et groupes')} @click=${() => { this.mediaTab = mediaTab = 'rooms'; }}>${mpIcon('speaker', 14)}<span class="ol">${this.zoneLabel(zone)}</span>${mpIcon('arrow', 12)}</button>` : nothing}
         ${this.isMusicAssistantPlayer(id) && favoriteButton ? html`<button class="pill favorite-current" ?disabled=${this.mediaReadOnlyGuest} aria-label=${tr('Ajouter le titre aux favoris Music Assistant')} title=${tr('Ajouter le titre aux favoris Music Assistant')} @click=${async () => { if (this.mediaReadOnlyGuest) return; try { await this.hass?.callService('button', 'press', { entity_id: favoriteButton }); this.mediaNotice = tr('Titre ajouté aux favoris Music Assistant.'); } catch { this.mediaNotice = tr('Impossible d’ajouter ce titre aux favoris Music Assistant.'); } }}>${mpIcon('heart', 14)}<span class="lb">${tr('Favoris Music Assistant')}</span></button>` : nothing}
         ${title && safeContentId ? html`<button class="pill favorite-current" aria-pressed=${saved} aria-label=${saved ? tr('Enregistré sur cet écran') : tr('Garder sur cet écran')} title=${saved ? tr('Enregistré sur cet écran') : tr('Garder sur cet écran')} @click=${() => this.favoriteItem(favorite)}>${mpIcon(saved ? 'check' : 'plus', 14)}<span class="lb">${saved ? tr('Enregistré sur cet écran') : tr('Garder sur cet écran')}</span></button>` : nothing}
       </div>
@@ -1465,8 +1580,8 @@ export class MPNexusView extends LitElement {
         <input type="range" min="0" max="100" .value=${String(Math.round(volume))} aria-label=${grouped ? tr('Volume du groupe') : tr('Volume')} title=${grouped ? tr('Volume du groupe') : tr('Volume')} @change=${(e: Event) => setVolume(Number((e.target as HTMLInputElement).value))}>
         <span class="muted" style="font-size:12px;min-width:38px;text-align:right">${Math.round(volume)} %</span></div>` : nothing}
       ${soundModes.length && canMedia(state, 'select_sound_mode') ? html`<label class="vol">${mpIcon('sliders', 18)}<select aria-label=${tr('Mode sonore')} @change=${(e: Event) => media('select_sound_mode', { sound_mode: (e.target as HTMLSelectElement).value })}>${soundModes.map(m => html`<option .selected=${m === state?.attributes.sound_mode} value=${m}>${m}</option>`)}</select><span></span></label>` : nothing}
-      ${this.queue?.player === id && this.queue.next ? html`<div class="rlab">${tr('À suivre')}</div><div class="live glass"><span class="art">${this.mediaImage(this.queue.next.image)}</span><div><b>${this.queue.next.title}</b><small>${this.queue.next.artist}</small></div></div>` : nothing}
-      ${this.musicQueueData?.player === id && this.musicQueueData.items.length ? this.musicQueuePanel() : nothing}
+      ${!home && this.queue?.player === id && this.queue.next ? html`<div class="rlab">${tr('À suivre')}</div><div class="live glass"><span class="art">${this.mediaImage(this.queue.next.image)}</span><div><b>${this.queue.next.title}</b><small>${this.queue.next.artist}</small></div></div>` : nothing}
+      ${!home && this.musicQueueData?.player === id && this.musicQueueData.items.length ? this.musicQueuePanel() : nothing}
     </div>`;
   }
   // ——— Music: the household engine, then the services connected to it ———
@@ -3332,6 +3447,7 @@ export class MPNexusView extends LitElement {
           : html`<p class="note info">${tr('Vos choix s’appliquent à cet écran seulement.')}</p>`}
         ${overridden ? html`<p class="note info">${tr('Cet écran garde ses propres réglages par-dessus ceux de la maison.')} <button class="lnk" @click=${() => { this.screenLook = {}; this.writeLook({}); this.applyLook(); }}>${tr('Les retirer')}</button></p>` : nothing}
 
+        ${house ? nothing : screenPicker(this.homeScreen, this.profiles, this.spatial)}
         <div class="rlab">${tr('Ambiances')}</div>
         <div class="amb">${AMBIANCES.map(x => { const w = libraryWallpaper(x.look.wallpaper)!; return html`<button class="amb-card" aria-pressed=${ambiance === x} style=${`--amb:${x.look.accent}`} @click=${() => this.setLook(x.look)}><span class="amb-img" style=${`background-image:${cssImage(w.thumb)}`}></span><span class="amb-name"><i></i>${tr(x.name)}</span></button>`; })}</div>
 
@@ -3767,11 +3883,17 @@ export class MPNexusView extends LitElement {
       : this.kind === 'area' ? this.areaMain() : this.kind === 'media' ? this.mediaMain() : this.kind === 'plus' ? this.plusMain()
         : this.kind === 'info' ? this.infoMain() : this.inventoryMain();
     // On a big screen the home page keeps its plan in the middle: beside it, the room opened or what is going on.
-    const side = !big ? nothing : sub ?? (this.kind === 'home' ? (placed ? html`<section class="side panel card glass">${this.roomCard(placed, 'side')}</section>` : this.now()) : this.plan ? this.planPanel() : nothing);
+    const style = this.kind === 'home' ? this.homeLayout.style : undefined;
+    const side = !big ? nothing : sub ?? (!style ? this.plan ? this.planPanel() : nothing
+      : placed ? html`<section class="side panel card glass">${this.roomCard(placed, 'side')}</section>`
+      : style === 'activite' ? this.folded ? nothing : html`<section class="side panel card glass"><div class="body">${this.activityPlayer()}</div></section>`
+      : this.now());
     return html`
       <div class="backdrop" style=${background}></div><div class="shade" style=${`opacity:${Math.min(1, (a.backgroundDim ?? .44) + .4)}`}></div>
-      <div class="app">${this.layout === 'desk' ? this.navigationBar() : nothing}${main}${side}${this.layout !== 'desk' ? this.navigationBar() : nothing}</div>
-      ${!big && placed && !this.full && this.kind === 'home' ? html`<div class="scrim" @click=${() => { this.room = ''; }}></div><section class="sheet panel">${this.roomCard(placed, 'sheet')}</section>` : nothing}
+      <div class="app" data-home=${style ?? nothing} ?data-wide=${side === nothing} ?data-panel=${!!sub || !!placed}>${this.layout === 'desk' ? this.navigationBar() : nothing}${main}${side}
+        ${style === 'maison' && (this.layout === 'desk' || this.layout === 'rail') ? html`<section class="home-shelf">${this.favoritesRow()}</section>` : nothing}
+        ${this.layout !== 'desk' ? this.navigationBar() : nothing}</div>
+      ${!big && placed && !this.full && style && style !== 'immersion' ? html`<div class="scrim" @click=${() => { this.room = ''; }}></div><section class="sheet panel">${this.roomCard(placed, 'sheet')}</section>` : nothing}
       ${this.full && this.plan ? this.fullPlan(background) : nothing}
       ${this.overlay && !(this.saving && this.overlay === 'voice') ? this.overlayPanel() : nothing}
       ${this.scenesOpen && this.hass ? html`<mp-nexus-scenes .hass=${this.hass} @mp-scenes-close=${() => { this.scenesOpen = false; }}></mp-nexus-scenes>` : nothing}

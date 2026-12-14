@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.0 — Quatre styles d’accueil et profils par écran dans le Studio
+
+- **Original** reste le style par défaut de MP Nexus v2. Le plan, le verre, les scènes et les raccourcis sont conservés. Les accès à surveiller remontent en tête du panneau « En ce moment ». Une installation en v1 garde sa version tant que vous ne choisissez pas la v2.
+- **Maison** élargit la vue du plan et regroupe les raccourcis dans un bandeau. Sur téléphone et tablette verticale, ils se trouvent sous le plan. Sans favoris enregistrés, MP Nexus peut suggérer jusqu’à quatre lumières et ouvrants disponibles.
+- **Immersion** ouvre une pièce au démarrage, avec son étage et ses commandes. Vous pouvez choisir une pièce, en changer dans la liste ou revenir à la vue de la maison. Les commandes apparaissent sous le plan sur téléphone.
+- **Activité** associe au plan un lecteur multimédia repliable, avec choix du lecteur, commandes compatibles et accès aux équipements de la pièce. L’absence de lecteur disponible est signalée.
+- **Studio** propose les quatre styles à l’étape Style et en mode expert dans Interface. L’aperçu simplifié suit le profil en cours de réglage. Le choix local s’applique au navigateur courant. Pour piloter plusieurs appareils, ajoutez un profil par écran, choisissez son style et enregistrez le projet.
+- **Association** sur l’appareil dans Plus → Apparence → Cet écran → Profil de cet écran. Sélectionnez une fois son profil puis rechargez la page de cet appareil après chaque modification dans le Studio. « Réglage local » permet de dissocier l’écran. Un profil supprimé ramène l’écran à Original. Les choix restent les mêmes après rotation. Les onglets d’un même profil de navigateur sur la même adresse partagent le réglage local.
+- **Affichage** avec option TV et navigation par flèches sur l’accueil. Les commandes du plan s’adaptent aux faibles hauteurs. Les profils font partie du projet exporté et suivent les règles d’enregistrement, d’annulation et de contrôle des conflits du Studio.
+
 ## 0.62.2 — Bilans fiables, commandes suivies et reprise après coupure
 
 - **Accès.** L’accueil, Plus, Sécurité et les alertes utilisées pour le bilan de la maison partagent le même calcul. Les contacts et les portails ouverts sont distingués des serrures à vérifier. Les équipements masqués sont exclus. Un accès sans état ou une installation sans accès surveillé ne donnent plus un bilan « Tout est fermé ».

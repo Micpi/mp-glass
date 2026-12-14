@@ -66,7 +66,11 @@ export interface AppearanceConfig {
 export interface NavigationConfig { items: NavigationItem[]; showLabels: boolean }
 /** Which MP Nexus interface the dashboard draws: the first one, or MP Nexus v2. Unset is v1. */
 export type InterfaceVersion = 1 | 2;
-export interface InterfaceConfig { version: InterfaceVersion }
+export const HOME_STYLES = ['original', 'maison', 'immersion', 'activite'] as const;
+export type HomeStyle = typeof HOME_STYLES[number];
+export interface HomeLayout { style: HomeStyle; roomId?: string; tv?: boolean }
+export type ScreenProfiles = Record<string, HomeLayout & { name: string }>;
+export interface InterfaceConfig { version: InterfaceVersion; screens?: ScreenProfiles }
 export interface Override { name?: string; areaId?: string; hidden?: boolean; presentation?: Category }
 export interface ProjectConfig { schema_version: 2; project: { name: string }; appearance: AppearanceConfig; navigation: NavigationConfig; interface?: InterfaceConfig; roles: Record<string, string>; overrides: Record<string, Override>; spatial?: import('./spatial').SpatialPlan }
 export interface LogicalDevice {

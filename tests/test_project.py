@@ -32,6 +32,14 @@ class ProjectContractTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             module.validate_project(self.validator, module.default_project() | {"interface": {"version": 3}})
 
+    def test_screen_profiles(self):
+        screens = {"screen_wall": {"name": "Salon", "style": "immersion", "roomId": "living", "tv": True}}
+        source = module.default_project() | {"interface": {"version": 2, "screens": screens}}
+        self.assertEqual(module.validate_project(self.validator, source)["interface"]["screens"], screens)
+        screens["screen_wall"]["style"] = "unknown"
+        with self.assertRaises(ValidationError):
+            module.validate_project(self.validator, source)
+
     def test_houses_of_a_domain(self):
         room = {"id": "r", "name": "Salon", "polygon": [[0, 0], [4, 0], [4, 4], [0, 4]]}
 

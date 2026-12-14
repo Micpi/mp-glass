@@ -1,6 +1,6 @@
 import { HOME_STYLES, type ScreenProfiles } from '../../shared/models';
 
-interface Snapshot { revision: number; screens: ScreenProfiles }
+interface Snapshot { revision: number; screens: ScreenProfiles; config_revision?: number; deployed?: boolean }
 type Stop = () => void | Promise<void>;
 interface Socket {
   subscribeMessage?: (receive: (data: Snapshot) => void, message: { type: string }) => Promise<Stop>;
@@ -31,15 +31,22 @@ class ScreenFeed {
   constructor(private socket: Socket) {}
 
   get screens() { return this.latest?.screens; }
+  get configRevision() { return this.latest?.config_revision; }
+  get deployed() { return this.latest?.deployed; }
 
   /** Studio saves on this connection and incoming snapshots may arrive in either order. */
   accept(snapshot: Snapshot) {
     if (!Number.isSafeInteger(snapshot?.revision) || snapshot.revision < 0 ||
-        (this.latest && snapshot.revision <= this.latest.revision)) return;
+        (this.latest && snapshot.revision < this.latest.revision)) return;
+    const deployed = typeof snapshot.deployed === 'boolean' ? snapshot.deployed : this.deployed;
+    const revision = Number.isSafeInteger(snapshot.config_revision) ? snapshot.config_revision! : this.configRevision;
+    if (revision !== undefined && (revision < 0 || revision > snapshot.revision)) return;
+    if (this.latest?.revision === snapshot.revision && deployed === this.deployed && revision === this.configRevision) return;
     const screens = snapshot.screens;
     if (!screens || typeof screens !== 'object' || Array.isArray(screens) ||
         Object.values(screens).some(p => !p || typeof p.name !== 'string' || !HOME_STYLES.includes(p.style))) return;
-    this.latest = snapshot;
+    this.latest = { revision: snapshot.revision, screens: this.latest?.revision === snapshot.revision ? this.latest.screens : screens,
+      config_revision: revision, deployed };
     for (const update of this.listeners) update();
   }
 

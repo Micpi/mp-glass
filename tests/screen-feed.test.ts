@@ -35,6 +35,22 @@ describe('live Studio profiles', () => {
     expect(screenFeed({}).screens).toBeUndefined();
   });
 
+  it('tracks configuration and deployment changes independently of screen profiles', () => {
+    const feed = screenFeed({}), update = vi.fn();
+    const off = feed.watch(update);
+    feed.accept({ revision: 1, screens });
+    feed.accept({ revision: 1, screens, config_revision: 1, deployed: true });
+    expect(feed.configRevision).toBe(1);
+    feed.accept({ revision: 2, screens, config_revision: 1, deployed: false });
+    expect(feed.deployed).toBe(false);
+    feed.accept({ revision: 2, screens, config_revision: 1, deployed: true });
+    feed.accept({ revision: 1, screens: {}, config_revision: 1, deployed: false });
+    expect(feed.deployed).toBe(true);
+    expect(feed.screens).toEqual(screens);
+    expect(update).toHaveBeenCalledTimes(4);
+    off();
+  });
+
   it('releases pending subscriptions and ignores events from a detached page', async () => {
     const stop = vi.fn(), listener = vi.fn();
     const subscribeMessage = vi.fn(async (_send: Send) => stop);

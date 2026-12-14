@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.64.0 — Réglages du Studio en direct sur tous les écrans
+
+- **Enregistrement.** Les écrans connectés au tableau de bord MP Nexus suivent le projet enregistré. Les essais, annulations dans le Studio, conflits et échecs de sauvegarde restent sans effet sur la maison. Les réglages propres à chaque appareil gardent la priorité.
+- **Identité et apparence.** Le nom, le monogramme, les couleurs, la typographie, le verre, les fonds et les options de présentation se mettent à jour sur les vues qui les utilisent. Les textes personnalisés, la densité, les icônes, les commandes des cartes et les libellés de navigation sont aussi pris en compte en v2. Les éléments propres à chaque interface conservent leur présentation.
+- **Plan et équipements.** Les vues sont recalculées avec le plan, les pièces, les changements d’affectation, les noms et la visibilité des appareils. Les cartes de l’interface classique sont mises à jour sur place. Les chemins des nouvelles pièces sont réservés dans le tableau de bord.
+- **Navigation et interface.** Le changement de v1 à v2 ou de v2 à v1 s’applique sans rechargement du navigateur. Si la page en cours n’existe plus, l’accueil prend le relais. Les préférences locales et les profils associés sont conservés.
+- **Déploiement.** Déployer ou masquer le tableau de bord met à jour les écrans des occupants, même si le projet n’a pas changé. Les administrateurs conservent leur accès au brouillon.
+- **Synchronisation.** Une seule souscription WebSocket par connexion transmet les profils, la révision de la configuration et l’état du déploiement. Les écrans récupèrent le projet avec l’API existante uniquement quand la configuration change. Les vues partagent la lecture et ignorent les réponses arrivées en retard. Une modification de profil seule ne télécharge pas le plan.
+- **Installation.** Après la mise à jour HACS, redémarrez Home Assistant et rechargez une fois les écrans déjà ouverts pour charger cette version. Les enregistrements suivants s’appliquent en direct.
+
 ## 0.63.1 — Styles synchronisés en direct depuis MP Nexus Studio
 
 - **Écrans associés.** Dans Studio → Style ou Mode expert → Interface, choisissez le style d’un profil puis cliquez sur Enregistrer. Les écrans associés passent immédiatement à Original, Maison, Immersion ou Activité. La pièce de démarrage et le mode TV suivent aussi le profil. Les brouillons restent dans le Studio.

@@ -1,7 +1,14 @@
 import { MPDiscoveryEngine } from '../shared/discovery';
 import { MPDashboardComposer } from '../shared/presentation';
-import { HARegistryReader, readProject, type Hass } from './ha/client';
+import { HARegistryReader, readProject, type Hass, type ProjectResponse } from './ha/client';
 import { followHass, tr } from './i18n';
+import type { Snapshot } from '../shared/models';
+
+export function composeDashboard(snapshot: Snapshot, { project, version }: ProjectResponse, debug: boolean) {
+  return MPDashboardComposer.compose(MPDiscoveryEngine.discover(snapshot, project), project, debug, tr('Inventaire'),
+    { lights: tr('Lumières'), rooms: tr('Pièces'), media: tr('Multimédia'), plus: tr('Plus') }, version);
+}
+
 /** Codes answered while the MP Nexus integration is still starting or reloading. */
 const NOT_READY = ['unknown_command', 'not_loaded'];
 /** Waits for the integration rather than failing: Home Assistant keeps its loading screen meanwhile. */
@@ -29,11 +36,28 @@ export class MPGlassStrategy extends HTMLElement {
   static async generate(config: { debug?: boolean }, hass: Hass) {
     generated = true;
     followHass(hass);
-    const [snapshot, {project, version, deployed}] = await Promise.all([HARegistryReader.read(hass), readProjectWhenReady(hass)]);
+    const [snapshot, record] = await Promise.all([HARegistryReader.read(hass), readProjectWhenReady(hass)]);
+    const { project, deployed, revision } = record;
+    const debug = !!config.debug && !!hass.user?.is_admin;
+    const draft = deployed === false && !hass.user?.is_admin;
+    if (typeof (hass.connection as { subscribeMessage?: unknown })?.subscribeMessage === 'function') {
+      // HA owns the routes. Reserve subviews that a later save can make available
+      // (switching interface, exposing inventory or assigning a device to an empty area).
+      const dashboard = draft ? undefined : composeDashboard(snapshot, record, debug);
+      const pages = new Map(dashboard?.views.map(view => [view.path, view]));
+      const paths = new Set([...pages.keys(), 'home', 'lights', 'rooms', 'media', 'plus', 'inventory', 'info',
+        ...snapshot.areas.map(area => `area-${area.area_id}`)]);
+      return { title: project.project.name, views: [...paths].map(path => {
+        const page = pages.get(path);
+        return { type: 'custom:mp-nexus-live-view', path, title: page?.title ?? project.project.name,
+          icon: page?.icon ?? 'mdi:home', subview: path !== 'home', cards: [],
+          mp_live: { revision, deployed, debug, page: page ?? pages.get('home') } };
+      }) };
+    }
     // Draft: users other than administrators see a placeholder; administrators keep the real dashboard to check it.
     if (deployed === false && !hass.user?.is_admin) {
       return { title: project.project.name, views: [{ title: project.project.name, path: 'home', icon: 'mdi:wrench-clock', panel: false, cards: [{ type: 'markdown', content: `## ${tr('Dashboard en préparation')}\n\n${tr('Votre installateur finalise la configuration. Le dashboard sera disponible très bientôt.')}` }] }] };
     }
-    return MPDashboardComposer.compose(MPDiscoveryEngine.discover(snapshot, project), project, !!config.debug && !!hass.user?.is_admin, tr('Inventaire'), { lights: tr('Lumières'), rooms: tr('Pièces'), media: tr('Multimédia'), plus: tr('Plus') }, version);
+    return composeDashboard(snapshot, record, debug);
   }
 }

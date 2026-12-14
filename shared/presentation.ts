@@ -1,5 +1,5 @@
 import type { CardDefinition, LogicalDevice, MPHomeGraph, ProjectConfig } from './models';
-import { defaultSpatialPlan, examplePlan } from './spatial';
+import { defaultSpatialPlan, examplePlan, withoutHidden } from './spatial';
 import { resolvePlan } from './rooms';
 import { interfaceVersion } from './project';
 
@@ -60,7 +60,9 @@ export class MPDashboardComposer {
     // Until a plan is saved in the Studio, the home view shows a schematic plan of the HA areas.
     const generated = project.spatial ? undefined : defaultSpatialPlan(graph);
     // Rooms bound to an area show its equipment as it is now: moving a light to another area moves it on the plan too.
-    const spatial = resolvePlan(project.spatial ?? generated ?? examplePlan(), graph.devices);
+    const hidden = graph.devices.filter(d => project.overrides[d.entityKey]?.hidden).map(d => d.entityId);
+    const names = Object.fromEntries(visible.filter(d => project.overrides[d.entityKey]?.name).map(d => [d.entityId, d.name]));
+    const spatial = withoutHidden(resolvePlan(project.spatial ?? generated ?? examplePlan(), graph.devices), new Set(hidden));
     const spatialOrigin = project.spatial ? 'project' as const : generated ? 'areas' as const : 'example' as const;
     // The players of the dashboard and of the plan, each once: the v2 Multimédia page.
     const media = v2 ? [...new Set([...visible.filter(d => d.entityId.startsWith('media_player.')).map(d => d.entityId), ...spatial.floors.flatMap(f => f.rooms.flatMap(r => (r.media ?? []).flatMap(m => m.entityId ? [m.entityId] : [])))])] : [];
@@ -74,6 +76,8 @@ export class MPDashboardComposer {
       mp_project_name: project.project.name,
       mp_appearance: project.appearance,
       mp_navigation: project.navigation,
+      mp_names: names,
+      mp_hidden: hidden,
       ...(v2 && project.interface?.screens ? { mp_screens: project.interface.screens } : {}),
       mp_view_kind: kind,
       mp_view_path: path,

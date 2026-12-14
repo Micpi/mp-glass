@@ -1,5 +1,4 @@
 import { homePreview, homePreviewStyles } from './home-preview';
-import { screenFeed } from './ha/screen-feed';
 import { HomeScreen, resolveLayout } from './home-layout';
 import { pickerStyles, profileEditor, screenPicker } from './home-picker';
 import { applyAppearance } from './appearance';
@@ -128,7 +127,7 @@ export class MPGlassSettings extends LitElement {
         this.mutate({ ...current, interface: { version: 2, ...(Object.keys(screens).length ? { screens } : {}) } }, key);
       })}</div>`;
   }
-  private renderInterface(project:ProjectConfig){const version=interfaceVersion(project);const choice=(v:InterfaceVersion,title:string,text:string)=>html`<button class=${`iface-choice ${version===v?'selected':''}`} aria-pressed=${version===v} @click=${()=>this.setInterface(v)}><strong>${title}</strong><span>${text}</span></button>`;return html`${this.head('home',tr('Interface'),tr('Choisissez la version du dashboard'))}<div class="iface-choices">${choice(2,tr('MP Nexus v2 (aperçu)'),tr('Le plan 3D au centre et cinq onglets, pensés pour l’iPhone, la tablette et l’ordinateur.'))}${choice(1,tr('MP Nexus v1'),tr('L’interface d’origine : en-tête, bandeau et cartes.'))}</div><p class="hint" style="margin-top:18px">${tr('Vous pouvez changer à tout moment : enregistrez, puis rouvrez le dashboard. Vos réglages, votre plan et vos équipements sont communs aux deux versions.')}</p>${this.homeStyles(project)}`;}
+  private renderInterface(project:ProjectConfig){const version=interfaceVersion(project);const choice=(v:InterfaceVersion,title:string,text:string)=>html`<button class=${`iface-choice ${version===v?'selected':''}`} aria-pressed=${version===v} @click=${()=>this.setInterface(v)}><strong>${title}</strong><span>${text}</span></button>`;return html`${this.head('home',tr('Interface'),tr('Choisissez la version du dashboard'))}<div class="iface-choices">${choice(2,tr('MP Nexus v2 (aperçu)'),tr('Le plan 3D au centre et cinq onglets, pensés pour l’iPhone, la tablette et l’ordinateur.'))}${choice(1,tr('MP Nexus v1'),tr('L’interface d’origine : en-tête, bandeau et cartes.'))}</div><p class="hint" style="margin-top:18px">${tr('La nouvelle interface s’affiche dès l’enregistrement. Vos réglages, votre plan et vos équipements sont communs aux deux versions.')}</p>${this.homeStyles(project)}`;}
   private showNavLabels(value:boolean){if(!this.response)return;this.mutate({...this.response.project,navigation:{...this.response.project.navigation,showLabels:value}});}
   /** Deploying keeps what is saved: unsaved edits are saved first, so users never see an older state than the Studio shows. */
   private async setDeployment(value:boolean){
@@ -148,7 +147,6 @@ export class MPGlassSettings extends LitElement {
     if(!this.response||!this.hass||this.busy)return;this.busy=true;this.failure=false;this.saved=false;this.notice=undefined;
     const hass = this.hass;
     try{this.response=await saveProject(hass,this.response);
-      screenFeed(hass.connection).accept({ revision: this.response.revision, screens: this.response.project.interface?.screens ?? {} });
       this.saved=true;this.history=[];this.conflict=undefined;await this.scanInternal();}
     catch(error){
       // Saved elsewhere since this page loaded: say what differs, let the user choose, never lose their edits silently.

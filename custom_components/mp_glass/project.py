@@ -78,7 +78,8 @@ class RevisionConflict(Exception):
 class ScreenUpdates:
     """One channel per HA instance, kept across integration reloads."""
 
-    def __init__(self):
+    def __init__(self, deployed=True):
+        self.deployed = deployed
         self._listeners = set()
         self._snapshot = None
 
@@ -93,12 +94,34 @@ class ScreenUpdates:
         # Keep active sockets, but never replay the previous installation to a new one.
         self._snapshot = None
 
-    def publish(self, record):
-        screens = record["project"].get("interface", {}).get("screens", {})
-        changed = self._snapshot is None or screens != self._snapshot["screens"]
-        self._snapshot = {"revision": record["revision"], "screens": deepcopy(screens)}
-        if not changed:
+    def set_deployed(self, deployed):
+        if deployed == self.deployed:
             return
+        self.deployed = deployed
+        if self._snapshot is not None:
+            self._snapshot["deployed"] = deployed
+            self._broadcast()
+
+    def publish(self, record, previous=None):
+        # Only send an invalidation for the rest of the project. Large plans, roles
+        # and device overrides never travel in the subscription itself.
+        project = record["project"]
+        screens = project.get("interface", {}).get("screens", {})
+        config_revision = record["revision"]
+        if previous is not None and self._snapshot is not None:
+            def dashboard_config(value):
+                return {**value, "interface": value.get("interface", {}).get("version", 1)}
+
+            if dashboard_config(project) == dashboard_config(previous):
+                config_revision = self._snapshot["config_revision"]
+                if screens == self._snapshot["screens"]:
+                    self._snapshot["revision"] = record["revision"]
+                    return
+        self._snapshot = {"revision": record["revision"], "screens": deepcopy(screens),
+                          "config_revision": config_revision, "deployed": self.deployed}
+        self._broadcast()
+
+    def _broadcast(self):
         for send in tuple(self._listeners):
             try:
                 send(deepcopy(self._snapshot))
@@ -130,6 +153,7 @@ class ProjectRepository:
                 raise RevisionConflict
             record = {"revision": revision + 1, "project": project}
             await self.store.async_save(record)
+            previous = self.record["project"]
             self.record = record
-            self.screens.publish(record)
+            self.screens.publish(record, previous)
         return self.read()

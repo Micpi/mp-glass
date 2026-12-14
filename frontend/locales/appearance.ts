@@ -15,7 +15,7 @@ export const APPEARANCE = {
   'Photo supprimée.': ['Photo deleted.', 'Фото удалено.'],
   'La photo n’a pas pu être supprimée.': ['The photo could not be deleted.', 'Не удалось удалить фото.'],
   'La couleur de cette image n’a pas pu être lue.': ['The colour of this image could not be read.', 'Не удалось определить цвет изображения.'],
-  'Enregistré pour toute la maison. Les autres écrans l’afficheront à leur prochain chargement.': ['Saved for the whole house. Other screens show it the next time they load.', 'Сохранено для всего дома. Другие экраны покажут это при следующей загрузке.'],
+  'Enregistré pour toute la maison.': ['Saved for the whole house.', 'Сохранено для всего дома.'],
   'L’apparence n’a pas pu être enregistrée.': ['The appearance could not be saved.', 'Не удалось сохранить внешний вид.'],
   'Pour toute la maison': ['For the whole house', 'Для всего дома'],
   'Confirmer la suppression': ['Confirm deletion', 'Подтвердить удаление'],

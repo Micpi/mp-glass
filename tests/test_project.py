@@ -114,10 +114,10 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.repo.read()["revision"], 1)
         self.assertEqual(len(self.store.records), 1)
 
-    async def test_screen_updates_follow_committed_profiles_only(self):
+    async def test_screen_updates_follow_committed_project_only(self):
         updates = []
         stop = self.repo.screens.subscribe(updates.append)
-        self.assertEqual(updates, [{"revision": 0, "screens": {}}])
+        self.assertEqual(updates, [{"revision": 0, "screens": {}, "config_revision": 0, "deployed": True}])
         screens = {"screen_wall": {"name": "Salon", "style": "immersion", "roomId": "living"}}
         project = self.project | {"interface": {"version": 2, "screens": screens}}
         self.store.fail = True
@@ -130,17 +130,40 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
             await self.repo.save(0, project | {"token": "invalid"})
         self.assertEqual(len(updates), 1)
         await self.repo.save(0, project)
-        self.assertEqual(updates[-1], {"revision": 1, "screens": screens})
+        self.assertEqual(updates[-1], {"revision": 1, "screens": screens, "config_revision": 1, "deployed": True})
         updates[-1]["screens"]["screen_wall"]["name"] = "Client"
         await self.repo.save(1, project | {"project": {"name": "Autre maison"}})
-        self.assertEqual(len(updates), 2)
+        self.assertEqual(len(updates), 3)
+        self.assertEqual(updates[-1]["config_revision"], 2)
         another = []
         self.repo.screens.subscribe(another.append)
-        self.assertEqual(another, [{"revision": 2, "screens": screens}])
+        self.assertEqual(another, [{"revision": 2, "screens": screens, "config_revision": 2, "deployed": True}])
         stop()
         await self.repo.save(2, self.project)
-        self.assertEqual(len(updates), 2)
-        self.assertEqual(another[-1], {"revision": 3, "screens": {}})
+        self.assertEqual(len(updates), 3)
+        self.assertEqual(another[-1], {"revision": 3, "screens": {}, "config_revision": 3, "deployed": True})
+
+    async def test_profile_only_edits_and_deployment_do_not_invalidate_the_whole_dashboard(self):
+        channel = self.repo.screens
+        updates = []
+        channel.subscribe(updates.append)
+        project = self.project | {"interface": {"version": 2}}
+        await self.repo.save(0, project)
+        screens = {"screen_wall": {"name": "Salon", "style": "maison"}}
+        project["interface"]["screens"] = screens
+        await self.repo.save(1, project)
+        self.assertEqual(updates[-1], {"revision": 2, "screens": screens, "config_revision": 1, "deployed": True})
+        channel.set_deployed(False)
+        channel.set_deployed(False)
+        self.assertEqual(len(updates), 4)
+        self.assertFalse(updates[-1]["deployed"])
+        await self.repo.save(2, project)
+        self.assertEqual(len(updates), 4)
+        channel.set_deployed(True)
+        self.assertEqual(updates[-1], {"revision": 3, "screens": screens, "config_revision": 1, "deployed": True})
+        project["overrides"]["stable-1"] = {"name": "Suspension"}
+        await self.repo.save(3, project)
+        self.assertEqual(updates[-1], {"revision": 4, "screens": screens, "config_revision": 4, "deployed": True})
 
     async def test_connected_screens_survive_reload_and_a_dead_subscriber(self):
         updates = []
@@ -158,7 +181,7 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
         repo = module.ProjectRepository(self.store, module.load_validator(), self.repo.read(), channel)
         screens = {"screen_wall": {"name": "Salon", "style": "activite", "tv": True}}
         await repo.save(0, self.project | {"interface": {"version": 2, "screens": screens}})
-        self.assertEqual(new, [{"revision": 0, "screens": {}}, {"revision": 1, "screens": screens}])
+        self.assertEqual(new, [{"revision": 0, "screens": {}, "config_revision": 0, "deployed": True}, {"revision": 1, "screens": screens, "config_revision": 1, "deployed": True}])
         self.assertEqual(updates[-1], new[-1])
 
     async def test_disk_failure_does_not_publish_a_revision(self):

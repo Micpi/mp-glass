@@ -31,6 +31,14 @@ export function moveTVFocus(root: Element | DocumentFragment, event: KeyboardEve
 }
 
 export const homeStyles = css`
+  .app :is(.tgrid,.home-favorites){gap:var(--studio-gap,10px)}
+  :host([custom-columns]:not([layout=phone])) .main .tgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(140px,calc((100% + var(--studio-gap)) / var(--studio-columns) - var(--studio-gap)))),1fr))}
+  :host([density=compact]) .app .body{gap:8px}
+  :host([density=compact]) .app .rw{min-height:44px}
+  :host([card-style=compact]) .tl .tap{min-height:78px;padding:8px}
+  :host([card-style=spacious]) .tl .tap{min-height:114px;padding:16px}
+  :host([icon-style=orb]) .app :is(.tl .ti,.rw .ib){border-radius:50%}
+  :host([icon-style=minimal]) .app :is(.tl .ti,.rw .ib){background:none;border-color:transparent;box-shadow:none}
   .room-strip{display:flex;gap:6px;max-width:100%;overflow:auto;scrollbar-width:thin;padding:3px 1px 5px}
   .room-strip .pill{min-height:40px}
   .inline-room{display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);background:var(--mp-control-background);border-radius:var(--mp-radius);padding:12px}

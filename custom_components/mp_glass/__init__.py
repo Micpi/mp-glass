@@ -50,6 +50,7 @@ async def async_setup_entry(hass, entry):
     if legacy_music.intersection(entry.options):
         hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items() if key not in legacy_music})
     screens = hass.data.setdefault(SCREEN_UPDATES, ScreenUpdates())
+    screens.set_deployed(entry.options.get("deployed", True))
     hass.data[DOMAIN] = ProjectRepository(store, validator, record, screens)
     hass.data[SPATIAL_KEY] = SpatialRuntime(hass, entry.options)
     hass.data[MUSIC_KEY] = MusicAssistantRuntime(hass, entry.options)
@@ -115,7 +116,7 @@ async def async_remove_entry(hass, entry):
 @websocket_api.websocket_command({vol.Required("type"): "mp_glass/screens/subscribe"})
 @callback
 def websocket_screens(hass, connection, msg):
-    """Send only the screen profiles already available in the dashboard configuration."""
+    """Send screen profiles, the configuration revision and deployment status."""
     def send(snapshot):
         connection.send_message(websocket_api.event_message(msg["id"], snapshot))
 
@@ -145,6 +146,7 @@ async def websocket_deploy(hass, connection, msg):
         return
     if entry.options.get("deployed", True) != msg["deployed"]:
         hass.config_entries.async_update_entry(entry, options={**entry.options, "deployed": msg["deployed"]})
+    hass.data[SCREEN_UPDATES].set_deployed(msg["deployed"])
     connection.send_result(msg["id"], {"deployed": msg["deployed"]})
 
 

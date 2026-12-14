@@ -82,6 +82,8 @@ const SUGGESTED: Record<SuggestionKey, 'Soirée'|'Cinéma'|'Nuit'|'Départ'> = {
 interface AreaSummary { id:string; name:string; icon?:string; picture?:string; deviceCount:number; lightCount:number }
 interface ViewConfig {
   mp_screens?: ScreenProfiles;
+  mp_hidden?: string[];
+  mp_names?: Record<string, string>;
   title?: string;
   mp_project_name?: string;
   mp_spatial?: SpatialPlan;
@@ -122,7 +124,6 @@ function readBuilding(): string { try { return localStorage.getItem(BUILDING_KEY
 let chosenLayer: PlanMode = 'lights';
 /** Every page of the dashboard is told when the look changes; the house's once saved, over the one the dashboard loaded with. */
 const LOOK_CHANGED = 'mp-nexus-look-changed';
-let savedHouse: AppearanceConfig | undefined;
 /** Each page opens its plan on the layer that speaks of it; the others keep the layer last chosen. */
 const PAGE_LAYERS: Partial<Record<ViewKind, PlanMode>> = { lights: 'lights', media: 'media' };
 /** The face of the Multimédia page last chosen, kept while the dashboard stays open. */
@@ -240,6 +241,9 @@ export class MPNexusView extends LitElement {
   private kind: ViewKind = 'home';
   private homeScreen = new HomeScreen(this);
   private configuredProfiles: ScreenProfiles = {};
+  private studioHidden: string[] = [];
+  private studioNames: Record<string, string> = {};
+  private configured = false;
   private liveProfiles?: ReturnType<typeof screenFeed>;
   private unwatchProfiles?: () => void;
   private get profiles() { return this.liveProfiles?.screens ?? this.configuredProfiles; }
@@ -440,11 +444,24 @@ export class MPNexusView extends LitElement {
   private resize = new ResizeObserver(() => this.measure());
 
   setConfig(config: ViewConfig) {
+    const changingPage = !this.configured || this.path !== (config?.mp_view_path ?? 'home');
+    this.configured = true;
+    this.studioHidden = config?.mp_hidden ?? [];
+    this.studioNames = config?.mp_names ?? {};
+    this.hiddenKey = '__refresh__';
     this.configuredProfiles = config?.mp_screens ?? {};
     this.projectName = config?.mp_project_name ?? config?.title ?? '';
     this.spatial = config?.mp_spatial;
     this.spatialOrigin = config?.mp_spatial_origin ?? 'project';
-    this.houseLook = savedHouse ?? config?.mp_appearance ?? { preset: 'glass-blue' };
+    const incoming = config?.mp_appearance ?? { preset: 'glass-blue' };
+    if (this.houseDraft) {
+      // Preserve only unsaved edits over changes just received from Studio.
+      const draft = this.houseDraft, before = this.houseLook;
+      const keys = new Set([...Object.keys(before), ...Object.keys(draft)] as (keyof AppearanceConfig)[]);
+      this.houseDraft = { ...incoming, ...Object.fromEntries([...keys]
+        .filter(key => JSON.stringify(before[key]) !== JSON.stringify(draft[key])).map(key => [key, draft[key]])) };
+    }
+    this.houseLook = incoming;
     this.navigation = config?.mp_navigation ?? { items: ['home', 'lights', 'rooms'], showLabels: true };
     this.kind = config?.mp_view_kind ?? 'home';
     if ((config?.mp_view_path ?? 'home') !== this.path) this.sub = undefined;
@@ -455,9 +472,14 @@ export class MPNexusView extends LitElement {
     this.info = config?.mp_info;
     this.entityIds = config?.mp_entities ?? [];
     this.mediaIds = config?.mp_media ?? [];
-    this.layer = this.kind === 'home' && this.homeLayout.style === 'activite' ? 'media' : PAGE_LAYERS[this.kind] ?? chosenLayer;
-    this.takeAskedRoom();
+    if (changingPage) {
+      this.layer = this.kind === 'home' && this.homeLayout.style === 'activite' ? 'media' : PAGE_LAYERS[this.kind] ?? chosenLayer;
+      this.takeAskedRoom();
+    }
     this.applyLook();
+    if (this.detail && this.setAside.has(this.detail)) this.detail = '';
+    if (this.room && !this.find(this.room)) { this.room = ''; this.homeContext = ''; this.initialRoom = undefined; }
+    if (!this.plan) this.full = false;
   }
   /** A look kept for this screen, told at once to the other pages of the dashboard that Home Assistant keeps alive. */
   private writeLook(look: ScreenLook) {
@@ -469,7 +491,9 @@ export class MPNexusView extends LitElement {
     if (event instanceof CustomEvent && event.detail === this) return;
     if (event instanceof StorageEvent && event.key !== null && event.key !== SCREEN_LOOK_KEY) return;
     this.screenLook = readScreenLook();
-    if (savedHouse) this.houseLook = savedHouse;
+    if (event instanceof CustomEvent && event.detail?.house && event.detail.connection === this.hass?.connection) {
+      this.houseLook = event.detail.house;
+    }
     this.applyLook();
   };
   /** The look shown: the house's (or its draft while an administrator edits it), then what this screen sets for itself. */
@@ -477,6 +501,12 @@ export class MPNexusView extends LitElement {
     this.appearance = { ...(this.houseDraft ?? this.houseLook), ...this.screenLook };
     applyAppearance(this, this.appearance);
     const a = this.appearance;
+    this.setAttribute('density', a.density ?? 'comfortable');
+    this.setAttribute('card-style', a.cardStyle ?? 'standard');
+    this.setAttribute('icon-style', a.iconStyle ?? 'tile');
+    this.style.setProperty('--studio-gap', `${a.cardGap === 12 ? 10 : a.cardGap ?? 10}px`);
+    this.toggleAttribute('custom-columns', !!a.cardColumns && a.cardColumns !== 4);
+    this.style.setProperty('--studio-columns', String(a.cardColumns ?? 4));
     const vars: Record<string, string> = { 'max-width': `${Math.max(1200, a.maxWidth ?? 1560)}px`, 'bg-blur': `${a.backgroundBlur ?? 0}px`, 'bg-saturation': String(a.backgroundSaturation ?? 1) };
     for (const [name, value] of Object.entries(vars)) this.style.setProperty(`--mp-${name}`, value);
     this.requestUpdate();
@@ -734,7 +764,7 @@ export class MPNexusView extends LitElement {
   /** What the person set aside in Personnaliser: neither shown nor counted anywhere in MP Nexus. */
   private get setAside(): ReadonlySet<string> {
     const ids = this.appearance.hiddenEntities ?? [], key = ids.join(',');
-    if (key !== this.hiddenKey) { this.hiddenKey = key; this.hiddenIds = new Set(ids); }
+    if (key !== this.hiddenKey) { this.hiddenKey = key; this.hiddenIds = new Set([...this.studioHidden, ...ids]); }
     return this.hiddenIds;
   }
   private hiddenKey = '';
@@ -760,7 +790,7 @@ export class MPNexusView extends LitElement {
     return state!.state === 'on';
   }
   private name(id: string, room = '') {
-    const name = String(this.state(id)?.attributes.friendly_name ?? id), rest = name.slice(room.length);
+    const name = String(this.studioNames[id] ?? this.state(id)?.attributes.friendly_name ?? id), rest = name.slice(room.length);
     if (!room || !/^[\s·:|/–—-]/.test(rest) || name.slice(0, room.length).localeCompare(room, undefined, { sensitivity: 'base' }) !== 0) return name;
     return rest.replace(/^[\s·:|/–—-]+/, '') || name;
   }
@@ -979,7 +1009,7 @@ export class MPNexusView extends LitElement {
     const state = this.state(id), on = this.on(id), domain = domainOf(id), name = this.name(id, room);
     const detail = stateDetail(id, state), label = stateLabel(id, state);
     const tone = !available(state) ? 'off' : on ? (domain === 'light' ? 'on' : 'blue') : '';
-    const level = domain === 'light' && available(state) ? lightLevel(state) : undefined;
+    const level = this.appearance.showBrightness !== false && domain === 'light' && available(state) ? lightLevel(state) : undefined;
     const sliding = this.dim?.id === id && this.dim.moved;
     const shown = sliding ? this.dim!.level : this.dimShown?.id === id && Date.now() < this.dimShown.until ? this.dimShown.level : level;
     const lamp = domain === 'light' ? lampColor(state) : undefined, minutes = domain === 'light' && on ? minutesOn(state) : undefined;
@@ -990,7 +1020,7 @@ export class MPNexusView extends LitElement {
       <button class="tap" title=${level !== undefined ? tr('{name} · glissez pour régler la luminosité', { name }) : name} @click=${() => this.act(id)} @pointerdown=${(e: PointerEvent) => this.dimStart(id, level, e)} @pointermove=${(e: PointerEvent) => this.dimMove(id, e)} @pointerup=${() => this.dimEnd(id)} @pointerleave=${() => { if (!this.dim?.moved) { this.release(); if (this.dim?.id === id) this.dim = undefined; } }} @pointercancel=${() => this.dimEnd(id, true)} @contextmenu=${(e: Event) => { e.preventDefault(); this.release(); this.detail = id; }}>
         <span class="ti">${mpIcon(entityIcon(id, state), 18)}</span><b>${name}</b><small>${text}</small>
       </button>
-      <button class="more" aria-label=${tr('Détails de {name}', { name })} title=${tr('Détails')} @click=${() => { this.detail = id; }}>${mpIcon('dots', 16)}</button>
+      ${this.appearance.showCardDetails === false ? nothing : html`<button class="more" aria-label=${tr('Détails de {name}', { name })} title=${tr('Détails')} @click=${() => { this.detail = id; }}>${mpIcon('dots', 16)}</button>`}
     </div>`;
   }
   private format(value: number, digits = 1) { return new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(value); }
@@ -1020,8 +1050,8 @@ export class MPNexusView extends LitElement {
   }
   private navLink(tab: Tab, compact = false) {
     const meta = TABS[tab], current = this.tab === tab, panel = PANEL_TABS[tab];
-    if (panel) return html`<button aria-current=${this.sub?.type === panel ? 'page' : nothing} title=${tr(meta.label)} @click=${() => this.openPanel(tab)}>${mpIcon(meta.icon, compact ? 20 : 18)}<span>${tr(meta.label)}</span></button>`;
-    return html`<a href=${this.route(tab)} aria-current=${current ? 'page' : nothing} title=${tr(meta.label)}>${mpIcon(meta.icon, compact ? 20 : 18)}<span>${tr(meta.label)}</span></a>`;
+    if (panel) return html`<button aria-current=${this.sub?.type === panel ? 'page' : nothing} aria-label=${tr(meta.label)} title=${tr(meta.label)} @click=${() => this.openPanel(tab)}>${mpIcon(meta.icon, compact ? 20 : 18)}${this.navigation.showLabels === false ? nothing : html`<span>${tr(meta.label)}</span>`}</button>`;
+    return html`<a href=${this.route(tab)} aria-current=${current ? 'page' : nothing} aria-label=${tr(meta.label)} title=${tr(meta.label)}>${mpIcon(meta.icon, compact ? 20 : 18)}${this.navigation.showLabels === false ? nothing : html`<span>${tr(meta.label)}</span>`}</a>`;
   }
   private languageMenu(placement: 'button'|'row') {
     const current = language(), label = tr('Langue : {language}', { language: LANGUAGE_NAMES[current] });
@@ -1234,9 +1264,14 @@ export class MPNexusView extends LitElement {
     const style = this.homeLayout.style, immersion = style === 'immersion', activity = style === 'activite';
     const phone = this.layout === 'phone', placed = immersion && this.room ? this.find(this.room) : undefined;
     const title = placed?.room.name || (activity ? tr('Activité') : this.projectName || tr('Ma maison'));
+    const a = this.appearance, banner = a.showHero !== false;
+    const eyebrow = banner && a.eyebrow && a.eyebrow !== 'Une maison plus simple à vivre' ? a.eyebrow : this.greeting();
+    const subtitle = banner && a.subtitle && a.subtitle !== 'Vos équipements sont prêts, pièce par pièce.' ? a.subtitle : '';
+    const quote = a.showFooter !== false && a.quote && a.quote !== 'Les plus beaux moments commencent à la maison.' ? a.quote : '';
     return html`<section class="main panel card glass">
-      ${this.head(title, placed?.floor.name ?? this.greeting(), html`${immersion ? nothing : this.whoStack()}${this.layout === 'desk' ? nothing : this.headerActions()}`)}
+      ${this.head(title, placed?.floor.name ?? eyebrow, html`${immersion ? nothing : this.whoStack()}${this.layout === 'desk' ? nothing : this.headerActions()}`)}
       <div class="body">
+        ${subtitle ? html`<span class="muted">${subtitle}</span>` : nothing}
         ${immersion ? html`${this.houseButtons()}${this.roomStrip()}` : nothing}
         ${this.appearance.showStats === false ? nothing : this.stats()}${immersion ? nothing : this.houseButtons()}
         ${style === 'original' ? this.shortcutsRow() : nothing}
@@ -1246,6 +1281,7 @@ export class MPNexusView extends LitElement {
         ${phone && placed ? html`<div class="inline-room">${this.roomCard(placed, 'side')}</div>` : nothing}
         ${activity && (phone || this.folded) ? this.activityPlayer() : nothing}
         ${this.appearance.showScenes === false ? nothing : this.scenes()}
+        ${quote ? html`<footer class="muted">${quote}</footer>` : nothing}
       </div>
     </section>`;
   }
@@ -1371,8 +1407,9 @@ export class MPNexusView extends LitElement {
         <div class="tgrid">${ids.map(id => this.tile(id, room))}</div>`;
     };
     return html`<section class="main panel card glass">
-      ${this.head(tr('Lumières'), countText(tally(lights, this.hass?.states ?? {}), 'lights'), html`<button class="pill" ?disabled=${!lit.length} @click=${() => this.allOff(lights)}>${mpIcon('power', 14)}${tr('Tout éteindre')}</button>`)}
+      ${this.head(this.appearance.sectionTitle && this.appearance.sectionTitle !== 'Lumières' ? this.appearance.sectionTitle : tr('Lumières'), countText(tally(lights, this.hass?.states ?? {}), 'lights'), html`<button class="pill" ?disabled=${!lit.length} @click=${() => this.allOff(lights)}>${mpIcon('power', 14)}${tr('Tout éteindre')}</button>`)}
       <div class="body">
+        ${this.appearance.sectionSubtitle && this.appearance.sectionSubtitle !== 'Contrôle rapide de tous les éclairages détectés' ? html`<span class="muted">${this.appearance.sectionSubtitle}</span>` : nothing}
         ${lights.length ? nothing : html`<p class="empty">${tr('Aucune lumière détectée pour le moment.')}</p>`}
         ${groups.map(g => group(g.room.id, g.room.name, several ? g.floor.name : tr('Pièce'), g.ids, g.room.name))}
         ${rest.length ? group('outside-plan', tr('Hors du plan'), '', rest) : nothing}
@@ -3348,7 +3385,7 @@ export class MPNexusView extends LitElement {
       const project = parseProject(JSON.parse(await file.text()));
       const current = await readProject(hass);
       await saveProject(hass, { revision: current.revision, project });
-      this.backupState = { ok: true, text: tr('Configuration restaurée. Rechargez la page pour la voir.') };
+      this.backupState = { ok: true, text: tr('Configuration restaurée.') };
     } catch { this.backupState = { ok: false, text: tr('Ce fichier n’est pas une configuration MP Nexus valide.') }; }
   }
   // ——— Appearance: wallpaper, accent, glass and type, for this screen or the whole house ———
@@ -3430,11 +3467,9 @@ export class MPNexusView extends LitElement {
       const appearance = { ...current.project.appearance } as Record<string, unknown>;
       for (const key of keys) { if (after[key] === undefined) delete appearance[key]; else appearance[key] = after[key]; }
       const saved = await saveProject(hass, { revision: current.revision, project: parseProject({ ...current.project, appearance }) });
-      this.houseLook = savedHouse = saved.project.appearance; this.houseDraft = undefined;
-      this.lookNote = { ok: true, text: tr('Enregistré pour toute la maison. Les autres écrans l’afficheront à leur prochain chargement.') };
-      dispatchEvent(new CustomEvent(LOOK_CHANGED, { detail: this }));
-      // The page loads again, as from Home Assistant: every view takes the saved look.
-      setTimeout(() => location.reload(), 600);
+      this.houseLook = saved.project.appearance; this.houseDraft = undefined;
+      this.lookNote = { ok: true, text: tr('Enregistré pour toute la maison.') };
+      dispatchEvent(new CustomEvent(LOOK_CHANGED, { detail: { house: this.houseLook, connection: hass.connection } }));
     } catch { this.lookNote = { ok: false, text: tr('L’apparence n’a pas pu être enregistrée.') }; }
     this.lookBusy = false;
     this.applyLook();
@@ -3804,7 +3839,7 @@ export class MPNexusView extends LitElement {
         </div>
         <div class="sg">
           ${this.inventory ? link(this.route('inventory'), 'scan', this.inventory.title, tr('{n} équipement|{n} équipements', { n: this.inventory.count })) : nothing}
-          ${link(this.route('info'), 'info', tr('Info'), tr('Versions et installation'))}
+          ${this.appearance.showSettingsShortcut === false ? nothing : link(this.route('info'), 'info', tr('Info'), tr('Versions et installation'))}
           ${this.languageMenu('row')}
           ${admin ? link('/mp-glass-settings', 'tune', 'MP Nexus Studio', tr('Apparence, plan 3D et équipements')) : nothing}
           ${admin ? link('/mp-glass-settings', 'sparkle', tr('Interface MP Nexus v2 (aperçu)'), tr('Revenir à la v1 depuis le Studio')) : nothing}

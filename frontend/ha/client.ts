@@ -1,5 +1,6 @@
 import type { HAArea, HADevice, HAEntity, HAFloor, HAState, ProjectConfig, Snapshot } from '../../shared/models';
 import { parseProject } from '../../shared/project';
+import { screenFeed } from './screen-feed';
 export interface Hass {
   states: Record<string, HAState>; language?: string; locale?: { language: string };
   config?: { version?: string; unit_system?: { temperature?: string } };
@@ -45,7 +46,9 @@ export async function readProject(hass: Hass): Promise<ProjectResponse> {
   return { revision: response.revision, project: parseProject(response.project), ...(typeof response.version === 'string' ? { version: response.version } : {}), ...(typeof response.deployed === 'boolean' ? { deployed: response.deployed } : {}) };
 }
 export async function saveProject(hass: Hass, response: ProjectResponse): Promise<ProjectResponse> {
-  return hass.callWS({ type: 'mp_glass/project/save', revision: response.revision, project: parseProject(response.project) });
+  const saved = await hass.callWS<ProjectResponse>({ type: 'mp_glass/project/save', revision: response.revision, project: parseProject(response.project) });
+  screenFeed(hass.connection).accept({ revision: saved.revision, screens: saved.project.interface?.screens ?? {} });
+  return saved;
 }
 export async function setDeployed(hass: Hass, deployed: boolean): Promise<void> {
   await hass.callWS({ type: 'mp_glass/deploy', deployed });

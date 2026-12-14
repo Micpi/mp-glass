@@ -34,6 +34,7 @@ interface ViewConfig {
   mp_project_name?: string;
   title?: string;
   mp_appearance?: AppearanceConfig;
+  mp_hidden?: string[];
   mp_navigation?: NavigationConfig;
   mp_view_kind?: 'home'|'lights'|'rooms'|'area'|'inventory'|'info';
   mp_info?: { version?: string; deviceCount: number; lightCount: number; areaCount: number };
@@ -200,6 +201,8 @@ export class MPGlassView extends LitElement {
   }
 
   setConfig(config: ViewConfig) {
+    if (this.detail && config?.mp_hidden?.includes(this.detail)) this.detail = '';
+    if (!config?.mp_spatial || this.planFloors.some(id => !config.mp_spatial!.floors.some(f => f.id === id))) this.planFloors = [];
     this.spatial = config?.mp_spatial;
     this.spatialOrigin = config?.mp_spatial_origin ?? 'project';
     this.requestUpdate();
@@ -235,7 +238,7 @@ export class MPGlassView extends LitElement {
       rooms:{label:tr('Pièces'),icon:'rooms' as const},
     }[item];
     const active = this.viewKind === item || (item === 'rooms' && this.viewKind === 'area');
-    return html`<a class=${active?'active':''} href=${this.route(item)} aria-current=${active?'page':nothing}>${mpIcon(meta.icon,item==='home'?20:19)}<span>${meta.label}</span></a>`;
+    return html`<a class=${active?'active':''} href=${this.route(item)} aria-label=${meta.label} aria-current=${active?'page':nothing}>${mpIcon(meta.icon,item==='home'?20:19)}<span>${meta.label}</span></a>`;
   }
   private section(title: string, subtitle: string, icon?: MPIconName) {
     return html`<div class="section-head"><div class="section-label"><span class="section-icon">${mpIcon(icon ?? (this.viewKind==='rooms'?'rooms':'bulb'),23)}</span><div><h2>${title}</h2><p>${subtitle}</p></div></div><span class="section-action" role="status"><i class=${this.online?'':'off'}></i> ${this.online?tr('Synchronisé avec Home Assistant'):tr('Connexion interrompue, reconnexion…')}</span></div>`;

@@ -11,7 +11,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, VERSION
 from .frontend import async_register_module, async_register_studio, async_unregister_module, async_unregister_studio
-from .project import ProjectRepository, RevisionConflict, default_project, load_validator, migrate_project
+from .project import ProjectRepository, RevisionConflict, ScreenUpdates, default_project, load_validator, migrate_project
 from .backdrop import prune, referenced, remove_all
 from .guests import async_setup_guests, async_unload_guests
 from .kiosk import async_setup_kiosk
@@ -26,6 +26,7 @@ from .wallpaper import COMMANDS as WALLPAPER_COMMANDS, VIEWS as WALLPAPER_VIEWS,
 from .scenes import KEY as SCENES_KEY, async_setup_scenes
 
 _LOGGER = logging.getLogger(__name__)
+SCREEN_UPDATES = f"{DOMAIN}_screen_updates"
 # Nexus scenes, and Nexus the assistant.
 PLATFORMS = [Platform.SCENE, Platform.CONVERSATION, Platform.TTS]
 
@@ -48,11 +49,13 @@ async def async_setup_entry(hass, entry):
     legacy_music = {"music_assistant_enabled", "music_assistant_url", "music_assistant_token"}
     if legacy_music.intersection(entry.options):
         hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items() if key not in legacy_music})
-    hass.data[DOMAIN] = ProjectRepository(store, validator, record)
+    screens = hass.data.setdefault(SCREEN_UPDATES, ScreenUpdates())
+    hass.data[DOMAIN] = ProjectRepository(store, validator, record, screens)
     hass.data[SPATIAL_KEY] = SpatialRuntime(hass, entry.options)
     hass.data[MUSIC_KEY] = MusicAssistantRuntime(hass, entry.options)
     if not hass.data.get("mp_glass_ws_registered"):
         websocket_api.async_register_command(hass, websocket_get)
+        websocket_api.async_register_command(hass, websocket_screens)
         websocket_api.async_register_command(hass, websocket_save)
         websocket_api.async_register_command(hass, websocket_deploy)
         websocket_api.async_register_command(hass, websocket_job)
@@ -98,6 +101,7 @@ async def async_unload_entry(hass, entry):
     # The strategy module stays for the reload that usually follows; the dashboard waits for the entry meanwhile.
     async_unregister_studio(hass)
     async_unload_guests(hass)
+    hass.data[SCREEN_UPDATES].unload()
     hass.data.pop(DOMAIN, None)
     return True
 
@@ -106,6 +110,17 @@ async def async_remove_entry(hass, entry):
     async_unregister_module(hass)
     await hass.async_add_executor_job(remove_all, backdrop_folder(hass))
     await hass.async_add_executor_job(remove_all, wallpaper_folder(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "mp_glass/screens/subscribe"})
+@callback
+def websocket_screens(hass, connection, msg):
+    """Send only the screen profiles already available in the dashboard configuration."""
+    def send(snapshot):
+        connection.send_message(websocket_api.event_message(msg["id"], snapshot))
+
+    connection.send_result(msg["id"])
+    connection.subscriptions[msg["id"]] = hass.data[SCREEN_UPDATES].subscribe(send)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "mp_glass/project/get"})

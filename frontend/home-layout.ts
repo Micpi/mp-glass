@@ -3,7 +3,6 @@ import { HOME_STYLES, type HomeLayout, type ScreenProfiles } from '../shared/mod
 
 export const HOME_KEY = 'mp-nexus.home-layout';
 const CHANGED = 'mp-nexus-home-layout';
-export const PROFILES_SAVED = 'mp-nexus-screens-saved';
 export type ScreenChoice = HomeLayout & { profile?: string };
 
 /** A browser (including a wall WebView) follows one profile, independent of viewport and rotation. */

@@ -1,5 +1,6 @@
 import { homePreview, homePreviewStyles } from './home-preview';
-import { HomeScreen, PROFILES_SAVED, resolveLayout } from './home-layout';
+import { screenFeed } from './ha/screen-feed';
+import { HomeScreen, resolveLayout } from './home-layout';
 import { pickerStyles, profileEditor, screenPicker } from './home-picker';
 import { applyAppearance } from './appearance';
 import './spatial/editor';
@@ -145,8 +146,9 @@ export class MPGlassSettings extends LitElement {
   }
   private async save(){
     if(!this.response||!this.hass||this.busy)return;this.busy=true;this.failure=false;this.saved=false;this.notice=undefined;
-    try{this.response=await saveProject(this.hass,this.response);
-      window.dispatchEvent(new CustomEvent(PROFILES_SAVED, { detail: this.response.project.interface?.screens ?? {} }));
+    const hass = this.hass;
+    try{this.response=await saveProject(hass,this.response);
+      screenFeed(hass.connection).accept({ revision: this.response.revision, screens: this.response.project.interface?.screens ?? {} });
       this.saved=true;this.history=[];this.conflict=undefined;await this.scanInternal();}
     catch(error){
       // Saved elsewhere since this page loaded: say what differs, let the user choose, never lose their edits silently.

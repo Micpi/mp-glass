@@ -2,6 +2,7 @@
 from copy import deepcopy
 import asyncio
 import json
+import logging
 from pathlib import Path
 
 from jsonschema import Draft7Validator
@@ -74,15 +75,50 @@ class RevisionConflict(Exception):
     """The editor is stale."""
 
 
+class ScreenUpdates:
+    """One channel per HA instance, kept across integration reloads."""
+
+    def __init__(self):
+        self._listeners = set()
+        self._snapshot = None
+
+    def subscribe(self, send):
+        # No await between attaching and the first snapshot, including after a reconnect.
+        if self._snapshot is not None:
+            send(deepcopy(self._snapshot))
+        self._listeners.add(send)
+        return lambda: self._listeners.discard(send)
+
+    def unload(self):
+        # Keep active sockets, but never replay the previous installation to a new one.
+        self._snapshot = None
+
+    def publish(self, record):
+        screens = record["project"].get("interface", {}).get("screens", {})
+        changed = self._snapshot is None or screens != self._snapshot["screens"]
+        self._snapshot = {"revision": record["revision"], "screens": deepcopy(screens)}
+        if not changed:
+            return
+        for send in tuple(self._listeners):
+            try:
+                send(deepcopy(self._snapshot))
+            except Exception:
+                # One closed socket must not interrupt delivery or fail a committed save.
+                self._listeners.discard(send)
+                logging.getLogger(__name__).debug("Screen subscriber disconnected", exc_info=True)
+
+
 class ProjectRepository:
     """Serialize writes and only expose committed records."""
 
-    def __init__(self, store, validator, record):
+    def __init__(self, store, validator, record, screens=None):
         validate_project(validator, record["project"])
         self.store = store
         self.validator = validator
         self.record = deepcopy(record)
         self.lock = asyncio.Lock()
+        self.screens = screens if screens is not None else ScreenUpdates()
+        self.screens.publish(self.record)
 
     def read(self):
         return deepcopy(self.record)
@@ -95,4 +131,5 @@ class ProjectRepository:
             record = {"revision": revision + 1, "project": project}
             await self.store.async_save(record)
             self.record = record
+            self.screens.publish(record)
         return self.read()

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.63.1 — Styles synchronisés en direct depuis MP Nexus Studio
+
+- **Écrans associés.** Dans Studio → Style ou Mode expert → Interface, choisissez le style d’un profil puis cliquez sur Enregistrer. Les écrans associés passent immédiatement à Original, Maison, Immersion ou Activité. La pièce de démarrage et le mode TV suivent aussi le profil. Les brouillons restent dans le Studio.
+- **Configuration existante.** Les associations de la version 0.63.0 sont conservées. Pour associer un nouvel appareil, sélectionnez une fois son profil dans Plus → Apparence → Cet écran. Un écran en réglage local reste indépendant. Si son profil est supprimé, l’accueil revient à Original.
+- **Synchronisation.** Une seule souscription WebSocket par connexion partage les profils entre les vues v2. Le serveur envoie la dernière version à l’abonnement puis diffuse les changements effectivement enregistrés, sans transmettre le reste du projet. Les messages obsolètes et les enregistrements refusés ne remplacent pas le profil actif.
+- **Mise à jour.** Après l’installation par HACS, redémarrez Home Assistant et rechargez une fois les écrans déjà ouverts pour charger cette version. Les changements de style suivants se font sans recharger la page.
+
 ## 0.63.0 — Quatre styles d’accueil et profils par écran dans le Studio
 
 - **Original** reste le style par défaut de MP Nexus v2. Le plan, le verre, les scènes et les raccourcis sont conservés. Les accès à surveiller remontent en tête du panneau « En ce moment ». Une installation en v1 garde sa version tant que vous ne choisissez pas la v2.

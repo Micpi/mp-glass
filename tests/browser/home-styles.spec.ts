@@ -48,25 +48,28 @@ test('Original by default, local Maison survives reload and rotation, another sc
   } finally { await second.close(); }
 });
 
-test('Studio saves independent profiles, a phone follows one profile, then returns to Original if removed', async ({ page }) => {
+async function openStudio(page: Page, initial?: ScreenProfiles) {
   await page.setViewportSize({ width: 1440, height: 900 });
   const nexus = await open(page);
-  await nexus.evaluate(async node => {
+  await nexus.evaluate(async (node, screens) => {
     const projectModule = '/shared/project.ts', fixturesModule = '/tests/fixtures.ts';
     const { defaultProject } = await import(projectModule);
     const { home } = await import(fixturesModule);
     const snapshot = home(1);
-    let record = { revision: 0, project: { ...defaultProject(), interface: { version: 2 }, spatial: (node as HTMLElement & { spatial: unknown }).spatial } };
+    let record = { revision: 0, project: { ...defaultProject(), interface: { version: 2, screens }, spatial: (node as HTMLElement & { spatial: unknown }).spatial } };
     const panel = document.createElement('mp-glass-settings');
     Object.assign(panel, { panel: { component_name: 'mp-glass-settings' }, hass: {
       connection: {}, states: snapshot.states, language: 'fr', user: { id: 'test', is_admin: true },
       callWS: async (message: { type: string; project: typeof record.project }) => {
         switch (message.type) {
           case 'mp_glass/project/get': return structuredClone(record);
-          case 'mp_glass/project/save':
+          case 'mp_glass/project/save': {
             record = { revision: record.revision + 1, project: message.project };
             Object.assign(window, { savedScreens: record.project.interface.screens });
+            const publish = (window as unknown as { publish?: (revision: number, profiles: ScreenProfiles) => Promise<void> }).publish;
+            await publish?.(record.revision, record.project.interface.screens ?? {});
             return structuredClone(record);
+          }
           case 'config/area_registry/list': return snapshot.areas;
           case 'config/floor_registry/list': return snapshot.floors;
           case 'config/device_registry/list': return snapshot.devices;
@@ -77,9 +80,15 @@ test('Studio saves independent profiles, a phone follows one profile, then retur
       },
     } });
     document.body.replaceChildren(panel);
-  });
+  }, initial);
   const studio = page.locator('mp-glass-settings');
   await studio.locator('.steps button').filter({ hasText: 'Style' }).click();
+  return studio;
+}
+
+test('Studio saves independent profiles, a phone follows one profile, then returns to Original if removed', async ({ page }) => {
+  const studio = await openStudio(page);
+  const nexus = page.locator('mp-nexus-view-v2');
   await expect(studio.locator('[data-style=original]')).toHaveAttribute('aria-pressed', 'true');
   await studio.locator('[data-style=maison]').click();
   for (const name of ['Tablette salon', 'Ordinateur']) {
@@ -133,4 +142,87 @@ test('a screen can unlink a shared profile and keep an independent local style',
   await expect(view.locator('.side .hd')).toContainText('En ce moment');
   await page.reload();
   await expect(view.locator('.room-strip [aria-pressed=true]')).toHaveText('Salon');
+});
+
+type ScreenUpdate = { revision: number; screens: ScreenProfiles };
+type Receiver = Window & { deliver?: (update: ScreenUpdate) => void };
+
+async function attachScreen(page: Page, profile: string, initial: ScreenUpdate) {
+  await page.addInitScript(id => localStorage.setItem('mp-nexus.home-layout', JSON.stringify({ profile: id })), profile);
+  const view = await open(page);
+  await view.evaluate((node, data) => {
+    const el = node as HTMLElement & { hass: { connection: object } };
+    const connection = {
+      async subscribeMessage(send: (snapshot: ScreenUpdate) => void, message: { type: string }) {
+        if (message.type !== 'mp_glass/screens/subscribe') throw { code: 'unknown_command' };
+        (window as Receiver).deliver = send;
+        send(data);
+        return () => { delete (window as Receiver).deliver; };
+      },
+    };
+    el.hass = { ...el.hass, connection };
+    el.dataset.session = 'same-page';
+  }, initial);
+  await page.waitForFunction(() => !!(window as Receiver).deliver);
+  return view;
+}
+
+test('saving in Studio updates two open screens independently, without a navigation', async ({ page, browser }) => {
+  test.setTimeout(60000);
+  const initial: ScreenUpdate = { revision: 0, screens: {
+    screen_a: { name: 'Tablette', style: 'maison' },
+    screen_b: { name: 'Ordinateur', style: 'immersion', roomId: 'living' },
+  } };
+  const wall = await browser.newPage({ viewport: { width: 1180, height: 820 } });
+  const desk = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    const a = await attachScreen(wall, 'screen_a', initial);
+    const b = await attachScreen(desk, 'screen_b', initial);
+    await expect(a.locator('.home-shelf')).toBeVisible();
+    await b.locator('.room-strip').getByText('Cuisine').click();
+    // Relay only the committed screen snapshot across three isolated browser contexts.
+    await page.exposeFunction('publish', async (revision: number, screens: ScreenProfiles) => {
+      for (const target of [wall, desk]) {
+        await target.evaluate(data => (window as Receiver).deliver!(data), { revision, screens });
+      }
+    });
+    const studio = await openStudio(page, initial.screens);
+    const profile = studio.locator('.hs-profile').first();
+    const save = studio.locator('.actions').getByRole('button', { name: 'Enregistrer', exact: true });
+    await profile.locator('select').first().selectOption('activite');
+    await expect(a.locator('.app')).toHaveAttribute('data-home', 'maison');
+    await save.click();
+    await expect(a.locator('.activity-player')).toBeVisible();
+    await expect(b.locator('.room-strip [aria-pressed=true]')).toHaveText('Cuisine');
+    await profile.locator('select').first().selectOption('immersion');
+    await profile.locator('select').last().selectOption('living');
+    await profile.getByRole('checkbox').check();
+    await studio.locator('.hs-profile').last().getByRole('button', { name: 'Retirer cet écran' }).click();
+    await save.click();
+    await expect(a.locator('.room-strip [aria-pressed=true]')).toHaveText('Salon');
+    await expect(a).toHaveAttribute('tv-display', '');
+    await expect(b.locator('.app')).toHaveAttribute('data-home', 'original');
+    await expect(a).toHaveAttribute('data-session', 'same-page');
+    await expect(b).toHaveAttribute('data-session', 'same-page');
+  } finally { await wall.close(); await desk.close(); }
+});
+
+test('an open view follows its replacement connection and ignores messages from the old socket', async ({ page }) => {
+  const view = await attachScreen(page, 'screen_a', { revision: 1, screens: { screen_a: { name: 'Mur', style: 'maison' } } });
+  await expect(view.locator('.app')).toHaveAttribute('data-home', 'maison');
+  await view.evaluate(node => {
+    const el = node as HTMLElement & { hass: { connection: object } };
+    const previous = (window as Receiver).deliver!;
+    const connection = {
+      async subscribeMessage(send: (snapshot: ScreenUpdate) => void, message: { type: string }) {
+        if (message.type !== 'mp_glass/screens/subscribe') throw { code: 'unknown_command' };
+        send({ revision: 2, screens: { screen_a: { name: 'Mur', style: 'activite' } } });
+        previous({ revision: 3, screens: {} });
+        return () => undefined;
+      },
+    };
+    el.hass = { ...el.hass, connection };
+  });
+  await expect(view.locator('.activity-player')).toBeVisible();
+  await expect(view).toHaveAttribute('data-session', 'same-page');
 });

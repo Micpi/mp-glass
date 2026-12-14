@@ -1,4 +1,5 @@
-import { HomeScreen, PROFILES_SAVED, resolveLayout } from '../home-layout';
+import { screenFeed } from '../ha/screen-feed';
+import { HomeScreen, resolveLayout } from '../home-layout';
 import { pickerStyles, screenPicker } from '../home-picker';
 import { homeStyles, moveTVFocus } from './home-styles';
 import type { ScreenProfiles } from '../../shared/models';
@@ -238,16 +239,23 @@ export class MPNexusView extends LitElement {
   private navigation: NavigationConfig = { items: ['home', 'lights', 'rooms'], showLabels: true };
   private kind: ViewKind = 'home';
   private homeScreen = new HomeScreen(this);
-  private profiles: ScreenProfiles = {};
+  private configuredProfiles: ScreenProfiles = {};
+  private liveProfiles?: ReturnType<typeof screenFeed>;
+  private unwatchProfiles?: () => void;
+  private get profiles() { return this.liveProfiles?.screens ?? this.configuredProfiles; }
   private activeRoomButton?: HTMLElement;
   private initialRoom?: string;
   private homeContext = '';
   private folded = false;
   private get homeLayout() { return resolveLayout(this.homeScreen.choice, this.profiles); }
-  private screensSaved = (event: Event) => {
-    this.profiles = (event as CustomEvent<ScreenProfiles>).detail;
-    this.requestUpdate();
-  };
+  private watchProfiles() {
+    const connection = this.isConnected && this.hass?.connection;
+    const feed = connection ? screenFeed(connection) : undefined;
+    if (feed === this.liveProfiles) return;
+    this.unwatchProfiles?.();
+    this.liveProfiles = feed;
+    this.unwatchProfiles = feed?.watch(() => this.requestUpdate());
+  }
   private tvNavigation = (event: KeyboardEvent) => {
     if (this.online && this.homeLayout.tv && this.kind === 'home' && !this.overlay && !this.saving && !this.detail && !this.scenesOpen) {
       moveTVFocus(this.renderRoot, event);
@@ -432,7 +440,7 @@ export class MPNexusView extends LitElement {
   private resize = new ResizeObserver(() => this.measure());
 
   setConfig(config: ViewConfig) {
-    this.profiles = config?.mp_screens ?? {};
+    this.configuredProfiles = config?.mp_screens ?? {};
     this.projectName = config?.mp_project_name ?? config?.title ?? '';
     this.spatial = config?.mp_spatial;
     this.spatialOrigin = config?.mp_spatial_origin ?? 'project';
@@ -495,7 +503,6 @@ export class MPNexusView extends LitElement {
     addEventListener('keydown', this.escape);
     addEventListener('pointerdown', this.outside);
     addEventListener(LOOK_CHANGED, this.lookChanged);
-    addEventListener(PROFILES_SAVED, this.screensSaved);
     addEventListener('keydown', this.tvNavigation);
     addEventListener('storage', this.lookChanged);
     // A page Home Assistant kept aside comes back with the look chosen meanwhile on another page.
@@ -526,7 +533,9 @@ export class MPNexusView extends LitElement {
     removeEventListener('keydown', this.escape);
     removeEventListener('pointerdown', this.outside);
     removeEventListener(LOOK_CHANGED, this.lookChanged);
-    removeEventListener(PROFILES_SAVED, this.screensSaved);
+    this.unwatchProfiles?.();
+    this.unwatchProfiles = undefined;
+    this.liveProfiles = undefined;
     removeEventListener('keydown', this.tvNavigation);
     removeEventListener('storage', this.lookChanged);
     clearTimeout(this.engineTimer); clearTimeout(this.flowTimer);
@@ -1146,6 +1155,7 @@ export class MPNexusView extends LitElement {
   }
   /** Enter a screen's preferred room once. A manual return to the house survives state updates. */
   protected willUpdate() {
+    this.watchProfiles();
     const { style, roomId, tv } = this.homeLayout;
     const home = this.kind === 'home';
     this.toggleAttribute('tv-display', !!tv);

@@ -63,7 +63,7 @@ export function profileEditor(profiles: ScreenProfiles, plan: SpatialPlan | unde
   };
   return html`<section class="hs-picker">
     <strong>${tr('Profils des écrans')}</strong>
-    <small>${tr('Enregistrez le profil, puis sélectionnez-le sur l’appareil dans Plus → Apparence → Cet écran. Rechargez la page de cet écran après chaque modification du profil.')}</small>
+    <small>${tr('Enregistrez le profil, puis sélectionnez-le sur l’appareil dans Plus → Apparence → Cet écran. Les changements de style s’appliquent dès l’enregistrement sur les écrans associés.')}</small>
     ${repeat(Object.entries(profiles), ([id]) => id, ([id, p]) => {
       const edit = (value: HomeLayout) => update({ ...profiles, [id]: { ...value, name: p.name } });
       const remove = () => { const next = { ...profiles }; delete next[id]; update(next); };
@@ -106,4 +106,3 @@ export const pickerStyles = css`
   .hs-profile{padding:12px;border:1px solid #92bbe34d;border-radius:16px}
   .hs-picker button:focus-visible{outline:2px solid var(--mp-accent);outline-offset:1px}
 `;
-

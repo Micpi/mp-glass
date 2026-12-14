@@ -114,6 +114,53 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.repo.read()["revision"], 1)
         self.assertEqual(len(self.store.records), 1)
 
+    async def test_screen_updates_follow_committed_profiles_only(self):
+        updates = []
+        stop = self.repo.screens.subscribe(updates.append)
+        self.assertEqual(updates, [{"revision": 0, "screens": {}}])
+        screens = {"screen_wall": {"name": "Salon", "style": "immersion", "roomId": "living"}}
+        project = self.project | {"interface": {"version": 2, "screens": screens}}
+        self.store.fail = True
+        with self.assertRaises(OSError):
+            await self.repo.save(0, project)
+        self.store.fail = False
+        with self.assertRaises(module.RevisionConflict):
+            await self.repo.save(1, project)
+        with self.assertRaises(ValidationError):
+            await self.repo.save(0, project | {"token": "invalid"})
+        self.assertEqual(len(updates), 1)
+        await self.repo.save(0, project)
+        self.assertEqual(updates[-1], {"revision": 1, "screens": screens})
+        updates[-1]["screens"]["screen_wall"]["name"] = "Client"
+        await self.repo.save(1, project | {"project": {"name": "Autre maison"}})
+        self.assertEqual(len(updates), 2)
+        another = []
+        self.repo.screens.subscribe(another.append)
+        self.assertEqual(another, [{"revision": 2, "screens": screens}])
+        stop()
+        await self.repo.save(2, self.project)
+        self.assertEqual(len(updates), 2)
+        self.assertEqual(another[-1], {"revision": 3, "screens": {}})
+
+    async def test_connected_screens_survive_reload_and_a_dead_subscriber(self):
+        updates = []
+        channel = self.repo.screens
+        channel.subscribe(updates.append)
+        channel.unload()
+        new = []
+        channel.subscribe(new.append)
+        self.assertEqual(new, [])
+
+        def closed(_snapshot):
+            raise ConnectionError
+
+        channel.subscribe(closed)
+        repo = module.ProjectRepository(self.store, module.load_validator(), self.repo.read(), channel)
+        screens = {"screen_wall": {"name": "Salon", "style": "activite", "tv": True}}
+        await repo.save(0, self.project | {"interface": {"version": 2, "screens": screens}})
+        self.assertEqual(new, [{"revision": 0, "screens": {}}, {"revision": 1, "screens": screens}])
+        self.assertEqual(updates[-1], new[-1])
+
     async def test_disk_failure_does_not_publish_a_revision(self):
         self.store.fail = True
         with self.assertRaises(OSError):

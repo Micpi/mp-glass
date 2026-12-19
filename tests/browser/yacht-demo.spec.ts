@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('yacht demo keeps the original interface with English decks and room information',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.setViewportSize({width:1440,height:1050});
-  await page.goto('/?spatial&scenario=yacht');
+  await page.goto('/?spatial&v1&scenario=yacht');
   const original=page.locator('mp-glass-view-v4');
   await expect(original).toBeVisible();
   await expect.poll(()=>original.locator('.backdrop').evaluate(element=>getComputedStyle(element).backgroundImage)).toContain('yacht.webp');
@@ -28,7 +28,7 @@ test('yacht demo keeps the original interface with English decks and room inform
 
 test('yacht demo keeps the original interface on mobile',async({page})=>{
   await page.setViewportSize({width:390,height:844});
-  await page.goto('/?spatial&scenario=yacht');
+  await page.goto('/?spatial&v1&scenario=yacht');
   const viewer=page.locator('mp-glass-view-v4 mp-spatial-viewer');
   await expect(viewer).toBeVisible();
   await viewer.getByRole('group',{name:'Niveau affiché'}).getByRole('button',{name:'Lower Deck',exact:true}).click();

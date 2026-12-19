@@ -13,7 +13,7 @@ function pdfPlan():Buffer{
   return Buffer.from(body,'latin1');
 }
 async function mountEditor(page:Page, isAdmin=true, jobError=false, options:MountOptions={}) {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   await page.evaluate(async({isAdmin,jobError,options})=>{
     const module='/shared/spatial.ts';const {examplePlan}=await import(module);
     const plan=examplePlan();
@@ -100,7 +100,7 @@ const shownRoom=(page:Page)=>page.locator('mp-spatial-viewer .room-marker').eval
 test('3D rotates, zooms, pans, resets and controls a bound light',async({page})=>{
   await page.setViewportSize({width:1440,height:1050});
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');const label=viewer.locator('[data-room="living"]');
   await expect(label).toBeVisible();
   const initial=await label.boundingBox();
@@ -135,7 +135,7 @@ test('3D rotates, zooms, pans, resets and controls a bound light',async({page})=
 test('le scénario bureau conserve ses espaces professionnels',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.setViewportSize({width:1440,height:1050});
-  await page.goto('/?spatial&scenario=office');
+  await page.goto('/?spatial&v1&scenario=office');
   const office=page.locator('mp-spatial-viewer');
   await expect(office).toBeVisible();
   await expect.poll(()=>page.locator('mp-glass-view-v4 .backdrop').evaluate(element=>getComputedStyle(element).backgroundImage)).toContain('office.webp');
@@ -158,7 +158,7 @@ test('le scénario bureau conserve ses espaces professionnels',async({page})=>{
 });
 
 test('holding Recentrer saves the view after a confirmation, and the plan opens on it',async({page})=>{
-  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial');
+  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');await expect(viewer.locator('[data-room="living"]')).toBeVisible();
   const {house}=await planPoints(page);
   await page.mouse.move(house.x,house.y);await page.mouse.down();await page.mouse.move(house.x+110,house.y+25,{steps:8});await page.mouse.up();
@@ -186,7 +186,7 @@ test('holding Recentrer saves the view after a confirmation, and the plan opens 
 });
 
 test('beside the house the mouse wheel and drags act on the page, on the house they drive the plan',async({page})=>{
-  await page.setViewportSize({width:1280,height:720});await page.goto('/?spatial');
+  await page.setViewportSize({width:1280,height:720});await page.goto('/?spatial&v1');
   await expect(page.locator('mp-spatial-viewer [data-room="living"]')).toBeVisible();
   const {beside}=await planPoints(page);const before=await labelOffset(page,'living');
   await page.mouse.move(beside.x,beside.y);await page.mouse.down();await page.mouse.move(beside.x+120,beside.y-40,{steps:8});await page.mouse.up();
@@ -205,7 +205,7 @@ test('beside the house the mouse wheel and drags act on the page, on the house t
 test.describe('touch',()=>{
   test.use({hasTouch:true,viewport:{width:390,height:844}});
   test('a finger beside the house scrolls the page, on the house it rotates the plan',async({page})=>{
-    await page.goto('/?spatial');await expect(page.locator('mp-spatial-viewer [data-room="living"]')).toBeVisible();
+    await page.goto('/?spatial&v1');await expect(page.locator('mp-spatial-viewer [data-room="living"]')).toBeVisible();
     const cdp=await page.context().newCDPSession(page);
     const swipe=async(from:{x:number;y:number},dx:number,dy:number)=>{
       await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:from.x,y:from.y}]});
@@ -222,7 +222,7 @@ test.describe('touch',()=>{
     expect(await labelOffset(page,'living')).toEqual(rotated);
   });
   test('two fingers pinch the plan to zoom anywhere in its window, even beside the house',async({page})=>{
-    await page.goto('/?spatial');await expect(page.locator('mp-spatial-viewer [data-room="living"]')).toBeVisible();
+    await page.goto('/?spatial&v1');await expect(page.locator('mp-spatial-viewer [data-room="living"]')).toBeVisible();
     const cdp=await page.context().newCDPSession(page);
     const other=await shownRoom(page);
     const gap=async()=>{const [a,b]=await Promise.all([labelOffset(page,'living'),labelOffset(page,other)]);return Math.hypot(a.x-b.x,a.y-b.y);};
@@ -241,7 +241,7 @@ test.describe('touch',()=>{
     expect(await page.evaluate(()=>scrollY)).toBe(0);
   });
   test('with the hand, one finger on the house moves it instead of turning it',async({page})=>{
-    await page.goto('/?spatial');await expect(page.locator('mp-spatial-viewer [data-room="living"]')).toBeVisible();
+    await page.goto('/?spatial&v1');await expect(page.locator('mp-spatial-viewer [data-room="living"]')).toBeVisible();
     const viewer=page.locator('mp-spatial-viewer'),other=await shownRoom(page);
     await expect(viewer.getByRole('button',{name:'Orbite',exact:true})).toHaveAttribute('aria-pressed','true');
     await viewer.getByRole('button',{name:'Main',exact:true}).tap();
@@ -288,7 +288,7 @@ test.describe('touch',()=>{
 });
 
 test('room card groups the lights of a room and shows its climate',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial');
+  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');
   await viewer.getByRole('navigation',{name:'Pièces du niveau'}).getByRole('button',{name:'Cuisine'}).click();
   const kitchen=viewer.getByRole('region',{name:'Cuisine'});
@@ -307,7 +307,7 @@ test('room card groups the lights of a room and shows its climate',async({page})
 });
 
 test('ambiance room groups can be collapsed and expanded',async({page})=>{
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   const view=page.locator('mp-glass-view-v4'),group=view.locator('.room-group').filter({hasText:'Cuisine'}).last();
   const toggle=group.locator('.room-group-toggle');
   await expect(toggle).toHaveAttribute('aria-expanded','true');
@@ -321,7 +321,7 @@ test('ambiance room groups can be collapsed and expanded',async({page})=>{
 });
 
 test('the floor overview turns off every light still on, in one call',async({page})=>{
-  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial');
+  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer'),overview=viewer.getByRole('region',{name:'Vue d’ensemble du niveau'});
   await expect(overview.getByRole('button',{name:'Tout est éteint'})).toBeDisabled();
   await page.evaluate(()=>(window as unknown as {demo:{hass:import('../../frontend/ha/client').Hass}}).demo.hass.callService('light','turn_on',{entity_id:['light.circuit_0','light.circuit_2']}));
@@ -337,7 +337,7 @@ test('the floor overview turns off every light still on, in one call',async({pag
 test('a house of several floors opens on all of them with their state, and each floor opens on its own view',async({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('/?spatial&floors');
+  await page.goto('/?spatial&v1&floors');
   const viewer=page.locator('mp-spatial-viewer'),floors=viewer.getByRole('group',{name:'Niveau affiché'});
   const label=(id:string)=>viewer.locator(`[data-floor="${id}"]`);
   await expect(floors.getByRole('button',{name:'Tous les niveaux'})).toHaveAttribute('aria-pressed','true');
@@ -383,7 +383,7 @@ test('a house of several floors opens on all of them with their state, and each 
 });
 
 test('the whole house turns off the lights still on, on every floor, in one call',async({page})=>{
-  await page.setViewportSize({width:1440,height:1000});await page.goto('/?spatial&floors');
+  await page.setViewportSize({width:1440,height:1000});await page.goto('/?spatial&v1&floors');
   const viewer=page.locator('mp-spatial-viewer'),house=viewer.getByRole('region',{name:'Vue d’ensemble de la maison'});
   await house.getByRole('button',{name:'Éteindre toute la maison'}).click();
   expect((await demoCalls(page)).at(-1)).toEqual({domain:'light',service:'turn_off',data:{entity_id:['light.buanderie','light.suite','light.palier']}});
@@ -392,7 +392,7 @@ test('the whole house turns off the lights still on, on every floor, in one call
 });
 
 test('on a phone the floors of the house leave room for their labels',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial&floors');
+  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial&v1&floors');
   const viewer=page.locator('mp-spatial-viewer'),labels=viewer.locator('[data-floor]');
   await expect(labels.first()).toBeVisible();
   const boxes=await Promise.all([0,1,2].map(async i=>{await expect(labels.nth(i)).toBeVisible();return (await labels.nth(i).boundingBox())!;}));
@@ -407,7 +407,7 @@ test('on a phone the floors of the house leave room for their labels',async({pag
 });
 
 test('on an iPhone a house of five floors keeps every label, its header and its floor list inside their cards',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial&floors');
+  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial&v1&floors');
   // As reported: five floors with long names, an iPhone held upright.
   await page.evaluate(()=>{
     type Floor={id:string;name:string;elevation:number};
@@ -459,7 +459,7 @@ test('in the Studio, a floor opened on the plan becomes the floor edited',async(
 });
 
 test('mobile layout, top view and wall controls remain usable',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial');
+  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');await expect(viewer.locator('canvas')).toBeVisible();
   await viewer.getByRole('button',{name:'Vue de dessus'}).click();await viewer.getByRole('button',{name:'Murs',exact:true}).click();
   await expect(viewer.getByRole('button',{name:'Murs',exact:true})).toHaveAttribute('aria-pressed','false');
@@ -468,7 +468,7 @@ test('mobile layout, top view and wall controls remain usable',async({page})=>{
 });
 
 test('the room list stays on one line under the plan and scrolls with its arrows',async({page})=>{
-  await page.setViewportSize({width:1000,height:900});await page.goto('/?spatial');
+  await page.setViewportSize({width:1000,height:900});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer'),strip=viewer.locator('nav.strip'),chips=strip.getByRole('button');
   await expect(chips.first()).toBeVisible();
   const [stage,list,card]=await Promise.all([viewer.locator('.stage').boundingBox(),strip.boundingBox(),viewer.locator('.card').boundingBox()]);
@@ -1302,7 +1302,7 @@ test('a rectangle curves a side and rounds a corner from the toolbar, in a windo
 });
 
 test('walls 2 px thick are found on a small plan, not the thin lines',async({page})=>{
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   const walls=await page.evaluate(async()=>{
     const canvas=document.createElement('canvas');canvas.width=650;canvas.height=400;const context=canvas.getContext('2d')!;
     context.fillStyle='#fff';context.fillRect(0,0,650,400);context.fillStyle='#222';
@@ -1385,7 +1385,7 @@ test('precise zoom keeps editing coordinates, supports panning and can disable s
 });
 
 test('climate and shutter position update on the plan and cover commands target only the selected entity',async({page})=>{
-  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial');
+  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');await expect(viewer.locator('canvas')).toBeVisible();
   await viewer.getByRole('button',{name:'Climat',exact:true}).click();
   await expect(viewer.locator('[data-room="living"]')).toContainText('21,5 °C');
@@ -1409,7 +1409,7 @@ test('climate and shutter position update on the plan and cover commands target 
 });
 
 test('plan labels show a temperature only in rooms that measure it, and no climate mode without any',async({page})=>{
-  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial');
+  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');await expect(viewer.locator('canvas')).toBeVisible();
   const label=(room:string)=>viewer.locator(`[data-room="${room}"]`);
   const setStates=(patch:Record<string,{state:string}|null>)=>page.evaluate(patch=>{
@@ -1452,7 +1452,7 @@ test('plan labels show a temperature only in rooms that measure it, and no clima
 });
 
 test('the plan offers lights, climate, openings and audio-video ambiances, as far as its rooms have something to show',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial');
+  await page.setViewportSize({width:390,height:844});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer'),modes=viewer.getByRole('group',{name:'Ambiance du plan'});
   await expect(viewer.locator('canvas')).toBeVisible();
   await expect(modes.getByRole('button')).toHaveText(['Lumières','Climat','Ouvrants','Audio-vidéo']);
@@ -1488,7 +1488,7 @@ test('the plan offers lights, climate, openings and audio-video ambiances, as fa
 });
 
 test('wall fitting follows concave outlines and does not count duplicate wall fragments twice',async({page})=>{
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   const result=await page.evaluate(async()=>{
     const module='/frontend/spatial/zones.ts';const {snapOutline,snapBox,detectWalls}=await import(module);
     const shape=[[100,100],[100,500],[300,500],[300,300],[500,300],[500,100]];
@@ -1603,7 +1603,7 @@ test('associating automatically lets a hand-made list follow its area only when 
 });
 
 test('doors and windows tell whether they are open, and their shutters, blinds and curtains are commanded from their room',async({page})=>{
-  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial');
+  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');await expect(viewer.locator('canvas')).toBeVisible();
   // Shutter at 65 %, curtain at 35 %, blind up: three let daylight in; the bedroom shutter is down.
   const overview=viewer.getByRole('region',{name:'Vue d’ensemble du niveau'});
@@ -1647,7 +1647,7 @@ test('doors and windows tell whether they are open, and their shutters, blinds a
 });
 
 test('a television and a speaker are switched, played, paused, turned down and moved to another source from their room',async({page})=>{
-  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial');
+  await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial&v1');
   const viewer=page.locator('mp-spatial-viewer');await expect(viewer.locator('canvas')).toBeVisible();
   // In the audio-video ambiance, what plays shows under the name of its room.
   await expect(viewer.locator('[data-room="living"] .reading.media')).toHaveCount(0);

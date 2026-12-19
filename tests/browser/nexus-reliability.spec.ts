@@ -125,7 +125,7 @@ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080
 }
 
 test('the classic view releases its old socket and stays suspended during a slow refresh', async ({ page }) => {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   const classic = page.locator('mp-glass-view-v4');
   await classic.evaluate(async (el: Screen & { updateComplete: Promise<void> }) => {
     const first = new EventTarget(), next = new EventTarget();

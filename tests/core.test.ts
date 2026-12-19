@@ -14,7 +14,7 @@ describe('discovery and presentation contract',()=>{
   });
   it('generates functional home, lights, rooms and area destinations',()=>{
     const dashboard=MPDashboardComposer.compose(MPDiscoveryEngine.discover(home(),defaultProject()),defaultProject());
-    expect(dashboard.views.slice(0,4).map(view=>view.path)).toEqual(['home','lights','rooms','area-salon']);
+    expect(dashboard.views.slice(0,6).map(view=>view.path)).toEqual(['home','lights','rooms','media','plus','area-salon']);
     expect(dashboard.views[2]).toMatchObject({mp_view_kind:'rooms',cards:[]});
     expect(dashboard.views[0]?.mp_navigation.items).toEqual(['home','lights','rooms']);
   });
@@ -96,6 +96,10 @@ describe('project contract',()=>{
   it('exports, imports and migrates v1 without mutating input',()=>{
     const project=defaultProject();project.roles.primary_light='logical:stable-0';
     expect(migrateProject(JSON.parse(JSON.stringify(project)))).toEqual(project);
+    const legacy={schema_version:1,project:{name:'Maison'},appearance:{preset:'glass-warm',accent:'#112233'},roles:{},overrides:{}};
+    const migrated=migrateProject(legacy);
+    expect(migrated.interface).toBeUndefined();
+    expect(migrated.schema_version).toBe(2);
     const copy=parseProject(project);copy.project.name='Different';expect(project.project.name).toBe('MP Nexus');
   });
   it.each([{...defaultProject(),schema_version:3},{...defaultProject(),token:'secret'},{...defaultProject(),appearance:{preset:'invalid'}},{...defaultProject(),overrides:{x:{pin:'1234'}}}])('rejects unsupported or secret-bearing data',value=>expect(()=>parseProject(value)).toThrow('invalid_project'));

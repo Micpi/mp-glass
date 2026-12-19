@@ -34,7 +34,7 @@ for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['deskto
 }
 
 test('standalone card and its detail window share the material and border settings', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?v1');
   const card = page.locator('mp-glass-light-v4').first();
   await card.evaluate((element: HTMLElement & { setConfig: (config: unknown) => void }) => element.setConfig({ type: 'custom:mp-glass-light-v4', entity: 'light.circuit_0', appearance: { preset: 'glass-blue', accent: '#4fd1c5', glassTint: '#432342', glassOpacity: .8, borderStrength: .6, radius: 36, glassBlur: 8 } }));
   await card.getByRole('button', { name: 'Détails', exact: true }).click();

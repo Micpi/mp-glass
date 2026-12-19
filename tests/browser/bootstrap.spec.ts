@@ -63,7 +63,7 @@ test('a registry polyfill that replaces customElements after the bootstrap still
 });
 
 test('the engine defines its elements again on a registry that replaces customElements',async({page})=>{
-  await page.goto('/');
+  await page.goto('/?v1');
   await expect(page.locator('mp-glass-light-v4').first()).toBeVisible();
   await page.addScriptTag({content:`window.replaceRegistry=${replaceRegistry.toString()}`});
   const missing=await page.evaluate(async()=>{
@@ -119,7 +119,7 @@ test('the diagnostic page reports on the built bootstrap and interface',async({p
 });
 
 test('the strategy waits for an integration still starting, but not for a refusal',async({page})=>{
-  await page.goto('/');
+  await page.goto('/?v1');
   const result=await page.evaluate(async tag=>{
     const projectModule='/shared/project.ts';
     const {defaultProject}=await import(projectModule);
@@ -141,4 +141,13 @@ test('the strategy waits for an integration still starting, but not for a refusa
   expect(result.refused).toBe('unauthorized');
   // Already generated on this page: only a registry change regenerates.
   expect(result.regenerate).toBe(false);
+});
+
+test('the demo opens MP Nexus v2, and ?v1 keeps the classic interface', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('mp-nexus-view-v2')).toBeVisible();
+  await expect(page.locator('mp-glass-view-v4')).toHaveCount(0);
+  await page.goto('/?v1');
+  await expect(page.locator('mp-glass-view-v4')).toBeVisible();
+  await expect(page.locator('mp-nexus-view-v2')).toHaveCount(0);
 });

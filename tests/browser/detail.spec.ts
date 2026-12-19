@@ -9,7 +9,7 @@ const watchNative = (page: Page) => page.evaluate(() => {
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { demo: { calls: unknown[] } }).demo.calls);
 
 test('the card opens the MP Nexus window, and commands the light from it', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?v1');
   await watchNative(page);
   const card = page.locator('mp-glass-light-v4').filter({ hasText: 'Salon · Suspension' });
   await card.getByRole('button', { name: 'Détails', exact: true }).click();
@@ -32,7 +32,7 @@ test('the card opens the MP Nexus window, and commands the light from it', async
 });
 
 test('a light without brightness offers only its switch; Escape closes the window', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?v1');
   const card = page.locator('mp-glass-light-v4').filter({ hasText: 'Circuit 1' });
   await card.getByRole('button', { name: 'Détails', exact: true }).click();
   const window_ = page.getByRole('dialog');
@@ -43,7 +43,7 @@ test('a light without brightness offers only its switch; Escape closes the windo
 });
 
 test('a card of Home Assistant asking for its dialog is answered by the window', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?v1');
   await watchNative(page);
   await page.evaluate(() => {
     const view = document.querySelector('mp-glass-view-v4')!;
@@ -54,7 +54,7 @@ test('a card of Home Assistant asking for its dialog is answered by the window',
 });
 
 test('the plan opens the window of a device, with the commands that device declares', async ({ page }) => {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   await page.locator('.strip .chip').filter({ hasText: 'Chambre' }).click();
   await page.getByRole('button', { name: 'Détails Radiateur' }).click();
   const window_ = page.getByRole('dialog');
@@ -75,7 +75,7 @@ test('the plan opens the window of a device, with the commands that device decla
 });
 
 test('a shutter is opened, stopped and closed from its window', async ({ page }) => {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   await page.locator('.strip .chip').filter({ hasText: 'Cuisine' }).click();
   await page.getByRole('button', { name: 'Détails Fenêtre' }).click();
   const window_ = page.getByRole('dialog');
@@ -86,7 +86,7 @@ test('a shutter is opened, stopped and closed from its window', async ({ page })
 });
 
 test('the bar sets the brightness where it is released, and the keyboard moves it step by step', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?v1');
   const card = page.locator('mp-glass-light-v4').filter({ hasText: 'Salon · Suspension' });
   await card.getByRole('button', { name: 'Détails', exact: true }).click();
   const bar = page.getByRole('dialog').getByRole('slider', { name: 'Luminosité' });
@@ -121,7 +121,7 @@ test('the bar sets the brightness where it is released, and the keyboard moves i
 for (const entity of ['light.circuit_0', 'climate.cuisine', 'cover.cuisine_store', 'media_player.salon_tv', 'sensor.salon_temperature', 'light.circuit_1']) {
   test(`${entity}: a short mobile screen keeps close and settings reachable while details scroll`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto('/?spatial');
+    await page.goto('/?spatial&v1');
     await page.waitForFunction(() => 'demo' in window && customElements.get('mp-glass-detail'));
     await page.evaluate(entity => {
       const { hass } = (window as unknown as { demo: { hass: import('../../frontend/ha/client').Hass } }).demo;
@@ -151,7 +151,7 @@ for (const entity of ['light.circuit_0', 'climate.cuisine', 'cover.cuisine_store
 }
 
 test('the thermal slider adjusts the thermostat setpoint from the keyboard', async ({ page }) => {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   await page.locator('.strip .chip').filter({ hasText: 'Chambre' }).click();
   await page.getByRole('button', { name: 'Détails Radiateur' }).click();
   const dial = page.getByRole('dialog').getByRole('slider', { name: 'Consigne' });
@@ -167,7 +167,7 @@ test('the thermal slider adjusts the thermostat setpoint from the keyboard', asy
 });
 
 test('climate modes stay on one row, and supported fan and schedule presets command the thermostat', async ({ page }) => {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   await page.locator('.strip .chip').filter({ hasText: 'Cuisine' }).click();
   await page.getByRole('button', { name: 'Détails Climatisation' }).click();
   const window_ = page.getByRole('dialog');
@@ -194,7 +194,7 @@ test('climate modes stay on one row, and supported fan and schedule presets comm
 });
 
 test('the history is drawn from what the recorder kept, over the period asked', async ({ page }) => {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   await page.locator('.strip .chip').filter({ hasText: 'Salon' }).click();
   await page.getByRole('button', { name: 'Détails Température' }).click();
   const window_ = page.getByRole('dialog');
@@ -210,7 +210,7 @@ test('the history is drawn from what the recorder kept, over the period asked', 
 });
 
 test('a light without a recorder says so, and its window still commands it', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?v1');
   await page.evaluate(() => {
     const demo = (window as unknown as { demo: { hass: import('../../frontend/ha/client').Hass; cards: { hass: import('../../frontend/ha/client').Hass }[] } }).demo;
     demo.hass.callWS = async () => { throw new Error('unknown_command'); };
@@ -224,7 +224,7 @@ test('a light without a recorder says so, and its window still commands it', asy
 });
 
 test('the device popup preserves the legacy controls for a sauna thermostat', async ({ page }) => {
-  await page.goto('/?spatial');
+  await page.goto('/?spatial&v1');
   await page.waitForFunction(() => 'demo' in window && customElements.get('mp-glass-detail'));
   await page.evaluate(() => {
     const { hass } = (window as unknown as { demo: { hass: import('../../frontend/ha/client').Hass } }).demo;

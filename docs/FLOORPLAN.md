@@ -1,6 +1,6 @@
 # MP Spatial — plan 3D et import Gemini
 
-Implémentation de développement 0.7.0. Le parcours recommandé est [Gemini direct sans add-on](GEMINI_QUICKSTART.md). La référence graphique fournie sert de direction visuelle. La scène actuelle contient sols, cloisons transparentes, étiquettes, portes et fenêtres avec leurs volets, stores et rideaux, téléviseurs et enceintes ([détails](#portes-fenêtres-volets-et-audio-vidéo)) ; meubles, escaliers et textures ne sont pas encore reconstruits.
+Le plan 3D fait partie du produit courant. Le parcours recommandé est [Gemini direct sans add-on](GEMINI_QUICKSTART.md). La référence graphique fournie sert de direction visuelle. La scène actuelle contient sols, cloisons transparentes, étiquettes, portes et fenêtres avec leurs volets, stores et rideaux, téléviseurs et enceintes ([détails](#portes-fenêtres-volets-et-audio-vidéo)) ; meubles, escaliers et textures ne sont pas encore reconstruits.
 
 ## Plan par défaut
 
@@ -10,7 +10,7 @@ Ce plan est recalculé à chaque génération du dashboard et n’est pas enregi
 
 ## Utiliser depuis Home Assistant
 
-1. Installer MP Nexus 0.7.0 ([HACS ou copie manuelle](INSTALL.md)) et redémarrer HA. Si une ressource Lovelace historique pointe vers `mp-glass-r14.js`, la remplacer par `/mp_glass_static/mp-glass-bootstrap.js?v=0.7.0`, puis recharger le navigateur.
+1. Installer MP Nexus ([HACS ou copie manuelle](INSTALL.md)) et redémarrer HA. Une ressource Lovelace historique n’est plus nécessaire.
 2. Ouvrir **MP Nexus Studio → Plan 3D**. **Ajouter une pièce** et **Charger un exemple** fonctionnent sans add-on et sans IA. L’exemple est fictif.
 3. Pour l’import IA, ouvrir les options de l’intégration, choisir **Gemini direct — sans add-on** et saisir la clé API Gemini. Aucun worker à installer.
 4. Uniquement pour le mode avancé **Add-on Spatial**, installer le worker puis renseigner son adresse et la même `api_token` dans l’intégration. Pour un add-on local Supervisor : `http://local-mp-glass-spatial:8099`. Un dépôt d’add-ons peut donner un préfixe différent : utiliser le nom d’hôte indiqué par HA.
@@ -173,7 +173,7 @@ Depuis le Studio, seule l’image de la page choisie est envoyée à Google. En 
 
 ## Contrat et confidentialité
 
-`project.spatial` est optionnel dans le schéma projet v2, avec sa propre `version: 1`. Coordonnées X/Y en mètres, origine commune par niveau. Maximum 8 niveaux, 60 pièces par niveau, 40 sommets par pièce, coordonnées ±200 m. IDs uniques ; polygones croisés, dégénérés ou avec arêtes nulles rejetés côté client, intégration et worker.
+`project.spatial` est optionnel dans le schéma projet v2, avec sa propre `version: 1`. Coordonnées X/Y en mètres, origine commune par niveau. Maximum 8 niveaux par maison, 32 niveaux au total, 60 pièces par niveau, 40 sommets par pièce, coordonnées ±200 m. IDs uniques ; polygones croisés, dégénérés ou avec arêtes nulles rejetés côté client, intégration et worker.
 
 Une pièce peut porter `arcs`, une valeur par côté de son `polygon` (le côté *i* va du sommet *i* au sommet *i+1*) : `0` pour un mur droit, sinon la hauteur de l’arc divisée par la moitié du côté, vers `(−dy, dx)` quand la valeur est positive ; `±1` est un demi-cercle, la limite acceptée. Le contour dessiné (murs, sol, halo, surface, contrôles de validité) est calculé à partir de ces arcs, avec le même découpage des courbes dans le navigateur, dans l’intégration et dans le worker (24 morceaux pour un demi-cercle). Un `arcs` de longueur incohérente, non fini ou au-delà du demi-cercle est refusé comme une géométrie invalide. Sans courbe, le champ est absent : les plans enregistrés avant 0.7.15 restent valides et inchangés.
 

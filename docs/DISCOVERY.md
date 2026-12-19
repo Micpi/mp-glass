@@ -1,9 +1,11 @@
 # Découverte
 
-Reader frontend : listes area/device/entity/floor via WebSocket de la session courante. Les states viennent du hass courant. Cache structurel par connexion pendant 60 secondes ; rescan invalide explicitement. Ce TTL limite les relectures mais ne constitue pas encore une subscription aux événements registry. Un dashboard déjà ouvert nécessite régénération/rechargement pour refléter une modification structurelle.
+Le lecteur frontend demande les listes area, device, entity et floor par le WebSocket de la session courante. Les états viennent du `hass` courant. Le cache structurel dure 60 secondes par connexion. Un rescan l’invalide. Ce n’est pas encore un abonnement aux événements de registre. Un dashboard déjà ouvert se régénère pour refléter un changement de structure.
 
-Refus des registres principaux : erreur explicite, pas de résultat vide silencieux. Floor API inconnue : avertissement et fonctionnement sans floors. Une permission refusée n'est pas traitée comme une API absente.
+Un refus des registres principaux est une erreur explicite. Une API d’étages absente donne un avertissement et le dashboard continue sans étages. Un refus de permission n’est pas traité comme une API absente.
 
-Le premier classifier couvre light et conserve le reste en fallback. Il ne recherche aucun mot de marque ou de type dans entity_id. Les heuristiques couvrant climate/media/security arrivent avec leurs propres tests. Les services, labels enrichis et config entries sont des extensions prévues, non collectées inutilement au premier incrément.
+La classification des cartes de page reste volontairement étroite : le domaine `light` donne une carte lumière, tout le reste une carte générique. Aucun nom de marque n’est cherché dans l’identifiant.
 
-Les relations `via_device_id` sont conservées, mais pas utilisées pour fusionner. Les entités sans registry portent un ID provisoire signalé. Le compteur « Sans pièce » comprend les catégories inconnues et les appareils sans pièce ; le prochain classifier réduira ce volume.
+À côté, `planKind` reconnaît pour le plan, les détails et la v2 : lumière, volet, thermostat, température, humidité, lecteur, lave-linge, ouverture, présence. Le diagnostic et les entités de configuration restent hors de cette liste. Ce classement n’ajoute pas de carte Lovelace Climate, Cover ou TV.
+
+Les relations `via_device_id` sont conservées, sans fusion automatique. Une entité sans registre porte un identifiant provisoire. « Sans pièce » compte les équipements sans zone, y compris ceux qui n’ont pas de carte spécialisée.

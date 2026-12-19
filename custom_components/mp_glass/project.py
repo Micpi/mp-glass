@@ -46,6 +46,7 @@ def default_project(name="MP Nexus"):
             "sectionSubtitle": "Contrôle rapide de tous les éclairages détectés"
         },
         "navigation": {"items": ["home", "lights", "rooms"], "showLabels": True},
+        "interface": {"version": 2},
         "roles": {},
         "overrides": {},
     }
@@ -60,6 +61,9 @@ def migrate_project(value):
         migrated["schema_version"] = 2
         migrated["appearance"] = {**default_project()["appearance"], **source.get("appearance", {})}
         migrated["navigation"] = {"items": ["home", "lights", "rooms"], "showLabels": True}
+        # A schema 1 project never chose an interface: keep the classic one rather than the new default.
+        if "interface" not in source:
+            migrated.pop("interface", None)
         return migrated
     return source
 

@@ -1,8 +1,16 @@
 # Roadmap et portes d'acceptation
 
-## MP Spatial 0.2.0 — développement local
+## État constaté
 
-Vue 3D orbitale, niveaux, murs transparents, états/lumières, éditeur de contours et worker Gemini Flash-Lite pour PDF/images implémentés. Installation Supervisor et appel réel Gemini restent à valider. [Détails](docs/FLOORPLAN.md). Depuis 0.8.0 : portes, fenêtres et portes-fenêtres placées sur les murs avec volets, stores, rideaux et capteurs, téléviseurs et enceintes commandés depuis le plan. Meubles, reconnaissance des ouvertures par Gemini, manipulation graphique des sommets et undo/redo restent futurs.
+Le code courant est 0.64.x. MP Nexus v2 est l’interface principale d’une installation neuve. Le plan 3D, l’import Gemini, Music Assistant, les scènes, le kiosque, les invités et l’assistant Nexus sont dans le produit. Le plan commande déjà volets et lecteurs. Les pages v2 montrent le multimédia, et des commandes de climat et de volets lorsqu’ils sont détectés.
+
+Les cartes Lovelace Climate, Cover et TV/Remote, le catalogue complet, le mode hybride et le brouillon/publication restent des sujets de roadmap. Cette page ne les déclare pas tranchés.
+
+L’appel Gemini réel, Safari/iOS et plusieurs portes sur instance réelle restent à consigner dans [VALIDATION](docs/VALIDATION.md) lorsqu’ils auront été faits.
+
+## MP Spatial
+
+Le plan 3D, l’éditeur et Gemini direct sont livrés. [Détails](docs/FLOORPLAN.md). Meubles, reconnaissance des ouvertures par Gemini et historique undo/redo du plan restent futurs.
 
 ## Incrément 0 — fondations
 
@@ -32,7 +40,7 @@ Porte : les tests néophyte et professionnel sont automatisés sur doubles (`tes
 
 ## Incrément 2 — terminer MVP 1
 
-Climate, puis Cover, puis TV + Remote ; association avec preuves ; fenêtre de détail — livrée en 0.12.0 dans le thème du dashboard, à la place du popup natif, qui reste accessible depuis son pied de page ; Home synthétique ; Alarm ; Camera lazy ; Floorplan de base ; wizard complet ; preview ; préférences personnelles. Aucun trackpad si l'adapter ne déclare pas les commandes/gestes réels. Chaque domaine livre le chemin complet de l'ADR 0006 (découverte, révision, explication, carte, fallback, locale) et repasse les deux tests UX avec des équipements mixtes.
+Toujours ouvert pour les cartes Lovelace Climate, Cover, puis TV + Remote, et pour Alarm et Camera. La fenêtre de détail est livrée depuis 0.12.0. Le plan de base est livré. Le wizard du Studio existe en mode essentiel. Les préférences personnelles, le catalogue et le mode hybride ne sont pas déclarés terminés ici. Aucun trackpad si l’adaptateur ne déclare pas les commandes réelles.
 
 ## Phase 2
 
@@ -48,4 +56,4 @@ Bibliothèque intégrateur, presets supplémentaires, documentation marketplace,
 
 ## Release
 
-SemVer, changelog, artifact déterministe, CI lint/typecheck/unit/component/build/hassfest/HACS. Pas de publication stable si CI rouge ou porte réelle non passée. Le dossier actuel n'a pas de remote produit : artifact local ne signifie pas release HACS publiée.
+SemVer, changelog, artefact déterministe, CI lint/typecheck/unit/component/build/hassfest/HACS. Pas de publication stable si la CI est rouge ou si une porte réelle exigée n’est pas passée. Le dépôt produit est `Micpi/mp-glass`, public. La publication HACS passe par `npm run release` sur `main`.

@@ -1,30 +1,61 @@
 # Sécurité et confidentialité
 
-Local par défaut, aucun CDN ni télémétrie d'application. JS statique public sans données d'installation. Project Config servi uniquement via le WebSocket HA authentifié ; écritures protégées par require_admin. Les commandes passent par callService dans l'identité courante, sans proxy backend privilégié.
+Le dashboard, le Studio et les commandes d’appareils restent dans Home Assistant. Il n’y a ni CDN ni télémétrie d’application. Le JavaScript servi ne contient pas les données de l’installation. Le projet est lu par le WebSocket HA authentifié. Les écritures exigent un administrateur. Les commandes passent par `callService` avec l’identité courante.
 
-Schéma fermé partagé ; aucune propriété token/PIN/password acceptée dans les structures de configuration. L'utilisateur peut écrire un secret dans un champ texte libre : ce n'est pas détectable de façon fiable ; ces champs ne doivent servir qu'aux noms du chantier. Les diagnostics ne contiennent ni noms, ni états, ni mappings. L'export projet contient les noms/mappings choisis et reste privé.
+Le schéma projet est fermé : pas de jeton, PIN ou mot de passe. Un secret collé dans un nom libre n’est pas détectable. Les diagnostics ne contiennent ni noms, ni états, ni correspondances. L’export du projet contient les noms et correspondances choisis : le traiter comme une donnée privée. Les clés Gemini et Nexus restent dans les options de l’intégration, hors export et hors diagnostics.
 
-Lit échappe le contenu des noms. Pas d'innerHTML utilisateur ni d'assets importés au premier incrément. Le support futur SVG/plan/caméra impose un travail de sécurité spécifique avant disponibilité.
+Lit échappe les noms. Le plan 3D et les photos de fond sont en place : les images importées restent dans le stockage Home Assistant et ne sont servies qu’aux utilisateurs connectés. Les caméras n’ont pas de carte dédiée dans ce dépôt.
 
-Protection de concurrence : révision attendue + verrou serveur + sauvegarde avant remplacement du record en mémoire. Aucune mise à jour du projet lors d'un simple rescan.
+Sauvegarde : révision attendue, verrou serveur, copie avant remplacement. Un simple rescan n’écrit pas le projet.
 
-Limites de validation : les permissions effectives doivent être testées avec comptes HA réel admin/non-admin ; l'absence de contournement dans l'architecture ne constitue pas une preuve d'exécution.
+Les droits admin / non-admin doivent être vérifiés sur une instance réelle. L’architecture seule ne prouve pas l’exécution.
+
+## Ce qui sort de la maison
+
+Deux fonctions envoient des données à un service extérieur, seulement lorsqu’une clé est configurée et que la fonction est utilisée.
+
+### Assistant Nexus
+
+Fournisseur par défaut : Groq, `https://api.groq.com/openai/v1`. Modèle par défaut : `openai/gpt-oss-120b`. Les options permettent une autre URL compatible avec l’API de chat OpenAI, et un autre modèle. Sans clé, Nexus répond qu’il faut l’IA seulement lorsque Assist n’a pas compris la demande.
+
+Restent dans Home Assistant :
+
+- les minuteurs et réveils reconnus sur place ;
+- les phrases que l’agent Assist comprend, sur les entités exposées à Assist.
+
+Partent vers le fournisseur configuré, lorsque la demande n’est pas traitée localement :
+
+- la consigne de Nexus, le style de réponse et les faits que le foyer a demandé de retenir ;
+- la demande de l’utilisateur et l’historique court de la conversation ;
+- la liste des appareils exposés à Assist, regroupée par pièce, puis les résultats des outils appelés, y compris des états en direct ;
+- si le modèle appelle l’outil foyer : les noms et états des personnes, la météo et jusqu’à quatre mesures de puissance, même si ces entités ne sont pas exposées à Assist.
+
+La dictée envoie l’enregistrement audio au même fournisseur, vers `/audio/transcriptions`. Sur Groq, le modèle est `whisper-large-v3-turbo`, avec repli `whisper-large-v3`.
+
+La voix « Voix Nexus » envoie le texte à prononcer au service de lecture à voix haute de Microsoft Edge, via `edge-tts`. Ce n’est pas le fournisseur de conversation.
+
+Les clés ne sont pas journalisées. Un quota atteint est annoncé sans renvoyer la clé.
+
+### Gemini et le plan
+
+L’import d’un plan envoie à Google uniquement la page choisie : une image, ou la page PDF dessinée dans le navigateur. Les autres pages et les métadonnées du fichier ne partent pas. L’intégration vérifie taille, type et signature. Aucune entité ni aucun état Home Assistant n’est joint. Le modèle par défaut est `gemini-3.8-flash` ; `gemini-3.5-flash-lite` est le modèle rapide. En mode add-on, le worker rasterise la page puis envoie l’image.
+
+Selon Google, les données du palier gratuit peuvent servir à améliorer leurs produits. L’accord d’envoi est demandé pour chaque fichier. Détail : [FLOORPLAN](FLOORPLAN.md#gemini-et-gratuité) et [GEMINI_QUICKSTART](GEMINI_QUICKSTART.md).
+
+Cette documentation décrit le code. Elle ne remplace pas un essai réel d’appel Gemini, Groq ou Edge.
 
 ## Mode kiosque
 
-MP Nexus s’affiche en plein écran, sans la barre ni le menu de Home Assistant. Les utilisateurs non administrateurs sont ramenés sur le tableau de bord MP Nexus depuis toute autre page de l’interface ; la commande `mp_glass/kiosk` leur donne seulement l’adresse de ce tableau de bord (jamais un tableau réservé aux administrateurs). Les administrateurs ne sont jamais redirigés et peuvent quitter le kiosque pour l’onglet en cours.
+MP Nexus peut s’afficher sans la barre ni le menu de Home Assistant. Les non-administrateurs sont ramenés sur le dashboard MP Nexus. La commande `mp_glass/kiosk` ne leur donne que l’adresse de ce dashboard.
 
-C’est une règle d’interface, pas une frontière de sécurité : un utilisateur connecté garde l’accès que Home Assistant lui donne par son API (WebSocket, REST). Pour limiter ce qu’une personne peut faire, utilisez ses droits : « Lecture seule » pour un invité, jamais administrateur pour un écran partagé.
+C’est une règle d’interface. Un utilisateur connecté garde les droits que Home Assistant lui donne. Pour un invité, utiliser « Lecture seule ». Pour un écran partagé, ne pas utiliser un compte administrateur.
 
 ## Invités par lien ou QR code
 
-**Plus → Utilisateurs** (administrateurs) crée des invités permanents ou temporaires. Chaque invité est un utilisateur Home Assistant ordinaire, du groupe Lecture seule ou Utilisateurs, jamais administrateur ni propriétaire. Home Assistant n'a pas de droits par appareil : un invité « Peut commander » peut tout commander, y compris ce que MP Nexus masque. Un invité temporaire est en lecture seule et limité au réseau de la maison (`local_only`) par défaut.
+**Plus → Utilisateurs** crée des invités. Chaque invité est un utilisateur Home Assistant, jamais administrateur. Home Assistant n’a pas de droits par appareil : un invité autorisé à commander peut tout commander.
 
-- **Invitation** : 256 bits aléatoires (`secrets.token_urlsafe(32)`), dont seule l'empreinte SHA-256 est enregistrée (`.storage/mp_glass_guests`). Usage unique, 15 minutes pour un QR code, 24 heures pour un lien, jamais au-delà de la fin d'un accès temporaire. Une nouvelle invitation remplace la précédente.
-- **Transport** : l'invitation est placée après `#` dans l'adresse (`/mp-nexus-invite?to=…#…`) ; les navigateurs n'envoient jamais cette partie au serveur, aux proxys ni au site suivant. La page l'efface de l'adresse dès son ouverture (`history.replaceState`), puis l'envoie en POST à `/api/mp_glass/invite`.
-- **Échange** : seule vue sans authentification. Elle vérifie l'empreinte, l'expiration, que l'utilisateur est toujours un invité actif non administrateur, puis la règle `local_only` de Home Assistant (`async_user_not_allowed_do_auth`) et exige HTTPS hors du réseau local. L'invitation est effacée avant la création de la session : un jeton de rafraîchissement normal (90 jours, client « Invitation MP Nexus ») et un jeton d'accès de 30 minutes, déposés dans `hassTokens` du navigateur. 5 échecs par adresse en une minute bloquent cette adresse 10 minutes. Une notification Home Assistant signale chaque connexion par invitation.
-- **Page** : HTML autonome avec `Content-Security-Policy` stricte, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cache-Control: no-store`. La destination `to` n'accepte qu'un chemin de cette instance. Si le navigateur porte déjà une session, la page demande avant de la remplacer.
-- **Fin d'accès** : à la date de fin (vérifiée chaque minute et au démarrage) ou sur « Arrêter l'accès », l'utilisateur est désactivé, ce qui supprime toutes ses sessions. « Supprimer » retire l'utilisateur de Home Assistant.
-- **Repli** : « Mot de passe » crée un identifiant du fournisseur Home Assistant avec un mot de passe généré (16 caractères), affiché une seule fois, pour la page de connexion normale.
-- **Proxy** : derrière un proxy ou un tunnel sans `use_x_forwarded_for` / `trusted_proxies`, Home Assistant voit toutes les connexions comme locales et `local_only` ne protège plus. L'écran Utilisateurs le détecte (`/api/mp_glass/guests/probe`) et l'affiche.
-- **Dépendance** : `hassTokens` est le format de stockage du frontend Home Assistant. S'il change, l'échange réussit mais le navigateur n'est pas connecté : le repli par mot de passe reste disponible.
+- Invitation : 256 bits aléatoires, seule l’empreinte SHA-256 est enregistrée. Usage unique, 15 minutes pour un QR code, 24 heures pour un lien.
+- Le secret est placé après `#`, puis envoyé en POST à `/api/mp_glass/invite`.
+- L’échange vérifie l’empreinte, l’expiration, le compte invité, `local_only` et HTTPS hors du réseau local.
+- À la fin de l’accès, l’utilisateur est désactivé. « Supprimer » le retire de Home Assistant.
+- Derrière un proxy mal configuré, `local_only` ne protège plus. L’écran Utilisateurs le signale.

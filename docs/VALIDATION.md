@@ -1,4 +1,23 @@
-# Validation — incrément lumière 0.1.0
+# Validation
+
+Ce fichier conserve les comptes rendus datés. Il ne transforme pas un test local en validation sur une maison réelle.
+
+## État constaté — 19 décembre 2026
+
+Le code de cette branche est 0.64.2. Vérifications du 19 décembre 2026, sans instance Home Assistant réelle :
+
+- cohérence des documents avec le code lu ;
+- dépôt GitHub `Micpi/mp-glass` public (`private: false`, page non authentifiée en HTTP 200). La visibilité de l’image GHCR de la démo n’a pas été confirmée ;
+- `npm run lint`, `npm run typecheck`, `npm run build` : réussis ;
+- Vitest : 354 tests réussis ;
+- Python, interpréteur du venv parent : 14 tests `test_project` réussis ; 115 tests des modules projet, assistant, scènes, invités, musique, voix et minuteurs réussis. La suite Spatial du worker n’a pas abouti sur cette machine Windows : `pypdfium2` absent, et les tests aiohttp du worker échouent parce que `aiodns` exige une boucle Selector ;
+- Playwright, fixture locale : la démo ouvre la v2, `?v1` garde l’interface classique, le Studio d’une installation neuve montre la v2. Les scénarios Studio, scènes, média v2, en-tête, détails, Info, bootstrap et une partie du plan 3D ont réussi. Les six références visuelles de `light.spec.ts` et plusieurs scénarios Spatial (import Gemini replié, libellés Climat/Ouvrants, forme de pièce, liste des pièces) ont échoué ici ; les mêmes échecs se reproduisent sur le checkout `main` 0.64.1 de cette machine, donc ils ne sont pas présentés comme une régression de cette branche. La suite Playwright complète n’a pas été relancée jusqu’au bout.
+
+Non validé ici : installation HACS sur une vraie maison, première ouverture de la v2 après une installation neuve dans Home Assistant, bascule v1/v2 sur une instance réelle, appel Gemini réel, appel Groq ou Edge réel, Safari/iOS, matériel tactile, droits non-admin sur HA réel.
+
+Les sections suivantes sont les comptes rendus antérieurs. Leurs chiffres et leurs portes valent pour la date indiquée.
+
+## Incrément lumière 0.1.0
 
 ## Associations en un clic 0.7.0 — 14 septembre 2026
 
@@ -160,12 +179,14 @@ Le chemin install → Config Flow → découverte → capability POWER/DIM → r
 
 Restent à valider avant une release stable : refus non-admin, unload/reload après installation définitive du bootstrap, édition concurrente sur HA réel, version minimale 2026.6, Safari/iOS et orientations physiques.
 
-## Release : NON PUBLIÉE
+## Release 0.1.0 : NON PUBLIÉE à cette date
 
-Paquet local corrigé dans `artifacts/mp-glass-0.1.0.zip` après checks : 13 fichiers, SHA-256 `70ecf8cfdd17de498d9151b4eb66ecc4b7390038a045df001dcbdbf8b7cfb8ae`. Dépôt Git local autonome, branche `codex/mp-glass-foundation`, aucun remote produit configuré. Manifest et package indiquent 0.1.0 ; changelog unreleased. HACS utilise la version du tag et la version manifest ; `hacs.json` fixe le minimum cible HA sans propriété de version inventée.
+Paquet local corrigé dans `artifacts/mp-glass-0.1.0.zip` après checks : 13 fichiers, SHA-256 `70ecf8cfdd17de498d9151b4eb66ecc4b7390038a045df001dcbdbf8b7cfb8ae`. À cette date, le dépôt n’avait pas encore de remote produit. Ce paragraphe décrit l’état de septembre 2026. Depuis, le dépôt public `Micpi/mp-glass` publie des releases ; la dernière release consultée le 19 décembre 2026 est v0.64.1. Cette consultation ne valide pas une installation HACS sur une maison.
 
-La destination `Micpi/mp-glass` du manifest est proposée, pas une URL de dépôt confirmé. Hassfest/HACS et CI distante ne sont pas exécutés. Aucun tag/release stable ne doit annoncer la validation du parcours réel tant que cette porte n'est pas passée. Le script parent de publication est limité à custom_cards/integrations et n'a pas été lancé sur les changements étrangers du workspace.
+## Release : état historique 0.1.0
+
+Le script parent de publication est limité à custom_cards/integrations et n'a pas été lancé sur les changements étrangers du workspace.
 
 ## Périmètre restant
 
-Climate, Cover, TV/Remote, Alarm, Camera, MP Spatial, wizard complet, draft/publish, rollback, rôles graphiques, subscriptions registry, appareils et templates avancés restent au backlog. Voir ROADMAP.md. Ce rapport ne vaut pas acceptation du MVP 1 complet.
+Le backlog restant est celui de ROADMAP.md : cartes Lovelace Climate, Cover et TV/Remote, Alarm, Camera, catalogue, mode hybride, draft/publish, entre autres. MP Spatial et le Studio essentiel existent désormais dans le code. Ce rapport de 0.1.0 ne vaut pas acceptation du produit actuel.

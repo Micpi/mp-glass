@@ -213,7 +213,10 @@ describe('default plan',()=>{
     const project=defaultProject();
     const views=MPDashboardComposer.compose(MPDiscoveryEngine.discover(home(),project),project).views;
     expect(views[0]).toMatchObject({mp_spatial_origin:'areas'});expect(views[0]!.mp_spatial!.floors[0]!.rooms.map(r=>r.areaId)).toEqual(['salon','kitchen']);
-    expect(views.slice(1).every(v=>!('mp_spatial' in v))).toBe(true);
+    // A new project opens v2: the plan sits beside every page. The classic interface keeps it on home.
+    expect(views.every(v=>'mp_spatial' in v)).toBe(true);
+    const classic={...project,interface:{version:1 as const}};
+    expect(MPDashboardComposer.compose(MPDiscoveryEngine.discover(home(),classic),classic).views.slice(1).every(v=>!('mp_spatial' in v))).toBe(true);
     const empty={...home(),areas:[]};
     expect(MPDashboardComposer.compose(MPDiscoveryEngine.discover(empty,project),project).views[0]).toMatchObject({mp_spatial_origin:'example',mp_spatial:examplePlan()});
     project.spatial={...examplePlan(),enabled:false};

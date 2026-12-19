@@ -3842,7 +3842,7 @@ export class MPNexusView extends LitElement {
           ${this.appearance.showSettingsShortcut === false ? nothing : link(this.route('info'), 'info', tr('Info'), tr('Versions et installation'))}
           ${this.languageMenu('row')}
           ${admin ? link('/mp-glass-settings', 'tune', 'MP Nexus Studio', tr('Apparence, plan 3D et équipements')) : nothing}
-          ${admin ? link('/mp-glass-settings', 'sparkle', tr('Interface MP Nexus v2 (aperçu)'), tr('Revenir à la v1 depuis le Studio')) : nothing}
+          ${admin ? link('/mp-glass-settings', 'sparkle', tr('Interface MP Nexus v2'), tr('Revenir à la v1 depuis le Studio')) : nothing}
           ${admin ? this.kioskRow() : nothing}
         </div>
       </div>

@@ -1,5 +1,7 @@
 # MP Nexus — audit initial
 
+Note du 19 décembre 2026 : cet audit décrit le 10 septembre 2026. Le dépôt produit existe depuis, il est public (`Micpi/mp-glass`), et le code courant n’est plus celui d’un dossier vide. Les paragraphes suivants restent le constat d’origine.
+
 Audit du 10 septembre 2026, avant développement.
 
 - Le dossier `dashboards/MP Nexus` est vide : aucun dashboard, backend, build ou test MP Nexus à conserver ou refactoriser.

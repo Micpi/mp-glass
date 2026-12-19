@@ -28,8 +28,9 @@ const params = new URLSearchParams(location.search);
 const spatial = params.has('spatial');
 const scenario = params.get('scenario') ?? 'residential';
 const project = defaultProject(scenario === 'office' ? 'Bureau et magasin de démonstration' : scenario === 'yacht' ? 'Yacht de démonstration' : 'Maison de démonstration');
-/** With ?v2, the MP Nexus v2 interface. */
-if (params.has('v2')) project.interface = { version: 2 };
+/** The demo follows the product default: MP Nexus v2. ?v1 keeps the classic interface for the older fixtures. ?v2 remains accepted. */
+const classic = params.has('v1');
+if (classic) project.interface = { version: 1 };
 const laundryDemoEntities=['sensor.buanderie_washing_machine_cycle','sensor.buanderie_washing_machine_remaining_time','sensor.buanderie_washing_machine_program','sensor.buanderie_washing_machine_progress','sensor.buanderie_washing_machine_power','sensor.buanderie_washing_machine_energy','binary_sensor.buanderie_washing_machine_door'];
 /** With ?spatial&floors, a house of three floors: a basement below the example floor and an upstairs above it. */
 const floors = spatial && params.has('floors');
@@ -249,9 +250,9 @@ for(const config of viewCards) {
   }
 }
 let view = document.querySelector('mp-glass-view-v4') as MPGlassView | MPNexusView;
-if (params.has('v2')) { const nexus = document.createElement('mp-nexus-view-v2') as MPNexusView; view.replaceWith(nexus); view = nexus; }
+if (!classic) { const nexus = document.createElement('mp-nexus-view-v2') as MPNexusView; view.replaceWith(nexus); view = nexus; }
 // MP Nexus v2 shows what the players of a real house offer: a speaker grouped with the kitchen, a library to browse, the TV's remote.
-if (params.has('v2') && spatial) {
+if (!classic && spatial) {
   const art=(a:string,b:string)=>`data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/><circle cx="3" cy="3" r="2.4" fill="#fff" opacity=".18"/></svg>`)}`;
   const all=1|2|4|8|16|32|128|256|512|2048|16384|32768|131072|262144|524288;
   hass.states={...hass.states,
@@ -347,7 +348,7 @@ if (params.has('v2') && spatial) {
   const salon=(selectedView.mp_spatial as {floors?:{rooms:{entityIds?:string[];media?:{entityId?:string}[]}[]}[]}|undefined)?.floors?.flatMap(f=>f.rooms).find(r=>r.media?.some(m=>m.entityId==='media_player.salon_tv'));
   if(salon)salon.entityIds=[...(salon.entityIds??[]),'media_player.salon_sonos'];
 }
-if (params.has('v2') && params.has('music')) {
+if (!classic && params.has('music')) {
   // The music engine as an administrator meets it: off, prepared in a few seconds, then services connected through a fake Music Assistant.
   let phase=params.get('music')==='ready'?'ready':'off',started=0;const providers:{instance_id:string;domain:string;type:string;name:string;status:string}[]=[];
   const engine=()=>{if(phase==='preparing'){const at=Math.floor((Date.now()-started)/1200);if(at>=4)phase='ready';else return {supervisor:true,phase,step:['repository','install','start','link'][at],error:null,ingress_entry:null,version:null};}
@@ -413,5 +414,5 @@ if(spatial&&params.has('studio')){
   view.cards=cards;
   view.hass=hass;
 }
-const sceneRequests = params.has('v2') ? installScenesDemo(hass, () => { view.hass = { ...hass }; for (const card of cards) card.hass = { ...hass }; }, params.has('scenes'), params.has('readonly')) : [];
+const sceneRequests = !classic ? installScenesDemo(hass, () => { view.hass = { ...hass }; for (const card of cards) card.hass = { ...hass }; }, params.has('scenes'), params.has('readonly')) : [];
 Object.assign(window,{demo:{hass,cards,calls,history:historyCalls,sceneRequests}});

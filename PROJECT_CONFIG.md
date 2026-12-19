@@ -31,7 +31,7 @@ Le schéma courant est la version 2. Le même JSON Schema strict valide les donn
     "motion": true,
     "showHero": true,
     "showClock": true,
-    "showOverview": true,
+    "showOverview": false,
     "showFooter": true,
     "showSettingsShortcut": true,
     "showCardDetails": true,
@@ -46,10 +46,13 @@ Le schéma courant est la version 2. Le même JSON Schema strict valide les donn
     "items": ["home", "lights", "rooms"],
     "showLabels": true
   },
+  "interface": { "version": 2 },
   "roles": {},
   "overrides": {}
 }
 ```
+
+L’exemple suit le projet créé par Home Assistant pour une installation neuve. Le projet TypeScript de démonstration utilise quelques couleurs d’apparence légèrement différentes ; le schéma accepte les deux. Une installation neuve enregistre `interface.version` à 2. Un projet déjà enregistré sans ce champ est dessiné en v1.
 
 `appearance` est partagé par le chantier. `backgroundUrl` accepte uniquement une image servie par Home Assistant avec `/local/...` ou `/api/image/...`. Les valeurs numériques sont bornées par le schéma afin qu'une saisie ne puisse pas casser la mise en page. Les préférences personnelles futures restent séparées.
 
@@ -59,7 +62,7 @@ Le schéma courant est la version 2. Le même JSON Schema strict valide les donn
 
 Le schéma ferme tous les objets et refuse les champs secrets, les extensions arbitraires et les versions futures. L'export ne contient ni registries, ni states, ni credentials, ni préférences individuelles.
 
-Le backend conserve `{revision, project}`. Une sauvegarde exige la révision lue et refuse une édition concurrente. Le passage v1 → v2 complète l'apparence et ajoute la navigation en conservant le nom, le preset, les rôles et les overrides.
+Le backend conserve `{revision, project}`. Une sauvegarde exige la révision lue et refuse une édition concurrente. Le passage du schéma 1 au schéma 2 complète l'apparence et ajoute la navigation en conservant le nom, le preset, les rôles et les overrides. Il n’ajoute pas l’interface v2 : un ancien projet sans choix reste sur la v1.
 
 Source normative : `shared/project.schema.json`.
 

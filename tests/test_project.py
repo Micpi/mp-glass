@@ -81,12 +81,16 @@ class ProjectContractTest(unittest.TestCase):
         old = module.default_project("Maison")
         old["schema_version"] = 1
         old.pop("navigation")
+        old.pop("interface", None)
         old["appearance"] = {"preset": "glass-warm", "accent": "#112233"}
         migrated = module.migrate_project(old)
         self.assertEqual(migrated["schema_version"], 2)
         self.assertEqual(migrated["appearance"]["accent"], "#112233")
         self.assertEqual(migrated["navigation"]["items"], ["home", "lights", "rooms"])
         module.validate_project(self.validator, migrated)
+        # A schema 1 project never chose an interface: it keeps the classic one.
+        self.assertNotIn("interface", migrated)
+        self.assertEqual(module.default_project()["interface"], {"version": 2})
 
 
 class MemoryStore:
@@ -130,7 +134,8 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
             await self.repo.save(0, project | {"token": "invalid"})
         self.assertEqual(len(updates), 1)
         await self.repo.save(0, project)
-        self.assertEqual(updates[-1], {"revision": 1, "screens": screens, "config_revision": 1, "deployed": True})
+        # A new project is already v2: adding screens does not change the dashboard configuration.
+        self.assertEqual(updates[-1], {"revision": 1, "screens": screens, "config_revision": 0, "deployed": True})
         updates[-1]["screens"]["screen_wall"]["name"] = "Client"
         await self.repo.save(1, project | {"project": {"name": "Autre maison"}})
         self.assertEqual(len(updates), 3)
@@ -152,15 +157,15 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
         screens = {"screen_wall": {"name": "Salon", "style": "maison"}}
         project["interface"]["screens"] = screens
         await self.repo.save(1, project)
-        self.assertEqual(updates[-1], {"revision": 2, "screens": screens, "config_revision": 1, "deployed": True})
+        self.assertEqual(updates[-1], {"revision": 2, "screens": screens, "config_revision": 0, "deployed": True})
         channel.set_deployed(False)
         channel.set_deployed(False)
-        self.assertEqual(len(updates), 4)
+        self.assertEqual(len(updates), 3)
         self.assertFalse(updates[-1]["deployed"])
         await self.repo.save(2, project)
-        self.assertEqual(len(updates), 4)
+        self.assertEqual(len(updates), 3)
         channel.set_deployed(True)
-        self.assertEqual(updates[-1], {"revision": 3, "screens": screens, "config_revision": 1, "deployed": True})
+        self.assertEqual(updates[-1], {"revision": 3, "screens": screens, "config_revision": 0, "deployed": True})
         project["overrides"]["stable-1"] = {"name": "Suspension"}
         await self.repo.save(3, project)
         self.assertEqual(updates[-1], {"revision": 4, "screens": screens, "config_revision": 4, "deployed": True})
@@ -181,7 +186,7 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
         repo = module.ProjectRepository(self.store, module.load_validator(), self.repo.read(), channel)
         screens = {"screen_wall": {"name": "Salon", "style": "activite", "tv": True}}
         await repo.save(0, self.project | {"interface": {"version": 2, "screens": screens}})
-        self.assertEqual(new, [{"revision": 0, "screens": {}, "config_revision": 0, "deployed": True}, {"revision": 1, "screens": screens, "config_revision": 1, "deployed": True}])
+        self.assertEqual(new, [{"revision": 0, "screens": {}, "config_revision": 0, "deployed": True}, {"revision": 1, "screens": screens, "config_revision": 0, "deployed": True}])
         self.assertEqual(updates[-1], new[-1])
 
     async def test_disk_failure_does_not_publish_a_revision(self):

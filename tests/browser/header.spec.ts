@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test';
  * `theme` adds rules as a theme or a module could inject them there.
  */
 async function subview(page:Page,theme=''){
-  await page.goto('/');
+  await page.goto('/?v1');
   await expect(page.locator('mp-glass-light-v4')).toHaveCount(3);
   await page.evaluate(theme=>{
     customElements.define('hui-root',class extends HTMLElement{constructor(){super();this.attachShadow({mode:'open'}).innerHTML=`

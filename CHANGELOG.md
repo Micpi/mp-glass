@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.64.2 — MP Nexus v2 par défaut, documentation alignée
+
+- **Interface.** Une installation neuve enregistre MP Nexus v2 et l’ouvre. Le Studio présente la v2 comme interface principale, plus comme un aperçu. La v1 reste disponible. Un projet déjà enregistré sans choix d’interface reste sur la v1. La migration d’un projet de schéma 1 n’impose pas la v2.
+- **Démonstration.** La fixture locale suit le même défaut. `?v1` conserve l’interface classique pour les essais de cette interface.
+- **Documentation.** README, architecture, installation, sécurité et les documents encore calés sur 0.26 décrivent le code actuel. Le dépôt GitHub est public. Nexus et Gemini sont documentés pour ce qui sort de la maison. Les sujets de roadmap (cartes Climate/Cover/TV, catalogue, mode hybride) ne sont pas présentés comme tranchés.
+- **Validation.** Cette version n’ajoute pas de validation sur une maison réelle. Les essais faits sans Home Assistant sont consignés dans `docs/VALIDATION.md`.
+
 ## 0.64.1 — Reprise de la synchronisation du Studio après une coupure
 
 - **Démarrage.** Un écran peut se connecter avant que Home Assistant ait enregistré la commande de synchronisation. MP Nexus réessaie alors progressivement, en conservant la vue affichée. Les tentatives sont limitées si la commande reste inconnue et s’arrêtent immédiatement en cas de refus d’accès.

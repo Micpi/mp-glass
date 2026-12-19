@@ -14,18 +14,21 @@ export function projectLogoMark(name: string): string {
   return words.slice(0, 2).map(word => Array.from(word)[0] ?? '').join('').toLocaleUpperCase() || 'MP';
 }
 export function defaultProject(name = 'MP Nexus'): ProjectConfig {
-  return { schema_version: 2, project: { name }, appearance: { preset: 'glass-blue', logoMark: projectLogoMark(name), accent: '#69b7ff', secondaryAccent: '#f1bd86', glassTint: '#102f49', glassOpacity: .62, glassBlur: 22, borderStrength: .22, shadowStrength: .38, radius: 22, backgroundDim: .44, backgroundPosition: 'right', backgroundBlur: 0, backgroundSaturation: 1, density: 'comfortable', fontStyle: 'elegant', iconStyle: 'tile', cardStyle: 'standard', cardColumns: 4, cardGap: 12, maxWidth: 1560, heroHeight: 455, motion: true, showHero: true, showClock: true, showOverview: false, showFooter: true, showSettingsShortcut: true, showCardDetails: true, showBrightness: true, eyebrow: 'Une maison plus simple à vivre', subtitle: 'Vos équipements sont prêts, pièce par pièce.', quote: 'Les plus beaux moments commencent à la maison.', sectionTitle: 'Lumières', sectionSubtitle: 'Contrôle rapide de tous les éclairages détectés' }, navigation: { items: ['home','lights','rooms'], showLabels: true }, roles: {}, overrides: {} };
+  return { schema_version: 2, project: { name }, appearance: { preset: 'glass-blue', logoMark: projectLogoMark(name), accent: '#69b7ff', secondaryAccent: '#f1bd86', glassTint: '#102f49', glassOpacity: .62, glassBlur: 22, borderStrength: .22, shadowStrength: .38, radius: 22, backgroundDim: .44, backgroundPosition: 'right', backgroundBlur: 0, backgroundSaturation: 1, density: 'comfortable', fontStyle: 'elegant', iconStyle: 'tile', cardStyle: 'standard', cardColumns: 4, cardGap: 12, maxWidth: 1560, heroHeight: 455, motion: true, showHero: true, showClock: true, showOverview: false, showFooter: true, showSettingsShortcut: true, showCardDetails: true, showBrightness: true, eyebrow: 'Une maison plus simple à vivre', subtitle: 'Vos équipements sont prêts, pièce par pièce.', quote: 'Les plus beaux moments commencent à la maison.', sectionTitle: 'Lumières', sectionSubtitle: 'Contrôle rapide de tous les éclairages détectés' }, navigation: { items: ['home','lights','rooms'], showLabels: true }, interface: { version: 2 }, roles: {}, overrides: {} };
 }
 export function migrateProject(value: unknown): ProjectConfig {
   if (value && typeof value === 'object' && (value as {schema_version?:number}).schema_version === 1) {
     const legacy = structuredClone(value) as Record<string, unknown>;
     const identity = legacy.project as {name?:string} | undefined;
     const defaults = defaultProject(identity?.name ?? 'MP Nexus');
-    return parseProject({ ...defaults, ...legacy, schema_version: 2, appearance: { ...defaults.appearance, ...(legacy.appearance as object ?? {}) }, navigation: defaults.navigation });
+    const migrated = parseProject({ ...defaults, ...legacy, schema_version: 2, appearance: { ...defaults.appearance, ...(legacy.appearance as object ?? {}) }, navigation: defaults.navigation });
+    // A schema 1 project never chose an interface: keep the classic one rather than the new default.
+    if (!('interface' in legacy)) delete migrated.interface;
+    return migrated;
   }
   return parseProject(value);
 }
-/** The interface the dashboard draws: v1 until MP Nexus v2 is chosen in the Studio. */
+/** The interface the dashboard draws. A new project opens MP Nexus v2. A stored project that never chose stays on v1. */
 export function interfaceVersion(project: ProjectConfig): InterfaceVersion { return project.interface?.version ?? 1; }
 /** What differs between two projects, by user-facing area: enough for a human summary, never a raw JSON diff. */
 export type ProjectChange = { field: 'name' | 'appearance' | 'navigation' | 'interface' | 'overrides' | 'spatial' | 'roles'; count?: number };

@@ -1,6 +1,6 @@
 # Release MP Nexus
 
-Le dépôt public `Micpi/mp-glass` est la source HACS (catégorie Intégration). HACS installe le dossier `custom_components/mp_glass` de la **dernière release GitHub** : frontend compilé (`www/`), schéma et backend y sont commités. `hacs.json` porte le nom et le minimum HA ; la version proposée est le tag de la release.
+Le dépôt `Micpi/mp-glass` est public (`private: false`, visibilité `public`, vérifié le 19 décembre 2026). C’est la source HACS, catégorie Intégration. HACS installe le dossier `custom_components/mp_glass` de la **dernière release GitHub** : frontend compilé (`www/`), schéma et backend y sont commités. `hacs.json` porte le nom et le minimum HA ; la version proposée est le tag de la release. Une release se publie depuis `main`, après fusion. Une branche de travail ne publie pas HACS.
 
 ## Publier une mise à jour
 

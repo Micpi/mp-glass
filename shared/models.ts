@@ -64,7 +64,7 @@ export interface AppearanceConfig {
   showScenes?: boolean;
 }
 export interface NavigationConfig { items: NavigationItem[]; showLabels: boolean }
-/** Which MP Nexus interface the dashboard draws: the first one, or MP Nexus v2. Unset is v1. */
+/** Which MP Nexus interface the dashboard draws: the first one, or MP Nexus v2. A new project stores version 2. Unset on a stored project is v1. */
 export type InterfaceVersion = 1 | 2;
 export const HOME_STYLES = ['original', 'maison', 'immersion', 'activite'] as const;
 export type HomeStyle = typeof HOME_STYLES[number];

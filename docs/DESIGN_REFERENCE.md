@@ -15,4 +15,4 @@ Les quatre images Maison Madeiras fournies par l'utilisateur sont des référenc
 
 Identité, fond, choix de preset et textes d'accueil configurables. Aucune référence obligatoire à Madeiras, aucune météo de démonstration dans un dashboard réel, aucun « tout est en ordre » sans couverture connue des capteurs concernés. Les familles absentes disparaissent.
 
-Le build 0.1.0 valide d'abord le parcours lumière et ne prétend pas encore reproduire cette direction visuelle. Prochain incrément UI après validation du backend : shell d'accueil, résumé lumière, navigation responsive, identité/fond projet et ouverture des contrôles détaillés.
+Ces notes datent du 11 septembre 2026. Le produit actuel a un shell d’accueil, la v2 et le plan 3D. Cette page reste une référence visuelle, pas l’état de livraison.

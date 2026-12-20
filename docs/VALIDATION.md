@@ -2,6 +2,17 @@
 
 Ce fichier conserve les comptes rendus datés. Il ne transforme pas un test local en validation sur une maison réelle.
 
+## État constaté — 20 décembre 2026
+
+Le code de cette branche est 0.64.3. Vérifications du 20 décembre 2026, sans instance Home Assistant réelle :
+
+- `npm run lint`, `npm run typecheck`, `npm run build` : réussis ;
+- Vitest : 354 tests réussis ;
+- Python 3.12.7, environnement jetable avec les exigences Spatial, numpy et PyYAML : 159 tests réussis, puis `compileall` de `custom_components` réussi. La CI backend utilise Python 3.13 ;
+- Playwright, fixture locale, 208 scénarios : 202 réussis et 6 références visuelles de `light.spec.ts` en échec. Les six écarts stables (1605, 1684, 1867, 1606, 1780 et 1875 pixels, environ 1 %) se reproduisent avec le visualiseur déjà commité de cette branche. Les références n’ont pas été mises à jour. Sous 4 workers, un passage a aussi vu le plan paysage encore instable ; relancé seul, l’écart revient à 1684 pixels. Les scénarios Spatial, Bureau, veille, portail, thermostat et popup climat ont réussi en série après correction des libellés et des essais.
+
+Non validé ici : installation HACS sur une vraie maison, première ouverture de la v2 après une installation neuve dans Home Assistant, bascule v1/v2 sur une instance réelle, appel Gemini réel, appel Groq ou Edge réel, Safari/iOS, matériel tactile, droits non-admin sur HA réel. Docker n’est pas installé sur cette machine.
+
 ## État constaté — 19 décembre 2026
 
 Le code de cette branche est 0.64.2. Vérifications du 19 décembre 2026, sans instance Home Assistant réelle :

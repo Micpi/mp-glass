@@ -29,6 +29,7 @@ async function portal(page: Page, role = 'user', meStatus = 200) {
 }
 
 test('successful login displays all demo choices and allows logout', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mpnexus.demo.language', 'fr'));
   await portal(page);
   await page.goto('/__mpnexus/login');
   await page.getByRole('textbox', { name: 'Nom d’utilisateur' }).fill('visitor');

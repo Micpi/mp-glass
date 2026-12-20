@@ -43,7 +43,12 @@ test('a wake opens Nexus over the screensaver and the finished conversation clos
   await nexus.locator('button.rw', { hasText: 'Écran de veille' }).click();
   await nexus.getByRole('button', { name: 'Aperçu' }).click();
   await nexus.evaluate(async (element) => {
-    const view = element as unknown as { woke(): Promise<void>; talk(): Promise<void>; listenSignal(): Promise<void> };
+    const view = element as unknown as { voicePrefs: { speak: string; wake?: string }; wakeListener?: { paused: boolean; mic(on: boolean): Promise<void>; stop(): void }; woke(): Promise<void>; talk(): Promise<void>; listenSignal(): Promise<void>; wakeFor?: string; wakeState: string };
+    view.voicePrefs = { speak: 'off', wake: 'test' };
+    // The page stops a listener whose word is not the one it is already following.
+    view.wakeFor = 'test:normal:true';
+    view.wakeState = 'armed';
+    view.wakeListener = { paused: false, mic: async () => undefined, stop: () => undefined };
     view.talk = async () => undefined;
     view.listenSignal = async () => undefined;
     await view.woke();

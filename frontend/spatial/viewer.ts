@@ -144,7 +144,7 @@ export class MPSpatialViewer extends LitElement {
     .equipment-hvac-icon{display:inline-flex;align-items:center;flex:none;color:var(--equipment-tone,#a9bfce);transition:color .15s}
     .labels button.rich{padding:4px 12px 5px;border-radius:calc(var(--mp-radius,22px) * 14 / 22)}
     .labels .name{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.labels .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .readings{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1px 8px;font-size:11.5px;font-weight:600;color:#cce3f2;font-variant-numeric:tabular-nums}
+    .readings{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11.5px;font-weight:600;color:#cce3f2;font-variant-numeric:tabular-nums}
     .reading{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.reading.temp{color:var(--tone)}
     .reading.hvac{padding:1px 6px;border-radius:99px;font-size:10px;letter-spacing:.02em}
     .reading.hvac.heat{color:#ffb27d;background:rgba(255,146,92,.16);border:1px solid rgba(255,174,112,.38)}
@@ -615,10 +615,20 @@ export class MPSpatialViewer extends LitElement {
     for (const [id, position] of ordered) {
       const label=labels.get(id);
       if(!label) continue;
-      const box={left:position.x-label.offsetWidth/2-3,right:position.x+label.offsetWidth/2+3,top:position.y-label.offsetHeight/2-3,bottom:position.y+label.offsetHeight/2+3};
-      const visible=position.visible&&box.left>=0&&box.right<=frame.width&&box.top>=0&&box.bottom<=frame.height&&!occupied.some(b=>box.left<b.right&&box.right>b.left&&box.top<b.bottom&&box.bottom>b.top);
+      const boxAt=(x:number,y:number)=>({left:x-label.offsetWidth/2-3,right:x+label.offsetWidth/2+3,top:y-label.offsetHeight/2-3,bottom:y+label.offsetHeight/2+3});
+      const fits=(box:{left:number;right:number;top:number;bottom:number})=>position.visible&&box.left>=0&&box.right<=frame.width&&box.top>=0&&box.bottom<=frame.height&&!occupied.some(b=>box.left<b.right&&box.right>b.left&&box.top<b.bottom&&box.bottom>b.top);
+      let x=position.x,y=position.y,box=boxAt(x,y);
+      // A climate label is taller and wider: move it a little before hiding the room.
+      if(!fits(box)&&position.visible){
+        const step=Math.max(12,Math.round(label.offsetHeight/2));
+        for(const [dx,dy] of [[0,-step],[0,step],[-step,0],[step,0],[0,-2*step],[0,2*step],[-2*step,0],[2*step,0]] as const){
+          const next=boxAt(position.x+dx,position.y+dy);
+          if(fits(next)){x=position.x+dx;y=position.y+dy;box=next;break;}
+        }
+      }
+      const visible=fits(box);
       if(visible)occupied.push(box);
-      label.style.left=`${position.x}px`;label.style.top=`${position.y}px`;label.style.visibility=visible?'visible':'hidden';
+      label.style.left=`${x}px`;label.style.top=`${y}px`;label.style.visibility=visible?'visible':'hidden';
     }
   }
   /** Height the controls take at the top of the stage (tabs of the floors, hint) and at its bottom (ambiances and their legend). */
@@ -861,9 +871,9 @@ export class MPSpatialViewer extends LitElement {
         const label=sauna.status==='heating'?tr('En chauffe'):sauna.status==='ready'?tr('Prêt'):tr('À l’arrêt'),live=sauna.status==='heating'||sauna.status==='ready';
         return html`<span class="readings"><span class="reading temp" style=${`--tone:${live?SAUNA_COLOR:'#a8bdca'}`}>${mpIcon('flame',12)}${label}${live&&sauna.current!==undefined?` · ${this.format(sauna.current)} °C`:''}</span></span>`;
       }
-      const temperature=this.temperature(room);
-      if(!temperature&&!hasThermometer(room,states))return nothing;
-      return html`<span class="readings"><span class="reading temp" style=${`--tone:${temperature?temperatureColor(temperature.celsius,this.palette):'#a8bdca'}`} title=${temperature?tr('Température · {id}',{id:temperature.id}):tr('Température indisponible')}>${mpIcon('thermo',12)}${temperature?`${this.format(temperature.value)} ${temperature.unit}`:'—'}</span></span>`;
+      const temperature=this.temperature(room),climate=this.climateReading(room);
+      if(!temperature&&!hasThermometer(room,states)&&climate===nothing)return nothing;
+      return html`<span class="readings">${temperature||hasThermometer(room,states)?html`<span class="reading temp" style=${`--tone:${temperature?temperatureColor(temperature.celsius,this.palette):'#a8bdca'}`} title=${temperature?tr('Température · {id}',{id:temperature.id}):tr('Température indisponible')}>${mpIcon('thermo',12)}${temperature?`${this.format(temperature.value)} ${temperature.unit}`:'—'}</span>`:nothing}${climate}</span>`;
     }
     if(mode==='openings'){
       const open=roomOpen(room,states),covers=[...this.roomEntities(room)].filter(id=>id.startsWith('cover.'));
@@ -888,12 +898,20 @@ export class MPSpatialViewer extends LitElement {
     }
     return nothing;
   }
+  /** Heating or cooling under the temperature: the mode, and the setpoint of the only active thermostat. */
+  private climateReading(room:SpatialRoom){
+    const states=this.hass?.states??{},ids=roomEntityIds(room).filter(id=>id.startsWith('climate.')),appearance=roomClimateAppearance(ids,states);
+    if(!appearance)return nothing;
+    const active=ids.map(id=>states[id]).filter(state=>climateAppearance(state)),target=active.length===1?active[0]!.attributes.temperature:undefined;
+    const text=appearance.mode==='mixed'?tr('Plusieurs modes actifs'):`${stateName(HVAC,appearance.mode)}${typeof target==='number'?` · ${this.format(target)} °`:''}`;
+    return html`<span class=${`reading hvac ${appearance.mode}`} title=${text}>${mpIcon(appearance.icon,12)}${text}</span>`;
+  }
   /**
    * A room on the plan: its name, a warm dot while a light is on, and its readings. The heating or the air conditioning
    * running is part of the Climat ambiance alone: Lumières, Ouvrants and Audio-vidéo say nothing of it.
    */
   private planLabel(room:SpatialRoom,lit:boolean,mode:PlanMode){
-    const readings=this.preview||mode!=='climate'?nothing:this.planReadings(room,mode);
+    const readings=this.preview?nothing:this.planReadings(room,mode);
     const items=this.preview||!this.currentFloor?[]:this.roomEquipment(this.currentFloor,room,mode),active=mode==='lights'&&items.some(item=>item.entityIds.some(id=>this.hass?.states[id]?.state==='on'));
     const category=this.equipmentCategory(mode),climate=mode==='climate'?roomClimateAppearance(roomEntityIds(room),this.hass?.states??{}):undefined;
     const activity=climate?climate.mode==='mixed'?tr('Plusieurs modes actifs'):stateName(HVAC,climate.mode):undefined;

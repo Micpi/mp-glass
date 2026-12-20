@@ -66,6 +66,9 @@ async function mountEditor(page:Page, isAdmin=true, jobError=false, options:Moun
     editor.addEventListener('spatial-change',e=>{const detail=(e as CustomEvent).detail;changed.push(detail);editor.plan=detail as typeof plan|undefined;});
     document.body.replaceChildren(editor);Object.assign(window,{spatialTest:{changed,uploads,messages,backdrops}});
   },{isAdmin,jobError,options});
+  const gemini=page.locator('mp-spatial-editor details.gemini');
+  await expect(gemini).toBeVisible();
+  if(!await gemini.evaluate(node=>(node as HTMLDetailsElement).open))await gemini.locator('summary').click();
 }
 /** Chooses a PNG of the example plan drawn at 100 px per metre: exterior and interior walls, 8 px thick. */
 const choosePlanImage=(page:Page)=>page.evaluate(async()=>{
@@ -486,7 +489,7 @@ test('the room list stays on one line under the plan and scrolls with its arrows
   await expect(previous).toBeHidden();
   // A room chosen on the plan brings its chip into view.
   const chip=strip.getByRole('button',{name:'Salle de bain'});
-  await viewer.locator('[data-room="bath"]').dispatchEvent('click');
+  await viewer.locator('[data-room="bath"] button').first().click();
   await expect(chip).toHaveAttribute('aria-pressed','true');
   await expect.poll(async()=>{const [s,c]=await Promise.all([strip.boundingBox(),chip.boundingBox()]);return c!.x>=s!.x&&c!.x+c!.width<=s!.x+s!.width;}).toBe(true);
   await page.screenshot({path:'artifacts/spatial-room-list.png'});
@@ -810,6 +813,7 @@ test('a saved level is edited on its plan: sides drawn to their neighbours, room
 test('the shape of a room is edited on the plan from its own settings',async({page})=>{
   await mountEditor(page);
   await page.getByLabel('Pièce à modifier').selectOption({label:'Cuisine'});
+  await page.getByRole('tab',{name:'Pièce'}).click();
   await page.getByRole('button',{name:'Modifier sa forme sur le plan'}).click();
   const zones=page.getByRole('dialog',{name:'Modifier « Rez-de-chaussée »'}).locator('mp-plan-zones');
   await expect(zones.locator('li.selected input')).toHaveValue('Cuisine');
@@ -1476,10 +1480,16 @@ test('the plan offers lights, climate, openings and audio-video ambiances, as fa
   await modes.getByRole('button',{name:'Audio-vidéo',exact:true}).click();
   await expect(viewer.locator('.reading.hvac')).toHaveCount(0);
   await viewer.locator('.stage').screenshot({path:'artifacts/spatial-modes-media-phone.png'});
-  // Without a player left, no audio-video ambiance: the plan goes back to the lights.
+  // A placed television or speaker still offers Audio-vidéo. Without a player and without a placement, the plan goes back to the lights.
   await page.evaluate(()=>{
-    const view=document.querySelector('mp-glass-view-v4') as HTMLElement&{hass:import('../../frontend/ha/client').Hass},states={...view.hass.states};
-    delete states['media_player.salon_tv'];delete states['media_player.cuisine'];view.hass={...view.hass,states};
+    const demo=(window as unknown as {demo:{hass:import('../../frontend/ha/client').Hass}}).demo;
+    const states={...demo.hass.states};delete states['media_player.salon_tv'];delete states['media_player.cuisine'];
+    demo.hass={...demo.hass,states};
+    const view=document.querySelector('mp-glass-view-v4') as HTMLElement&{hass:import('../../frontend/ha/client').Hass};
+    view.hass=demo.hass;
+    const spatial=view.shadowRoot!.querySelector('mp-spatial-viewer') as HTMLElement&{plan:import('../../shared/spatial').SpatialPlan;requestUpdate():void};
+    for(const floor of spatial.plan.floors)for(const room of floor.rooms)delete room.media;
+    spatial.requestUpdate();
   });
   await expect(modes.getByRole('button')).toHaveText(['Lumières','Climat','Ouvrants']);
   await expect(modes.getByRole('button',{name:'Lumières',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -1693,6 +1703,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   const editor=page.locator('mp-spatial-editor'),viewer=editor.locator('mp-spatial-viewer');
   type Room=import('../../shared/spatial').SpatialRoom;
   const living=()=>page.evaluate(()=>(window as unknown as {spatialTest:{changed:import('../../shared/spatial').SpatialPlan[]}}).spatialTest.changed.at(-1)!.floors[0]!.rooms[0]! as Room);
+  await editor.getByRole('tab',{name:/Ouvertures/}).click();
   const openings=editor.getByRole('region',{name:'Portes et fenêtres de la pièce'});
   // A window goes on the longest wall, in its middle, as wide as usual; the plan then waits for the wall it is on.
   await openings.getByRole('button',{name:'Fenêtre',exact:true}).click();
@@ -1713,6 +1724,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   await openings.getByRole('slider',{name:'Position de Porte-fenêtre le long du mur'}).fill('60');
   expect((await living()).openings![0]).toMatchObject({kind:'french_window',side:1,at:.6,width:1.4,entityIds:['cover.salon']});
   // A speaker in the middle of the room, placed with a real tap on the floor of the room on the plan.
+  await editor.getByRole('tab',{name:/Médias et buanderie/}).click();
   const media=editor.getByRole('region',{name:'Audio et vidéo de la pièce'});
   await media.getByRole('button',{name:'Enceinte',exact:true}).click();
   const added=(await living()).media![0]!;
@@ -1739,6 +1751,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   expect((await living()).media).toEqual([{id:added.id,kind:'tv',at:placed.at,entityId:'media_player.cuisine'}]);
   await editor.screenshot({path:'artifacts/spatial-studio-fixtures.png'});
   // A corner added keeps it on its wall; the corner it stands by removed, the wall it was on is gone and so is it.
+  await editor.getByRole('tab',{name:'Pièce'}).click();
   await editor.getByText('Corriger les sommets (X / Y en mètres) et les courbes').click();
   await editor.getByRole('button',{name:'Ajouter un sommet'}).click();
   expect((await living()).openings![0]).toMatchObject({side:1,at:.6});

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.64.3 — Libellés du plan et essais navigateur
+
+- **Plan.** Les ambiances Ouvrants, Audio-vidéo et Buanderie affichent de nouveau leurs lectures sous le nom de la pièce. En Climat, la température est suivie du mode, et de la consigne lorsqu’un seul thermostat est actif. Un libellé trop large est décalé un peu avant que la pièce soit masquée, pour que Cuisine reste visible sur l’accueil v2.
+- **Essais.** Les scénarios navigateur suivent le Studio actuel (panneau Gemini, onglets de pièce), le réveil vocal, la langue du portail et le rafraîchissement du plan. Les six références visuelles de `light.spec.ts` restent inchangées : l’écart mesuré ici est le même avec le visualiseur déjà commité.
+- **Validation.** Cette version n’ajoute pas de validation sur une maison réelle. Les essais faits sans Home Assistant sont consignés dans `docs/VALIDATION.md`.
+
 ## 0.64.2 — MP Nexus v2 par défaut, documentation alignée
 
 - **Interface.** Une installation neuve enregistre MP Nexus v2 et l’ouvre. Le Studio présente la v2 comme interface principale, plus comme un aperçu. La v1 reste disponible. Un projet déjà enregistré sans choix d’interface reste sur la v1. La migration d’un projet de schéma 1 n’impose pas la v2.

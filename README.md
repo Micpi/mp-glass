@@ -4,7 +4,7 @@
 
 Tableau de bord Home Assistant généré à partir des pièces, des appareils et de leurs capacités, avec un Studio d’administration, un plan 3D et un assistant vocal.
 
-**État du code : version 0.64.2.** MP Nexus v2 est l’interface principale. Une installation neuve ouvre la v2. La v1 reste disponible dans le Studio. Un projet déjà enregistré qui n’a jamais choisi d’interface reste sur la v1.
+**État du code : version 0.64.3.** MP Nexus v2 est l’interface principale. Une installation neuve ouvre la v2. La v1 reste disponible dans le Studio. Un projet déjà enregistré qui n’a jamais choisi d’interface reste sur la v1.
 
 Le dépôt GitHub `Micpi/mp-glass` est **public**. L’installation HACS passe par ce dépôt personnalisé. Voir [INSTALL](docs/INSTALL.md).
 

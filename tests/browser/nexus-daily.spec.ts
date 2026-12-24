@@ -64,15 +64,19 @@ test('a room opens on its devices and its tile switches its lights', async ({ pa
 });
 
 test('a light is dimmed by sliding along its tile, without switching it by mistake', async ({ page }) => {
+  await page.clock.install();
   const nexus = await open(page, '/lights?spatial&v2');
   const tile = nexus.locator('.tl.dimm').first(), box = (await tile.boundingBox())!;
   await page.mouse.move(box.x + 12, box.y + 40);
+  // Half a second without moving opens the light's window: on a loaded machine the slide took longer to begin. Time stops while it lasts.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.mouse.down();
   await page.mouse.move(box.x + 50, box.y + 42, { steps: 4 });
   await page.mouse.move(box.x + 12 + box.width / 2, box.y + 42, { steps: 4 });
   await expect(tile).toHaveClass(/sliding/);
   await expect(tile.locator('small')).toContainText('Luminosité');
   await page.mouse.up();
+  await page.clock.resume();
   await expect(tile).toHaveClass(/\bon\b/);
   const level = await nexus.evaluate((el: HTMLElement & { hass: { states: Record<string, { attributes: { brightness?: number } }> } }) => Math.round((el.hass.states['light.salon_main']?.attributes.brightness ?? Object.values(el.hass.states).find(s => typeof s.attributes.brightness === 'number' && (s as unknown as { state: string }).state === 'on')?.attributes.brightness ?? 0) / 2.55));
   expect(level).toBeGreaterThan(35);

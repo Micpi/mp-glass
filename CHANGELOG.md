@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.67.2 — Incidents isolés des tests GitHub
+
+- **Tests.** Sur GitHub, un test navigateur en échec est relancé une fois. S’il passe, il est signalé « flaky » (instable) sans bloquer le contrôle ; un vrai défaut échoue deux fois et reste bloquant. Sur un poste de développement, rien n’est relancé.
+- **Diagnostic.** Le premier essai en échec garde une image et un journal de la page (actions et console, dont les fichiers non chargés), joints au contrôle sous `browser-results`. Le test du diaporama de l’écran de veille est resté bloqué une fois sur GitHub sans laisser d’indice : la cause n’est pas connue.
+- **Luminosité par glissement.** Son essai ne dépend plus de la vitesse de la machine : sur un PC chargé, le geste simulé tardait tant à démarrer que la tuile y voyait, à juste titre, un appui long.
+- **Application.** Aucun changement depuis la 0.67.0.
+
 ## 0.67.1 — Test des minuteurs fiabilisé
 
 - **Tests.** L’essai des minuteurs lisait l’heure deux fois de suite : quand une milliseconde passait entre les deux lectures, il trouvait 61 secondes au lieu de 60 et arrêtait les contrôles de GitHub avant les tests navigateur. L’heure y est maintenant figée.

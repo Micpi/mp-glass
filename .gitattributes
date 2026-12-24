@@ -2,3 +2,6 @@
 *.png binary
 *.zip binary
 custom_components/mp_glass/www/* -whitespace linguist-generated=true
+mcp/exemples/*.pdf binary
+mcp/exemples/*.dxf -text
+mcp/exemples/*.dwg binary

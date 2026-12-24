@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.71.0 — L’accueil de l’hologramme prend tout l’écran
+
+- **Nouvel accueil.** Avec « Maison en hologramme », la maison occupe toute la page, posée sur la photo. La barre de menus, le panneau « En ce moment », les tuiles et les barres de défilement disparaissent de cet accueil. Les autres pages et l’affichage habituel ne changent pas.
+- **Autour de la maison.** L’heure et une phrase qui résume la maison en haut à gauche, quelques boutons à droite, et la sphère Nexus en bas entre Lumières, Climat, Ouvrants et Historique. Toucher la sphère ouvre les scènes et la voix. Le bouton Menu mène aux autres pages, à « En ce moment » et aux raccourcis.
+- **Cadrage.** La maison est aussi grande que l’écran le permet, sur ordinateur, tablette et téléphone, et se recadre quand un panneau ou la frise s’ouvre. Sur cet accueil, une vue enregistrée auparavant n’est pas reprise.
+- **La photo suit le soleil.** Elle est rééclairée selon l’heure et la météo, à partir de la position indiquée dans Home Assistant. Tout est calculé dans le navigateur, la photo n’est pas envoyée. Sans WebGL 2, elle reste telle quelle. Le réglage « Lumière et météo sur la photo » la coupe.
+- **Soleil et lune.** Le soleil suit sa course du jour autour de la maison. Un nouveau réglage, « Nord du plan », le fait entrer par les bonnes fenêtres, selon les volets et les nuages. Sans ce réglage, aucun rayon n’est dessiné.
+- **Historique sur l’accueil.** La frise des 24 heures s’ouvre sous la maison ; la photo, le soleil et la météo suivent l’heure choisie.
+- **Limites.** Les fenêtres, les portes et le mobilier n’apparaissent que s’ils sont placés dans le plan. La présence indique qui est à la maison, pas dans quelle pièce. La lune est un repère de nuit, pas sa position réelle. Avec tous les niveaux affichés, le soleil n’est pas dessiné.
+- **Validation.** Essais automatiques et maison de démonstration sur ordinateur, tablette et téléphone. Pas encore validé sur une maison réelle.
+
 ## 0.70.0 — Météo sur la photo, frise des 24 heures et scènes dans l’hologramme
 
 - **Météo sur la photo.** Avec la maison en hologramme, la photo suit la météo de Home Assistant : elle se voile quand le ciel se couvre, puis la pluie, la neige ou les rafales passent derrière la maison et les panneaux. Le vent mesuré incline la pluie. Le réglage « Météo sur la photo » se trouve sous « Maison en hologramme », dans Plus → Personnaliser.

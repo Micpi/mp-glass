@@ -24,7 +24,9 @@ test('the plan keeps its usual look until the hologram is chosen in Personnalise
   await expect(viewer(page).locator('canvas')).toBeVisible();
   await expect(viewer(page)).toHaveAttribute('hologram');
   await expect(viewer(page).locator('.mist')).toHaveCount(1);
-  expect(await frame()).toBe('none');
+  // The house has the whole page: no bar of tabs, no panel, nothing to scroll.
+  await expect(nexus(page).locator('.shome')).toBeVisible();
+  await expect(nexus(page).locator('.dhead, .panel, .tabbar')).toHaveCount(0);
 
   await page.goto('/plus?spatial&v2');
   await nexus(page).getByRole('button', { name: /^Personnaliser/ }).click();
@@ -33,7 +35,7 @@ test('the plan keeps its usual look until the hologram is chosen in Personnalise
 });
 
 for (const [width, height] of [[3440, 1300], [1440, 900], [820, 1180], [390, 844]] as const) {
-  test(`the glass of the hologram fades out inside the plan at ${width} × ${height}`, async ({ page }) => {
+  test(`the house takes the whole page at ${width} × ${height}`, async ({ page }) => {
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
     await page.setViewportSize({ width, height });
     await choose(page);
@@ -43,11 +45,16 @@ for (const [width, height] of [[3440, 1300], [1440, 900], [820, 1180], [390, 844
       const box = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, height: r.height }; };
       return { mask: getComputedStyle(el).maskImage, glass: box(el), stage: box(el.parentElement!) };
     });
+    const rooms = await viewer(page).evaluate(el => { const at = Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>('.labels [data-room]')).filter(e => e.style.visibility !== 'hidden').map(e => e.getBoundingClientRect()); return { left: Math.min(...at.map(r => r.left)), right: Math.max(...at.map(r => r.right)), top: Math.min(...at.map(r => r.top)), bottom: Math.max(...at.map(r => r.bottom)) }; });
     // An invalid mask is dropped by the browser and would leave a rectangle on the photo.
     expect(mask).toContain('radial-gradient(closest-side');
-    expect(glass.left).toBeGreaterThanOrEqual(stage.left - 1);
-    expect(glass.right).toBeLessThanOrEqual(stage.right + 1);
-    expect(glass.height).toBeCloseTo(stage.height, 0);
+    expect(glass.height).toBeGreaterThan(200);
+    expect([stage.left, stage.right, stage.height]).toEqual([0, width, height]);
+    // The house is large, and stands between the clock and the buttons.
+    expect(rooms.right - rooms.left).toBeGreaterThan(Math.min(width, height * 1.4) * .45);
+    const bar = (await nexus(page).locator('.sbar').boundingBox())!;
+    expect(bar.y + bar.height).toBeLessThanOrEqual(height); expect(rooms.bottom).toBeLessThan(bar.y); expect(rooms.top).toBeGreaterThan(60);
+    for (const button of await nexus(page).locator('.sbar button, .stools button').all()) { const b = (await button.boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.height).toBeGreaterThanOrEqual(44); }
     expect(errors).toEqual([]);
   });
 }
@@ -138,8 +145,47 @@ test('the climate of the hologram names the heat and the cool air at work, the u
   await expect(viewer(page).locator('.legend .ring')).toHaveCount(0);
   await choose(page);
   await page.reload();
-  await climate().click();
+  await nexus(page).locator('.sbar').getByRole('button', { name: 'Climat' }).click();
   await expect(viewer(page).locator('.legend .ring')).toHaveCount(2);
   await expect(viewer(page).locator('.legend')).toContainText('Chauffage');
   await expect(viewer(page).locator('.legend')).toContainText('Climatisation');
+});
+
+for (const [width, height] of [[1647, 847], [390, 844]] as const) {
+  test(`everything stays one touch away from the house at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+    const menu = nexus(page).getByRole('button', { name: 'Menu', exact: true });
+    await menu.click();
+    const links = nexus(page).locator('.smenu').getByRole('navigation').getByRole('link');
+    await expect(links).toHaveText(['Lumières', 'Pièces', 'Multimédia', 'Plus']);
+    await nexus(page).locator('.smenu').getByRole('button', { name: 'En ce moment' }).click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(nexus(page).locator('.panel .title')).toHaveText('En ce moment');
+    await nexus(page).locator('.panel').getByRole('button', { name: 'Fermer' }).click();
+    await expect(nexus(page).locator('.panel')).toHaveCount(0);
+    // A room touched opens over the photo, and closes back to the house.
+    await viewer(page).locator('.room-marker[data-room="living"] > button, button[data-room="living"]').first().click();
+    await expect(nexus(page).locator('.panel .title')).toHaveText('Salon');
+    await nexus(page).locator('.panel').getByRole('button', { name: 'Fermer' }).click();
+    await expect(nexus(page).locator('.panel')).toHaveCount(0);
+    await nexus(page).getByRole('button', { name: 'Vue de dessus', exact: true }).click();
+    await nexus(page).getByRole('button', { name: 'Recentrer', exact: true }).click();
+    // The sphere fans out the scenes and the voice, and folds them back.
+    const sphere = nexus(page).getByRole('button', { name: 'Nexus : parler ou choisir une scène' });
+    await sphere.click(); await expect(nexus(page).locator('.sscenes').getByRole('button', { name: 'Parler à Nexus' })).toBeVisible();
+    await sphere.click(); await expect(nexus(page).locator('.sscenes')).toHaveCount(0);
+    await nexus(page).getByRole('button', { name: /^Alertes/ }).click(); await expect(nexus(page).locator('.modal')).toBeVisible();
+  });
+}
+
+test('the photo is lit for the hour, the sun stands on its way, and shines in once north is known', async ({ page }) => {
+  const errors: string[] = []; page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.clock.setSystemTime(new Date('2026-06-20T11:00:00Z')); await choose(page); await page.goto('/?spatial&v2');
+  await expect(nexus(page).locator('mp-nexus-daylight canvas.on')).toBeVisible({ timeout: 15_000 });
+  await expect(viewer(page).locator('.sun')).toBeVisible(); await expect(viewer(page).locator('.sun')).not.toHaveClass(/moon/);
+  await page.goto('/plus?spatial&v2'); await nexus(page).getByRole('button', { name: /^Personnaliser/ }).click();
+  await nexus(page).getByRole('group', { name: 'Nord du plan' }).getByRole('button', { name: 'En bas' }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance') ?? '{}').planNorth)).toBe(180);
+  expect(errors).toEqual([]);
 });

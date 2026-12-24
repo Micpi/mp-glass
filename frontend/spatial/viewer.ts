@@ -113,7 +113,7 @@ const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
 export class MPSpatialViewer extends LitElement {
-  static properties = { plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
+  static properties = { plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -123,6 +123,8 @@ export class MPSpatialViewer extends LitElement {
     .stage{position:relative;height:var(--mp-stage-height,clamp(300px,min(62cqw,72vh),620px));overflow:hidden;border-radius:var(--mp-radius,22px);background:radial-gradient(ellipse 65% 55% at 50% 60%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 72%),linear-gradient(180deg,rgba(3,16,29,.58),rgba(3,16,29,.82));border:1px solid var(--mp-control-border,rgba(213,234,255,.12));box-shadow:inset 0 1px rgba(255,255,255,.07),0 24px 60px rgba(0,8,18,.18)}
     /* Every floor at once needs more height on a phone. */
     :host([stacked]) .stage{height:var(--mp-stage-height,max(clamp(360px,min(62cqw,72vh),620px),min(calc(var(--floors,3) * 60px + 150px),80vh)))}
+    /* The hologram's glass: as large as the plan, it fades out before the edge of the stage, so no border ever shows. */
+    .mist{position:absolute;top:0;left:50%;height:100%;aspect-ratio:1.5;max-width:100%;transform:translateX(-50%);pointer-events:none;background:color-mix(in srgb,color-mix(in srgb,var(--mp-tint,#12344f) 45%,#030c16) clamp(25%,calc(var(--mp-opacity,.62) * 85%),80%),transparent);backdrop-filter:blur(var(--mp-blur,22px));-webkit-backdrop-filter:blur(var(--mp-blur,22px));--fade:radial-gradient(closest-side,#000 40%,rgba(0,0,0,.92) 52%,rgba(0,0,0,.7) 66%,rgba(0,0,0,.4) 79%,rgba(0,0,0,.13) 91%,transparent);-webkit-mask-image:var(--fade);mask-image:var(--fade)}
     .canvas{position:absolute;inset:0}.canvas canvas{display:block;width:100%;height:100%;touch-action:pan-y;outline-offset:-4px}
     .glass{background:rgba(5,20,34,.58);border:1px solid var(--line);backdrop-filter:blur(16px) saturate(140%);box-shadow:0 10px 28px rgba(0,8,18,.28)}
     .floor-tag{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:7px;max-width:calc(100% - 84px);min-height:32px;padding:0 12px;border-radius:999px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfe0ef;pointer-events:none;white-space:nowrap;overflow:hidden}
@@ -354,6 +356,8 @@ export class MPSpatialViewer extends LitElement {
   layer?: PlanMode;
   /** The colours of the halos and of the rooms, as the person chose them. */
   palette: PlanPalette = DEFAULT_PALETTE;
+  /** The house as a hologram: light added to the photo, a graduated disc under it, and glass without an edge behind it. */
+  hologram = false;
   /** Ambiances the person keeps off the plan; the lights are always offered. */
   hiddenLayers: readonly PlanMode[] = [];
   /** Entities the person keeps out of MP Nexus: a washing machine among them is neither drawn nor counted. */
@@ -538,7 +542,7 @@ export class MPSpatialViewer extends LitElement {
         this.draw();
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
       finally { this.loading=false; }
-    } else if (this.scene && (changed.has('plan') || changed.has('floor') || changed.has('walls') || this.geometry()!==this.drawnGeometry || this.content()!==this.drawnContent)) {
+    } else if (this.scene && (changed.has('plan') || changed.has('floor') || changed.has('walls') || changed.has('hologram') || this.geometry()!==this.drawnGeometry || this.content()!==this.drawnContent)) {
       // An edit that leaves the outlines as they were (a name, a link, a window placed) keeps the camera where it is.
       this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry), changed.get('floor') as string|undefined);
     }
@@ -577,7 +581,7 @@ export class MPSpatialViewer extends LitElement {
     };
     if(!this.scene||!this.currentFloor) return;
     this.drawnGeometry=this.geometry();this.drawnContent=this.content();
-    this.scene.setFloors((this.stacked?stackFloors(this.plan!.floors):[this.currentFloor]).map(level), this.walls, reset, this.topView);
+    this.scene.setFloors((this.stacked?stackFloors(this.plan!.floors):[this.currentFloor]).map(level), this.walls, reset, this.topView, this.hologram);
     // The plan opens on the view saved for this floor, the one Recentrer brings back.
     const view=reset&&!this.preview?this.views[this.viewKey]:undefined;
     if(view){this.topView=view.top;this.scene.show(view);}
@@ -1059,6 +1063,7 @@ export class MPSpatialViewer extends LitElement {
     return html`<div class="layout">
       <div class="stage-col">
       <div class="stage">
+        ${this.hologram&&this.bare&&!this.quiet?html`<div class="mist"></div>`:nothing}
         <div class="canvas"></div>
         ${this.equipmentPopup()}
         <div class="labels">${stacked?plan.floors.map(f=>this.levelLabel(f,mode)):floor.rooms.map(r=>this.planLabel(r,lit.has(r.id)&&mode==='lights',mode))}${this.placedDevices.map(d=>this.beaconBubble(d))}</div>

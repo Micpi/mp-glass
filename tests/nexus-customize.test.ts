@@ -53,5 +53,9 @@ describe('Personnaliser: what is set aside', () => {
     expect(cleanLook({ planColors: { lights: '#ffaa00', media: 'red', other: '#000000' }, planGlow: 5, hiddenLayers: ['media', 'lights', 'media'], hiddenEntities: ['media_player.a', 'bad id', 3], showClock: false, showStats: 'no' }))
       .toEqual({ planColors: { lights: '#ffaa00' }, hiddenLayers: ['media'], hiddenEntities: ['media_player.a'], showClock: false });
     expect(cleanLook({ hiddenEntities: [], planColors: {} })).toEqual({});
+    expect(() => parseProject({ ...project, appearance: { ...appearance, planStyle: 'hologram' as const } })).not.toThrow();
+    expect(() => parseProject({ ...project, appearance: { ...appearance, planStyle: 'other' } })).toThrow();
+    expect(cleanLook({ planStyle: 'hologram' })).toEqual({ planStyle: 'hologram' });
+    expect(cleanLook({ planStyle: 'other' })).toEqual({});
   });
 });

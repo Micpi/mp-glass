@@ -53,6 +53,8 @@ export interface AppearanceConfig {
   sectionSubtitle?: string;
   /** Colours of the plan chosen over those of MP Nexus, by what they show (see `PlanPalette`). */
   planColors?: Partial<Record<import('./spatial-state').PlanColor, string>>;
+  /** How the plan is drawn in MP Nexus v2; unset is the usual plan. */
+  planStyle?: 'hologram';
   /** How bright the halos of the plan shine: 1 as designed. */
   planGlow?: number;
   /** Ambiances of the plan kept off its buttons; the lights always stay. */

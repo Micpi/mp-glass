@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.68.0 — La maison en hologramme, en option
+
+- **Nouveau style du plan.** Dans Plus → Personnaliser, « Maison en hologramme » fait flotter la maison sur la photo : le grand panneau de l’accueil disparaît et un verre dépoli sans bord, aux proportions du plan, se fond dans l’image. La maison repose sur un fin disque gradué, et les murs d’une pièce éclairée prennent un peu de sa lumière.
+- **Votre maison.** Il s’agit du même plan : vos pièces, vos étages, vos appareils, les calques, la vue de dessus et le plein écran fonctionnent comme avant.
+- **Au choix.** L’option est désactivée par défaut et l’affichage habituel ne change pas. Elle se règle pour un écran ou pour toute la maison, comme les autres choix de Personnaliser. La teinte, l’opacité et le flou du verre suivent vos réglages.
+- **Limites.** Interface v2 seulement. Le disque n’indique pas le nord : le plan ne connaît pas l’orientation de la maison.
+- **Validation.** Essais automatiques du téléphone à l’écran ultra-large (3440 pixels) et maison de démonstration. Pas encore validé sur une maison réelle.
+
 ## 0.67.2 — Incidents isolés des tests GitHub
 
 - **Tests.** Sur GitHub, un test navigateur en échec est relancé une fois. S’il passe, il est signalé « flaky » (instable) sans bloquer le contrôle ; un vrai défaut échoue deux fois et reste bloquant. Sur un poste de développement, rien n’est relancé.

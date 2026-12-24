@@ -82,6 +82,8 @@ const FOV=38,TOP_FOV=5;
 /** A wheel gesture keeps its first target (plan or page) while its events follow each other. */
 const WHEEL_GAP=300;
 const UP=new T.Vector3(0,1,0);
+/** Light of the hologram: it only adds to the photo behind the plan, never veils it. */
+const LIGHT={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;
 
 /**
  * Three.js floor renderer. A gesture only drives the camera when it starts on the house (rooms or walls);
@@ -134,6 +136,7 @@ export class SpatialScene {
   /** Farther back for a stack of floors, as tall on screen as it is wide, where one floor lies flat. */
   private depth = 1;
   private walls = true;
+  private hologram = false;
   private stacked = false;
   private styled = '';
   private down = {x:0,y:0};
@@ -356,7 +359,9 @@ export class SpatialScene {
   private addHalo(box:T.Box3,elevation:number) {
     const halo=this.haloTexture();if(!halo)return;
     const size=box.getSize(new T.Vector3());
-    const plane=new T.Mesh(new T.PlaneGeometry(size.x*1.9+2,size.z*1.9+2),new T.MeshBasicMaterial({map:halo,color:this.colors.house,transparent:true,opacity:.3,depthWrite:false}));this.houseHalo=plane.material;
+    // Nothing frames the hologram: its light ends before the edge of the picture, which would show as a cut.
+    const [spread,margin]=this.hologram?[1.3,0]:[1.9,2];
+    const plane=new T.Mesh(new T.PlaneGeometry(size.x*spread+margin,size.z*spread+margin),new T.MeshBasicMaterial({map:halo,color:this.colors.house,transparent:true,opacity:.3,depthWrite:false}));this.houseHalo=plane.material;
     plane.rotation.x=-Math.PI/2;plane.position.set(this.center.x,elevation-.02,this.center.z);plane.renderOrder=-1;this.group.add(plane);
   }
   /**
@@ -364,13 +369,23 @@ export class SpatialScene {
    * once, from wallSegments, computed by the caller to keep this lazy chunk free of app code).
    * `reset` frames the house again, from above when `top` is set.
    */
-  setFloors(levels:SceneLevel[],walls:boolean,reset=true,top=false) {
-    this.clear();this.walls=walls;this.stacked=levels.length>1;this.depth=this.stacked?1.25:1;
+  setFloors(levels:SceneLevel[],walls:boolean,reset=true,top=false,hologram=false) {
+    this.clear();this.walls=walls;this.hologram=hologram;this.stacked=levels.length>1;this.depth=this.stacked?1.25:hologram?1.08:1;
     for(const level of levels)this.addLevel(level,levels.length>1);
     const box=new T.Box3().setFromObject(this.group);box.getCenter(this.center);this.radius=Math.max(box.getSize(new T.Vector3()).length()/2,2);
     this.addHalo(box,Math.min(...levels.map(l=>l.floor.elevation)));
+    if(hologram)this.addPlatform(box,Math.min(...levels.map(l=>l.floor.elevation)));
     this.applyFixtures();this.seatBeacons(false);
     if(!reset)this.render();else if(top)this.top();else this.reset();
+  }
+  /** The disc a hologram stands on: two fine circles as wide as the house, and their graduations. */
+  private addPlatform(box:T.Box3,elevation:number){
+    const size=box.getSize(new T.Vector3()),r=Math.hypot(size.x,size.z)/2*1.04,y=elevation-.03,steps=144;
+    const at=(k:number,radius:number)=>{const angle=k/steps*Math.PI*2;return [this.center.x+Math.cos(angle)*radius,y,this.center.z+Math.sin(angle)*radius];};
+    const line=(points:number[][],opacity:number)=>{const drawn=strokes(points,new T.LineBasicMaterial({color:0x8fd0ff,transparent:true,opacity,depthWrite:false}));drawn.renderOrder=-1;this.group.add(drawn);};
+    const circle=(radius:number)=>Array.from({length:steps},(_,k)=>[at(k,radius),at(k+1,radius)]).flat();
+    line(circle(r),.36);line(circle(r*1.045),.14);
+    line(Array.from({length:steps/2},(_,k)=>[at(k*2,r),at(k*2,r*(k%6?1.012:1.03))]).flat(),.42);
   }
   /** A soft pool of light on the floor, reusing the halo under the house. */
   private pool(width:number,depth:number,color:number,opacity:number){
@@ -696,6 +711,7 @@ export class SpatialScene {
           }
         `,
       }));
+      if(this.hologram)glow.material.setValues(LIGHT);
       glow.rotation.x=-Math.PI/2;glow.position.y=floor.elevation+.008;glow.renderOrder=1;group.add(glow);
       this.rooms.set(room.id,{floor:floor.id,surface,glow,anchor:new T.Vector3(center.x,floor.elevation+.2,center.y),radius:Math.max(size.length()/2,1)});
       this.surfaces.push(surface);this.solids.push(surface);
@@ -760,6 +776,9 @@ export class SpatialScene {
       const picked=rooms.includes(selected),muted=!!selected&&!picked||!!level&&floor!==level;
       mesh.material.opacity=this.walls?(picked?.16:muted?.04:exterior?.1:.06):(picked?.55:muted?.15:exterior?.35:.2);
       lines.color.setHex(picked?0xf1fbff:exterior?0xb5e2ff:0x94d5ff);
+      // In the hologram the walls of a lit room take some of its light.
+      const lit=this.hologram&&!picked?rooms.map(id=>ambient.get(id)).find(state=>state?.strength):undefined;
+      if(lit)lines.color.lerp(new T.Color(lit.color),.4);
       lines.opacity=picked?1:muted?.35:exterior?.95:.6;
     }
     for(const {room,frame} of this.openingParts.values()){

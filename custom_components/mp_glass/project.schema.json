@@ -267,6 +267,11 @@
             }
           }
         },
+        "planStyle": {
+          "enum": [
+            "hologram"
+          ]
+        },
         "planGlow": {
           "type": "number",
           "minimum": 0.3,

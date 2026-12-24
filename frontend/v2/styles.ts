@@ -89,6 +89,9 @@ export const nexusStyles = css`
   /* The plan, floating on the photo. */
   .plan3d{position:relative;flex:1 1 auto;min-height:220px}
   .plan3d mp-spatial-viewer{position:absolute;inset:0;filter:drop-shadow(0 18px 30px rgba(0,10,25,.45))}
+  /* The hologram has no frame: the panel of the home page leaves the photo to it, and no filter stands between them. */
+  .plan3d mp-spatial-viewer[hologram]{filter:none}
+  :host([hologram]) .main:has(>.body>.plan3d.hero){background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:0 1px 6px rgba(0,8,18,.75)}
   .plan3d.banner{flex:0 0 auto;height:var(--banner,190px);min-height:0}
   .plan3d .fsb{position:absolute;top:8px;right:8px;z-index:3}
   .plan3d .chipsL{position:absolute;left:0;bottom:8px;z-index:3;display:flex;gap:6px;pointer-events:none}

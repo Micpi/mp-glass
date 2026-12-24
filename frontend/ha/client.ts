@@ -3,7 +3,7 @@ import { parseProject } from '../../shared/project';
 import { screenFeed } from './screen-feed';
 export interface Hass {
   states: Record<string, HAState>; language?: string; locale?: { language: string };
-  config?: { version?: string; unit_system?: { temperature?: string } };
+  config?: { version?: string; latitude?: number; longitude?: number; unit_system?: { temperature?: string } };
   user?: { id: string; is_admin: boolean; name?: string };
   connection: object;
   /** The entity registry as the frontend keeps it: what device an entity belongs to, and what integration made it. */

@@ -17,7 +17,7 @@ import type { AppearanceConfig, HAState, NavigationConfig } from '../../shared/m
 import { accentOf, ACCENTS, activeWallpaper, AMBIANCES, ambianceOf, cleanLook, cssImage, DEFAULT_WALLPAPER, deleteWallpaper, importedSource, isImported, isNight, libraryWallpaper, listWallpapers, prepareWallpaper, readScreenLook, SCREEN_LOOK_KEY, uploadWallpaper, WALLPAPERS, wallpaperSource, writeScreenLook, type ImportedWallpaper, type ScreenLook } from '../wallpapers';
 import { mpIcon, type MPIconName } from '../icons';
 import { buildingPlan, planBuildings, withoutHidden, type SpatialFloor, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
-import { canMedia, contactSensor, coverOpen, coverPosition, finite, groupCover, mediaIsTv, mediaOn, mediaTvInput, mediaPlaying, mediaVolume, nowPlaying, accentPalette, DEFAULT_PALETTE, PLAN_COLOR_KEYS, PLAN_PALETTES, planPalette, roomContacts, roomEntityIds, roomTemperature, type PlanColor, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
+import { canMedia, contactSensor, coverOpen, coverPosition, finite, groupCover, mediaIsTv, mediaOn, mediaTvInput, mediaPlaying, mediaVolume, nowPlaying, accentPalette, DEFAULT_PALETTE, PLAN_COLOR_KEYS, PLAN_PALETTES, planPalette, roomContacts, roomEntityIds, roomFlow, roomTemperature, type PlanColor, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 import { available } from '../../shared/capabilities';
 import type { Hass } from '../ha/client';
 import { claimHeader, kioskLeft, leaveKiosk, releaseHeader } from '../ha/header';
@@ -46,6 +46,12 @@ import { isAndroid, setAndroidWake } from './native-wake';
 import { duskAt, readDay, replayRows, replayStates, type Day, type ReplayRows } from './replay';
 import './day-strip';
 import './sky';
+import type { OrbMood } from './orb';
+import './orb';
+import './daylight';
+import { sunOver, sunPath, type Sun } from './sun';
+import { skyAir } from './sky';
+import type { PlanSun } from '../spatial/sunlight';
 import { addFact, factsOf, lessonMarker, LESSON_TURNS, loadFacts, removeFact, setPersona as setPersonaWS, TOPICS, type FactsListing } from './facts';
 import { cancelTimer, clockLabel, countdown, EMPTY as NO_TIMERS, snoozeRing, stopRing, TimerFeed, type Ring, type TimerItem, type TimerSnapshot } from './timers';
 import { audioSession, canRecord, mediaVoiceEngine, micWhileSpeaking, onlyWakeWord, claimVoice, canTranscribe, readVoicePrefs, Recorder, deviceVoices, engineVoices, speakOnDevice, speakWithHomeAssistant, speechEngines, transcribe, unlockAudio, writeVoicePrefs, VoicePlaybackError, VOICE_EVENT, type Speech, type VoicePrefs } from './voice';
@@ -743,11 +749,11 @@ export class MPNexusView extends LitElement {
     if (this.kind === 'lights') this.renderRoot.querySelector(`[data-room="${CSS.escape(roomId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   private planDeselect = () => { if (this.kind !== 'area') this.room = ''; };
-  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
+  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; stage?: { top: number; right: number; bottom: number; left: number }; sun?: PlanSun; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
     const plan = this.plan;
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} .hass=${opts.hass ?? this.hass} .areaHref=${this.areaHref}
-      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
+      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .sun=${opts.sun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
       @plan-expand=${() => { this.full = true; }}></mp-spatial-viewer>`);
   }
   /** The plan as a banner on a phone, a button to open it on the whole screen. */
@@ -1207,7 +1213,7 @@ export class MPNexusView extends LitElement {
     if (home) {
       this.folded = false;
       if (this.homeContext) this.room = '';
-      if (style === 'immersion') {
+      if (style === 'immersion' && !this.onStage) {
         const rooms = this.placed;
         const initial = rooms.find(p => p.room.id === roomId)
           ?? rooms.find(p => this.prefs.screenArea && p.room.areaId === this.prefs.screenArea)
@@ -1302,7 +1308,7 @@ export class MPNexusView extends LitElement {
     return html`<p class="empty">${tr('Ajoutez votre plan dans Studio → Plan 3D.')}${this.hass?.user?.is_admin ? html` <a style="color:var(--accent)" href="/mp-glass-settings">${tr('Ouvrir le Studio')}</a>` : nothing}</p>`;
   }
   /** What is going on at home right now: what plays, what heats or cools, what stands open, the weather. */
-  private now() {
+  private now(where = 'side') {
     const states = this.hass?.states ?? {};
     const playing = this.media.filter(id => mediaPlaying(states[id]));
     const running = Object.values(states).filter(s => s.entity_id.startsWith('climate.') && available(s) && ['heating', 'cooling', 'drying', 'fan'].includes(String(s.attributes.hvac_action ?? '')));
@@ -1311,8 +1317,8 @@ export class MPNexusView extends LitElement {
     const incomplete = !observed.length || access.unknown.length || this.placedAll.some(p => roomEntityIds(p.room).some(id => !states[id])) || observed.some(s => !available(s) || (s.entity_id.startsWith('cover.') && coverOpen(s) === undefined));
     const weather = Object.values(states).find(s => s.entity_id.startsWith('weather.') && available(s));
     const quiet = !playing.length && !running.length && !open.length && !observed.some(s => s.entity_id.startsWith('alarm_control_panel.') && s.state === 'triggered') && !this.alerts.some(a => a.level === 'alarm');
-    return html`<section class="side panel card glass">
-      ${this.head(tr('En ce moment'), new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}
+    return html`<section class=${`${where} panel card glass`}>
+      ${this.head(tr('En ce moment'), new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()), this.onStage ? html`<button class="ib" aria-label=${tr('Fermer')} title=${tr('Fermer')} @click=${() => { this.nowOpen = false; this.requestUpdate(); }}>${mpIcon('close', 16)}</button>` : nothing)}
       <div class="body">
         ${open.length ? html`<div class="rlab">${tr('À surveiller')}</div><div class="sg">${open.map(id => html`<button class="rw" @click=${() => { this.detail = id; }}><span class="ib" style="color:#ffb4b4">${mpIcon(entityIcon(id, states[id]), 16)}</span><div><b>${this.name(id)}</b><small>${stateLabel(id, states[id])}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>`)}</div>` : nothing}
         ${this.whoRow()}
@@ -3580,7 +3586,10 @@ export class MPNexusView extends LitElement {
           : html`<p class="note info">${tr('Vos choix s’appliquent à cet écran seulement.')}</p>`}
 
         <div class="rlab">${tr('Style du plan 3D')}</div>
-        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Météo sur la photo'), tr('Nuages, pluie, neige et vent, selon la météo de Home Assistant'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}</div>
+        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}</div>
+        ${a.planStyle === 'hologram' ? html`<div class="rsub">${tr('Nord du plan')}</div><div class="layers" role="group" aria-label=${tr('Nord du plan')}>${([[undefined, 'Non réglé'], [0, 'En haut'], [90, 'À droite'], [180, 'En bas'], [270, 'À gauche']] as const).map(([value, label]) => html`<button aria-pressed=${a.planNorth === value} @click=${() => this.setLook({ planNorth: value })}><span>${tr(label)}</span></button>`)}</div>
+        ${a.planNorth === undefined ? nothing : html`<label class="rng"><span><b>${tr('Nord du plan')}</b><small>${Math.round(a.planNorth)}°</small></span><input type="range" min="0" max="355" step="5" .value=${String(a.planNorth)} @input=${(e: Event) => this.setLook({ planNorth: Number((e.target as HTMLInputElement).value) })}></label>`}
+        <p class="hint-text">${tr('Indiquez où est le nord quand le plan est vu de dessus : le soleil entre alors par les bonnes fenêtres.')}</p>` : nothing}
 
         <div class="rlab">${tr('Couleurs du plan 3D')}</div>
         <div class="pals">${palettes.map(p => html`<button class="pal" aria-pressed=${current === p} @click=${() => this.setPlanColors(p.colors)}><span class="pal-dots">${(['lights', 'selected', 'open', 'media', 'hot'] as const).map(key => html`<i style=${`background:${p.colors[key] ?? DEFAULT_PALETTE[key]}`}></i>`)}</span><span>${tr(p.name)}</span></button>`)}</div>
@@ -3917,9 +3926,9 @@ export class MPNexusView extends LitElement {
   }
   private get weatherNow() { return this.ofDomain('weather', s => available(s))[0]; }
   /** The weather over the photo of the hologram, at the hour shown. */
-  private sky(weather: HAState | undefined, dusk = 0) {
+  private sky(weather: HAState | undefined, dusk = 0, lit = false) {
     const a = this.appearance, shown = a.planStyle === 'hologram' && a.photoWeather !== false;
-    return shown || dusk ? html`<mp-nexus-sky .weather=${shown ? weather : undefined} .dusk=${dusk} .still=${a.motion === false}></mp-nexus-sky>` : nothing;
+    return shown || dusk ? html`<mp-nexus-sky .weather=${shown ? weather : undefined} .dusk=${dusk} .lit=${lit} .still=${a.motion === false}></mp-nexus-sky>` : nothing;
   }
   /** Home Assistant dates a scene each time it runs, from wherever it was asked: the hologram shows it then, and only then. */
   private watchScenes(before?: Hass) {
@@ -3940,6 +3949,101 @@ export class MPNexusView extends LitElement {
     if (this.appearance.planStyle !== 'hologram' || this.appearance.showScenes === false || this.room) return nothing;
     const all = this.ofDomain('scene', s => s.state !== 'unavailable'), sources = new Set(all.map(s => s.attributes.mp_nexus_source).filter(Boolean)), scenes = all.filter(s => !sources.has(s.entity_id));
     return scenes.length ? html`<div class="fscenes" role="group" aria-label=${tr('Scènes')}>${scenes.map(s => html`<button class="pill" @click=${() => this.call('scene', 'turn_on', { entity_id: s.entity_id })}>${mpIcon(sceneIcon(s), 14)}${String(s.attributes.friendly_name ?? s.entity_id)}</button>`)}</div>` : nothing;
+  }
+  // ——— The home page of the hologram: the house alone on the photo ———
+  private stageMenu: '' | 'menu' | 'scenes' = '';
+  private nowOpen = false;
+  private stageKept?: { top: number; right: number; bottom: number; left: number };
+  private get onStage() { return this.kind === 'home' && this.appearance.planStyle === 'hologram' && !!this.plan; }
+  /** The photo is lit again for the hour: told by the layer that does it, once it is ready. */
+  private relit = false;
+  private sunCache?: { day: string; path: Sun[] };
+  /** The sun over the home at a moment, from where Home Assistant says the home is. */
+  private sunNow(at: number): Sun | undefined {
+    const { latitude, longitude } = this.hass?.config ?? {}, live = this.hass?.states['sun.sun'];
+    if (latitude !== undefined && longitude !== undefined) return sunOver(at, latitude, longitude);
+    const elevation = finite(live?.attributes.elevation), azimuth = finite(live?.attributes.azimuth);
+    return Math.abs(Date.now() - at) < 600_000 && elevation !== undefined && azimuth !== undefined ? { elevation, azimuth } : undefined;
+  }
+  private planSunKey = ''; private planSunKept?: PlanSun;
+  /** The same object while the sun has not visibly moved, so the plan is not drawn again for nothing. */
+  private planSun(at: number, weather?: HAState): PlanSun | undefined {
+    const now = this.sunNow(at), { latitude, longitude } = this.hass?.config ?? {};
+    if (!now || latitude === undefined || longitude === undefined) return undefined;
+    const day = `${new Date(at).toDateString()}|${latitude}|${longitude}`;
+    if (this.sunCache?.day !== day) this.sunCache = { day, path: sunPath(at, latitude, longitude) };
+    const clear = this.appearance.photoWeather === false ? 1 : 1 - Math.min(1, skyAir(weather).cover * 1.08), north = this.appearance.planNorth;
+    const key = [day, now.elevation.toFixed(1), now.azimuth.toFixed(1), clear.toFixed(2), north].join('|');
+    if (key !== this.planSunKey) { this.planSunKey = key; this.planSunKept = { now, path: this.sunCache.path, clear, north }; }
+    return this.planSunKept;
+  }
+  private openStage(which: '' | 'menu' | 'scenes') { this.stageMenu = this.stageMenu === which ? '' : which; this.requestUpdate(); }
+  /** What the page keeps around the house; the same object as long as nothing moves, so that the plan is not framed again. */
+  private stageRoom(history: boolean, side: boolean) {
+    const phone = this.layout === 'phone', low = this.clientHeight < 620, dock = (history ? phone ? 142 : 138 : 0) + ((this.plan?.floors.length ?? 0) > 1 ? 50 : 0);
+    const next = phone && !low ? { top: 196, right: 8, bottom: 122 + dock, left: 8 }
+      : { top: low ? 40 : this.layout === 'portrait' ? 190 : 84, right: this.layout === 'desk' ? 170 : 72, bottom: (low ? 104 : 150) + dock, left: side && !phone ? 430 : this.layout === 'desk' ? 90 : 24 };
+    if (JSON.stringify(next) !== JSON.stringify(this.stageKept)) this.stageKept = next;
+    return this.stageKept!;
+  }
+  /** The house in one sentence, from the states given: now, or an hour of its history. */
+  private houseWords(states: Record<string, HAState>, past: boolean) {
+    const rooms = this.placed.map(p => p.room), people = this.ofDomain('person').map(s => states[s.entity_id]).filter((s): s is HAState => !!s && available(s)), home = people.filter(s => s.state === 'home');
+    const lights = [...new Set(rooms.flatMap(roomEntityIds))].filter(id => id.startsWith('light.')), known = lights.filter(id => available(states[id]));
+    const lit = rooms.filter(room => roomEntityIds(room).some(id => id.startsWith('light.') && states[id]?.state === 'on')).length;
+    const heated = rooms.filter(room => roomFlow(room, states) === 1).length, cooled = rooms.filter(room => roomFlow(room, states) === -1).length;
+    const outside = Object.values(states).find(s => s.entity_id.startsWith('weather.') && available(s)), degrees = finite(outside?.attributes.temperature);
+    const words = [
+      !people.length ? '' : !home.length ? tr('personne à la maison') : home.length === people.length && people.length > 1 ? tr('tout le monde est là') : tr('{names} à la maison', { names: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(home.map(s => this.name(s.entity_id))) }),
+      !known.length ? '' : lit ? tr('{n} pièce allumée|{n} pièces allumées', { n: lit }) : known.length === lights.length ? tr('tout est éteint') : '',
+      heated ? tr('{n} pièce en chauffe|{n} pièces en chauffe', { n: heated }) : '', cooled ? tr('{n} pièce climatisée|{n} pièces climatisées', { n: cooled }) : '',
+      degrees === undefined ? '' : tr('{t}° dehors', { t: this.format(degrees) }),
+    ].filter(Boolean).join(', ');
+    const missing = past ? 0 : [...new Set(rooms.flatMap(roomEntityIds))].filter(id => /^(light|cover|climate|lock)\./.test(id) && !available(states[id])).length;
+    return { small: words && `${words[0]!.toLocaleUpperCase(locale())}${words.slice(1)}.`, missing };
+  }
+  private stageHome(weather?: HAState) {
+    const replay = typeof this.replay === 'object' ? this.replay : undefined, hass = replay && this.hass ? { ...this.hass, states: replayStates(replay.rows, replay.at) } : undefined;
+    const phone = this.layout === 'phone', placed = this.room && !replay ? this.find(this.room) : undefined, sub = this.sub ? this.subPanel() : undefined;
+    const side = phone ? undefined : sub ?? (placed ? html`<section class="side panel card glass">${this.roomCard(placed, 'side')}</section>` : this.nowOpen && !replay ? this.now() : undefined);
+    const { small, missing } = this.houseWords(hass?.states ?? this.hass?.states ?? {}, !!replay), count = unseen(this.alerts, this.prefs).length, at = replay ? new Date(replay.at) : new Date();
+    const timer = this.timerSnap.timers[0], asleep = this.prefs.quietNight && inQuietHours(), mood: OrbMood = this.overlay === 'voice' ? 'listen' : this.alerts.some(a => a.level === 'alarm') ? 'alert' : asleep ? 'sleep' : 'calm';
+    const still = this.appearance.motion === false, close = () => { this.stageMenu = ''; this.requestUpdate(); };
+    const tool = (icon: MPIconName, label: string, action: () => void, extra: { badge?: number; pressed?: boolean; expanded?: boolean; name?: string } = {}) => html`<button class="stool" aria-label=${extra.name ?? label} title=${extra.name ?? label} aria-pressed=${extra.pressed ?? nothing} aria-expanded=${extra.expanded ?? nothing} @click=${action}><span class="txt">${label}</span>${mpIcon(icon, 19)}${extra.badge ? html`<i class="bdg">${extra.badge > 9 ? '9+' : extra.badge}</i>` : nothing}</button>`;
+    const plan = () => this.renderRoot.querySelector<MPSpatialViewer>('.stage-plan mp-spatial-viewer');
+    const offered = this.layers.length ? this.layers : ['lights' as PlanMode], main = offered.filter(m => ['lights', 'climate', 'openings'].includes(m)), more = offered.filter(m => !main.includes(m));
+    const mode = (m: PlanMode) => html`<button class="smode" aria-pressed=${m === this.shownLayer} @click=${() => { this.chooseLayer(m); close(); }}>${mpIcon(PLAN_LAYERS[m].icon, 19)}<span>${m === 'media' ? tr('Médias') : tr(PLAN_LAYERS[m].label)}</span></button>`;
+    const history = html`<button class="smode" aria-pressed=${!!replay} aria-label=${replay ? tr('Retour au direct') : tr('Revoir les dernières 24 h')} ?disabled=${this.replay === 'loading'} @click=${() => { close(); if (this.replay && this.replay !== 'error' && this.replay !== 'too-many') this.stopReplay(); else { this.room = ''; this.sub = undefined; void this.startReplay(); } }}>${mpIcon('clock', 19)}<span>${tr('Historique')}</span></button>`;
+    const [left, right] = [main.slice(0, 2), main.slice(2)], beside = this.layout === 'desk' ? more : [], trouble = this.replay === 'error' ? tr('Historique indisponible.') : this.replay === 'too-many' ? tr('Trop d’équipements sur ce plan pour revoir son historique.') : this.replay === 'loading' ? tr('Chargement…') : '';
+    const every = this.ofDomain('scene', s => s.state !== 'unavailable'), sources = new Set(every.map(s => s.attributes.mp_nexus_source).filter(Boolean)), scenes = this.appearance.showScenes === false ? [] : every.filter(s => !sources.has(s.entity_id));
+    const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
+    return html`<main class="shome" ?data-history=${!!replay}>
+      <div class="plan3d hero stage-plan" ?inert=${!!replay}>${this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side), sun: this.planSun(at.getTime(), weather) })}</div>
+      <header class="shead">${this.appearance.showClock === false && !replay ? nothing : html`<div class="serif hclock">${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at)}</div>`}
+        <p class="spulse">${replay ? html`<b>${new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(at)}</b><small>${tr('Lecture seule · seuls les états enregistrés sont affichés.')}</small>`
+          : trouble ? html`<b role="status">${trouble}</b>` : count ? html`<button @click=${() => this.openOverlay('alerts')}><b>${tr('{n} point à surveiller|{n} points à surveiller', { n: count })}</b></button>` : html`<b>${missing ? tr('{n} appareil ne répond pas|{n} appareils ne répondent pas', { n: missing }) : tr('Tout va bien.')}</b>`}${small ? html`<small>${small}</small>` : nothing}</p>
+        ${replay ? nothing : html`${this.houseButtons()}${this.comfortSuggestion()}`}</header>
+      <div class="stools">
+        ${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
+        ${this.stageMenu === 'menu' ? html`<div class="smenu glass" role="group" aria-label=${tr('Menu')}><nav aria-label=${tr('Navigation')}>${this.tabs.filter(tab => tab !== this.tab).map(tab => this.navLink(tab))}</nav>
+          ${this.layout !== 'desk' && more.length ? html`<div class="smore">${more.map(mode)}</div>` : nothing}
+          <button @click=${() => { close(); this.sub = undefined; this.room = ''; this.nowOpen = !this.nowOpen; this.requestUpdate(); }}>${mpIcon('sparkle', 18)}<span>${tr('En ce moment')}</span></button>
+          <button @click=${() => { close(); this.sub = { type: 'shortcuts', id: '' }; }}>${mpIcon('star', 18)}<span>${tr('Choisir mes raccourcis')}</span></button>
+          ${shortcuts.length ? html`<div class="tgrid">${shortcuts.map(id => this.tile(id))}</div>` : nothing}</div>` : nothing}
+        ${tool('bell', tr('Alertes'), () => this.openOverlay('alerts'), { badge: count, name: count ? tr('Alertes : {n} à voir', { n: count }) : tr('Alertes') })}
+        ${tool('search', tr('Rechercher'), () => this.openOverlay('search'))}
+        ${tool('plan', tr('Vue de dessus'), () => plan()?.seenFromAbove())}
+        ${tool('target', tr('Recentrer'), () => plan()?.recentre())}
+        ${timer ? tool(timer.kind === 'alarm' ? 'bell' : 'clock', timer.kind === 'alarm' && !timer.snoozed ? clockLabel(timer, locale()) : countdown(this.timerFeed?.left(timer) ?? 0), () => { this.overlay = 'timers'; }, { name: tr('Minuteurs et réveils') }) : nothing}</div>
+      ${this.stageMenu ? html`<div class="sveil" @click=${close}></div>` : nothing}
+      ${side ? html`<div class="sside">${side}</div>` : nothing}
+      ${phone && this.nowOpen && !placed && !replay ? html`<div class="scrim" @click=${() => { this.nowOpen = false; this.requestUpdate(); }}></div>${this.now('sheet')}` : nothing}
+      ${this.stageMenu === 'scenes' ? html`<div class="sscenes" role="group" aria-label=${tr('Scènes')}><button class="talk" @click=${() => { close(); this.openVoice(); }}>${mpIcon('mic', 17)}${tr('Parler à Nexus')}</button>${scenes.map(s => html`<button @click=${() => { close(); this.call('scene', 'turn_on', { entity_id: s.entity_id }); }}>${mpIcon(sceneIcon(s), 17)}${String(s.attributes.friendly_name ?? s.entity_id)}</button>`)}<button @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sliders', 17)}${tr('Gérer les scènes')}</button></div>` : nothing}
+      <div class="sbar" role="group" aria-label=${tr('Ambiance du plan')}><div>${left.map(mode)}</div>
+        <button class="sorb" aria-label=${this.appearance.showScenes === false ? tr('Parler à Nexus') : tr('Nexus : parler ou choisir une scène')} aria-expanded=${this.stageMenu === 'scenes'} @click=${() => { if (this.appearance.showScenes === false) this.openVoice(); else this.openStage('scenes'); }}><mp-nexus-orb .mood=${mood} .still=${still}></mp-nexus-orb></button>
+        <div>${right.map(mode)}${beside.map(mode)}${history}</div></div>
+      ${replay ? html`<footer class="sday glass"><mp-nexus-day .day=${replay.day} .at=${replay.at} .names=${this.replayName} @mp-day-at=${(e: CustomEvent<number>) => { replay.at = e.detail; this.requestUpdate(); }}></mp-nexus-day></footer>` : nothing}
+    </main>`;
   }
   private fullPlan(live: string) {
     const placed = this.room ? this.find(this.room) : undefined, floors = this.plan?.floors.length ?? 0;
@@ -3966,9 +4070,13 @@ export class MPNexusView extends LitElement {
   render() {
     if (!this.online) return this.link.status();
     const a = this.appearance;
-    const background = this.photo(isNight(this.hass?.states));
+    // The home page of the hologram plays its history on the page itself: photo, night and weather follow.
+    const replay = this.onStage && typeof this.replay === 'object' ? this.replay : undefined, dusk = replay ? duskAt(replay.rows['sun.sun'], replay.at) : undefined;
+    const night = dusk === undefined ? isNight(this.hass?.states) : dusk > .5, background = this.photo(night);
+    const sun = this.onStage && a.photoWeather !== false && !this.saving && !this.full ? this.sunNow(replay?.at ?? Date.now()) : undefined, photoName = activeWallpaper(a, night) ?? (a.backgroundUrl ? undefined : DEFAULT_WALLPAPER);
+    const weather = replay ? Object.entries(replay.rows).filter(([id]) => id.startsWith('weather.')).map(([id, rows]) => replayStates({ [id]: rows }, replay.at)[id])[0] : this.weatherNow;
     const big = this.layout !== 'phone', placed = this.room ? this.find(this.room) : undefined;
-    const sub = this.sub ? this.subPanel() : undefined;
+    const sub = this.sub ? this.subPanel() : undefined, stage = this.onStage && !(sub && !big);
     // A room of the plan without a zone of Home Assistant opens here, on the page of rooms.
     const sheet = this.kind === 'rooms' && placed && !this.areaPath(placed.room.areaId) ? placed : undefined;
     const main = sub && !big ? sub : this.kind === 'home' ? this.homeMain() : this.kind === 'lights' ? this.lightsMain() : sheet ? this.roomSheet(sheet.room.name, roomEntityIds(sheet.room).filter(id => this.state(id)), sheet, () => { this.room = ''; }, `room:${sheet.room.id}`) : this.kind === 'rooms' ? this.roomsMain()
@@ -3981,11 +4089,11 @@ export class MPNexusView extends LitElement {
       : style === 'activite' ? this.folded ? nothing : html`<section class="side panel card glass"><div class="body">${this.activityPlayer()}</div></section>`
       : this.now());
     return html`
-      <div class="backdrop" style=${background}></div><div class="shade" style=${`opacity:${Math.min(1, (a.backgroundDim ?? .44) + .4)}`}></div>${this.saving || this.full ? nothing : this.sky(this.weatherNow)}
-      <div class="app" data-home=${style ?? nothing} ?data-wide=${side === nothing} ?data-panel=${!!sub || !!placed}>${this.layout === 'desk' ? this.navigationBar() : nothing}${main}${side}
+      <div class="backdrop" style=${background}></div>${sun ? html`<mp-nexus-daylight class="backdrop" .src=${wallpaperSource(a, this.hass, night, () => this.requestUpdate())} .name=${photoName ?? ''} .position=${a.backgroundPosition ?? libraryWallpaper(photoName)?.position ?? 'right'} .sun=${sun} .air=${skyAir(weather)} @mp-daylight=${(e: CustomEvent<boolean>) => { this.relit = e.detail; this.requestUpdate(); }}></mp-nexus-daylight>` : nothing}<div class=${`shade ${stage ? 'light' : ''}`} style=${`opacity:${stage ? Math.min(1, .45 + (a.backgroundDim ?? .44)) * (sun && this.relit ? 1 - .5 * Math.min(1, Math.max(0, (sun.elevation + 3) / 16)) : 1) : Math.min(1, (a.backgroundDim ?? .44) + .4)}`}></div>${this.saving || this.full ? nothing : this.sky(weather, dusk, !!sun && this.relit)}
+      ${stage ? this.stageHome(weather) : html`<div class="app" data-home=${style ?? nothing} ?data-wide=${side === nothing} ?data-panel=${!!sub || !!placed}>${this.layout === 'desk' ? this.navigationBar() : nothing}${main}${side}
         ${style === 'maison' && (this.layout === 'desk' || this.layout === 'rail') ? html`<section class="home-shelf">${this.favoritesRow()}</section>` : nothing}
-        ${this.layout !== 'desk' ? this.navigationBar() : nothing}</div>
-      ${!big && placed && !this.full && style && style !== 'immersion' ? html`<div class="scrim" @click=${() => { this.room = ''; }}></div><section class="sheet panel">${this.roomCard(placed, 'sheet')}</section>` : nothing}
+        ${this.layout !== 'desk' ? this.navigationBar() : nothing}</div>`}
+      ${!big && placed && !this.full && style && (stage ? typeof this.replay !== 'object' : style !== 'immersion') ? html`<div class="scrim" @click=${() => { this.room = ''; }}></div><section class="sheet panel">${this.roomCard(placed, 'sheet')}</section>` : nothing}
       ${this.full && this.plan ? this.fullPlan(background) : nothing}
       ${this.overlay && !(this.saving && this.overlay === 'voice') ? this.overlayPanel() : nothing}
       ${this.scenesOpen && this.hass ? html`<mp-nexus-scenes .hass=${this.hass} @mp-scenes-close=${() => { this.scenesOpen = false; }}></mp-nexus-scenes>` : nothing}

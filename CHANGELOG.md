@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.72.0 — Construire le plan 3D avec Claude, et mobilier
+
+- **Un plan donné à Claude devient votre plan 3D.** Le nouvel outil lit un plan DWG, DXF, PDF, JPEG, PNG ou WebP, en tire les pièces, les portes, les fenêtres et les meubles, puis les enregistre dans Home Assistant. Installation et mode d’emploi : [Construire le plan 3D avec Claude](docs/PLAN_3D_MCP.md).
+- **Rien n’est inventé en silence.** Une échelle, un nom de pièce ou un type d’ouverture qui ne se lit pas avec certitude est signalé et reste à confirmer. Les surfaces écrites sur le plan servent à vérifier l’échelle.
+- **Rien n’est écrasé en silence.** Avant d’enregistrer, l’outil montre un aperçu à plat et en volume, ce qui change et ce qui sera perdu. Il attend votre accord, sauvegarde le projet, relit le résultat et sait remettre le plan d’avant. Si le projet a changé entre-temps, il refuse.
+- **Plusieurs maisons.** Chaque installation se règle par son adresse et son jeton, gardés sur votre ordinateur. Le jeton n’est jamais montré à Claude ni écrit dans un message.
+- **Fichiers DWG.** Ils sont convertis sur votre ordinateur par AutoCAD, AutoCAD LT, ODA File Converter ou LibreDWG, si l’un d’eux est installé. Sinon, enregistrez le dessin en DXF.
+- **Mobilier.** Le plan 3D montre maintenant 22 types de meubles et d’équipements stylisés : lits, canapés, tables, cuisine, sanitaires, escaliers… Ils s’ajoutent aussi à la main dans le Studio, onglet « Mobilier » de chaque pièce. Ils ne sont reliés à aucun appareil.
+- **Limites.** Les murs courbes sont lus en segments droits. Sur une photo ou un scan, une mesure réelle et une relecture attentive sont nécessaires. L’extension toute prête existe pour Windows ; ailleurs, passez par Claude Code.
+- **Validation.** Essais automatiques sur une maison d’exemple dans les cinq formats, et trajet complet jusqu’à une maison de démonstration simulée avec le vrai contrôle des données de MP Nexus. Pas encore validé sur un vrai plan ni sur une maison réelle.
+
+## 0.71.0 — L’accueil de l’hologramme prend tout l’écran
+
+- **Nouvel accueil.** Avec « Maison en hologramme », la maison occupe toute la page, posée sur la photo. La barre de menus, le panneau « En ce moment », les tuiles et les barres de défilement disparaissent de cet accueil. Les autres pages et l’affichage habituel ne changent pas.
+- **Autour de la maison.** L’heure et une phrase qui résume la maison en haut à gauche, quelques boutons à droite, et la sphère Nexus en bas entre Lumières, Climat, Ouvrants et Historique. Toucher la sphère ouvre les scènes et la voix. Le bouton Menu mène aux autres pages, à « En ce moment » et aux raccourcis.
+- **Cadrage.** La maison est aussi grande que l’écran le permet, sur ordinateur, tablette et téléphone, et se recadre quand un panneau ou la frise s’ouvre. Sur cet accueil, une vue enregistrée auparavant n’est pas reprise.
+- **La photo suit le soleil.** Elle est rééclairée selon l’heure et la météo, à partir de la position indiquée dans Home Assistant. Tout est calculé dans le navigateur, la photo n’est pas envoyée. Sans WebGL 2, elle reste telle quelle. Le réglage « Lumière et météo sur la photo » la coupe.
+- **Soleil et lune.** Le soleil suit sa course du jour autour de la maison. Un nouveau réglage, « Nord du plan », le fait entrer par les bonnes fenêtres, selon les volets et les nuages. Sans ce réglage, aucun rayon n’est dessiné.
+- **Historique sur l’accueil.** La frise des 24 heures s’ouvre sous la maison ; la photo, le soleil et la météo suivent l’heure choisie.
+- **Limites.** Les fenêtres, les portes et le mobilier n’apparaissent que s’ils sont placés dans le plan. La présence indique qui est à la maison, pas dans quelle pièce. La lune est un repère de nuit, pas sa position réelle. Avec tous les niveaux affichés, le soleil n’est pas dessiné.
+- **Validation.** Essais automatiques et maison de démonstration sur ordinateur, tablette et téléphone. Pas encore validé sur une maison réelle.
+
 ## 0.70.0 — Météo sur la photo, frise des 24 heures et scènes dans l’hologramme
 
 - **Météo sur la photo.** Avec la maison en hologramme, la photo suit la météo de Home Assistant : elle se voile quand le ciel se couvre, puis la pluie, la neige ou les rafales passent derrière la maison et les panneaux. Le vent mesuré incline la pluie. Le réglage « Météo sur la photo » se trouve sous « Maison en hologramme », dans Plus → Personnaliser.

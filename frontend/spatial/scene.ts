@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 import { furnitureParts } from '../../shared/furniture';
 import type { CoverStyle, RoomAmbient } from '../../shared/spatial-state';
+import { sunArc, sunBeam, sunSpot, type PlanSun } from './sunlight';
 
 /**
  * A wall following `points` on the floor, `thickness` thick and `height` tall, built as one piece so that a curved wall
@@ -81,7 +82,8 @@ interface LevelParts { center:T.Vector3; radius:number; corners:T.Vector3[] }
 /** Extra pixels around the house still counted as "on the plan" for a finger. */
 const SLOP=14;
 /** Field of view of the house in perspective; from above almost none, so that walls stand straight instead of leaning outwards. */
-const FOV=38,TOP_FOV=5;
+/** Alone on the page the house is seen from a little farther with a longer lens: large, its lines stay calm. */
+const FOV=38,TOP_FOV=5,FILL_FOV=26;
 /** A wheel gesture keeps its first target (plan or page) while its events follow each other. */
 const WHEEL_GAP=300;
 const UP=new T.Vector3(0,1,0);
@@ -162,6 +164,18 @@ export class SpatialScene {
   private tween = 0;
   /** Pixels kept free on the left of the stage for labels beside the house, less those the controls take on its right. */
   private margin = 0;
+  private taken = 0;
+  /** The house fills the room left to it on the stage, instead of standing in a sphere of its size. */
+  filling = false;
+  /** Nobody moved the camera since the house was framed: it is framed again when the stage changes. */
+  private settled = false;
+  private outline: T.Vector3[] = [];
+  private shownLevels: SceneLevel[] = [];
+  private sun?: PlanSun;
+  private sunKey = '';
+  /** The way of the sun and its light in the rooms, apart from the house. */
+  private sunlit = new T.Group();
+  private platform = { radius:0, ground:0 };
   /** Pixels kept free above and below the house, under the controls at the top and bottom of the stage. */
   private band = { top: 0, bottom: 0 };
   /** Called once the camera flight ends, or when a gesture cuts it short. */
@@ -182,7 +196,7 @@ export class SpatialScene {
     // OrbitControls blocks every touch scroll; vertical scrolling stays native and is cancelled only for gestures on the house.
     canvas.style.touchAction='pan-y';
     this.controls.addEventListener('change',this.render);
-    this.controls.addEventListener('start',this.stopTween);
+    this.controls.addEventListener('start',this.stopTween);this.controls.addEventListener('start',()=>{this.settled=false;});
     this.controls.listenToKeyEvents(canvas);
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])host.addEventListener(type,this.gate as EventListener,true);
     host.addEventListener('wheel',this.wheelGate,{capture:true,passive:true});
@@ -195,7 +209,7 @@ export class SpatialScene {
     canvas.addEventListener('pointermove',this.hoverCursor);
     canvas.addEventListener('pointerleave',this.leave);
     this.scene.add(this.group);
-    this.observer=new ResizeObserver(()=>{const {width,height}=this.host.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);this.camera.aspect=width/height;this.shift();this.render();});
+    this.observer=new ResizeObserver(()=>{const {width,height}=this.host.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);this.camera.aspect=width/height;this.shift();if(this.settled)this.fillStage();this.render();});
     this.observer.observe(this.host);
   }
   /**
@@ -215,7 +229,7 @@ export class SpatialScene {
    */
   reserve(left:number,right=0,top=0,bottom=0){
     if(Math.abs(left-right-this.margin)<2&&Math.abs(top-this.band.top)<2&&Math.abs(bottom-this.band.bottom)<2)return false;
-    this.margin=left-right;this.band={top,bottom};this.shift();this.render();
+    this.margin=left-right;this.taken=left+right;this.band={top,bottom};this.shift();if(this.settled)this.fillStage();this.render();
     return true;
   }
   /** First object hit at (x, y), trying a few neighbouring points when `slop` is set. */
@@ -381,17 +395,20 @@ export class SpatialScene {
    * `reset` frames the house again, from above when `top` is set.
    */
   setFloors(levels:SceneLevel[],walls:boolean,reset=true,top=false,hologram=false) {
-    this.clear();this.walls=walls;this.hologram=hologram;this.stacked=levels.length>1;this.depth=this.stacked?1.25:hologram?1.08:1;
+    this.clear();this.sunKey='';this.shownLevels=levels;this.walls=walls;this.hologram=hologram;this.stacked=levels.length>1;this.depth=this.stacked?1.25:hologram?1.08:1;
     for(const level of levels)this.addLevel(level,levels.length>1);
     const box=new T.Box3().setFromObject(this.group);box.getCenter(this.center);this.radius=Math.max(box.getSize(new T.Vector3()).length()/2,2);
+    this.outline=levels.flatMap(({floor})=>floor.rooms.flatMap(room=>room.polygon.flatMap(([x,z])=>[new T.Vector3(x,floor.elevation,z),new T.Vector3(x,floor.elevation+(walls?floor.height:.1),z)])));
     this.addHalo(box,Math.min(...levels.map(l=>l.floor.elevation)));
     if(hologram)this.addPlatform(box,Math.min(...levels.map(l=>l.floor.elevation)));
     this.applyFixtures();this.seatBeacons(false);
+    this.lightSun();
     if(!reset)this.render();else if(top)this.top();else this.reset();
   }
   /** The disc a hologram stands on: two fine circles as wide as the house, and their graduations. */
   private addPlatform(box:T.Box3,elevation:number){
     const size=box.getSize(new T.Vector3()),r=Math.hypot(size.x,size.z)/2*1.04,y=elevation-.03,steps=144;
+    this.platform={radius:r,ground:y};
     const at=(k:number,radius:number)=>{const angle=k/steps*Math.PI*2;return [this.center.x+Math.cos(angle)*radius,y,this.center.z+Math.sin(angle)*radius];};
     const line=(points:number[][],opacity:number)=>{const drawn=strokes(points,new T.LineBasicMaterial({color:0x8fd0ff,transparent:true,opacity,depthWrite:false}));drawn.renderOrder=-1;this.group.add(drawn);};
     const circle=(radius:number)=>Array.from({length:steps},(_,k)=>[at(k,radius),at(k+1,radius)]).flat();
@@ -661,7 +678,7 @@ export class SpatialScene {
     this.openingStates=openings;this.mediaStates=media;this.laundryStates=laundry;
     const key=JSON.stringify([[...openings],[...media],[...laundry]]);
     if(key===this.fixtureKey)return false;
-    this.applyFixtures();
+    this.applyFixtures();this.lightSun();
     return true;
   }
   private applyFixtures(){
@@ -899,10 +916,20 @@ export class SpatialScene {
   /** Brings a room to the centre, closer when the camera is far away. */
   focus(id:string){
     const room=this.rooms.get(id);if(!room)return;
+    this.settled=false;
     const current=this.camera.position.distanceTo(this.controls.target);
     this.fly(room.anchor.clone().setY(room.anchor.y+.3),Math.min(current,Math.max(room.radius*3.6/Math.min(this.camera.aspect,1),3)*this.reach));
   }
-  overview(){this.fly(this.center.clone(),this.fit());}
+  overview(){
+    if(!this.filling){this.fly(this.center.clone(),this.fit());return;}
+    // Where the house fills the stage from this side, reached in one flight.
+    this.stopTween();
+    const from=this.camera.position.clone(),at=this.controls.target.clone();
+    this.fillStage();
+    const target=this.controls.target.clone(),distance=this.camera.position.distanceTo(target);
+    this.controls.target.copy(at);this.camera.position.copy(from);this.controls.update();
+    this.fly(target,distance);this.settled=true;
+  }
   /** Flies onto one floor of a stack, framed as that floor alone is: the way into it. Resolves once there, or when a gesture cuts the flight short. */
   dive(id:string){
     return new Promise<void>(resolve=>{const level=this.levels.get(id);if(level)this.fly(level.center.clone(),this.span(level.radius),resolve);else resolve();});
@@ -914,9 +941,53 @@ export class SpatialScene {
     this.controls.target.copy(level.center);this.camera.position.copy(level.center).addScaledVector(offset.clone().normalize(),this.span(level.radius));this.controls.update();
     this.fly(target,offset.length());
   }
-  reset(){this.stopTween();this.lens(FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add(new T.Vector3(.95,1.05,1.3).normalize().multiplyScalar(this.fit()));this.controls.update();this.render();}
+  /** Comes as near as the outline of the house allows within the bands kept free, and puts it in their middle. */
+  private fillStage(){
+    const w=this.host.clientWidth,h=this.host.clientHeight;
+    if(!this.filling||!this.outline.length||!w||!h)return;
+    const k=Math.max(.4,(h-this.band.top-this.band.bottom)/h),wide=Math.max(.3,(w-this.taken)/(w*k)),slope=Math.tan(T.MathUtils.degToRad(this.camera.fov/2));
+    const away=this.camera.position.clone().sub(this.controls.target).normalize(),target=this.center.clone(),right=new T.Vector3(),up=new T.Vector3(),point=new T.Vector3();
+    let distance=this.fit();
+    // Perspective moves the outline as the camera comes nearer: a few rounds settle both the distance and the middle.
+    for(let i=0;i<14;i++){
+      this.camera.position.copy(target).addScaledVector(away,distance);this.camera.lookAt(target);this.camera.updateMatrixWorld();this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
+      let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+      for(const corner of this.outline){point.copy(corner).applyMatrix4(this.camera.matrixWorldInverse);const depth=Math.max(.1,-point.z)*slope,x=point.x/depth/this.camera.aspect,y=point.y/depth;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+      right.setFromMatrixColumn(this.camera.matrixWorld,0);up.setFromMatrixColumn(this.camera.matrixWorld,1);
+      target.addScaledVector(right,(x0+x1)/2*distance*slope*this.camera.aspect).addScaledVector(up,(y0+y1)/2*distance*slope);
+      distance=T.MathUtils.clamp(distance*Math.max((x1-x0)/2/wide,(y1-y0)/2),this.controls.minDistance,this.controls.maxDistance);
+    }
+    this.controls.target.copy(target);this.camera.position.copy(target).addScaledVector(away,distance);this.controls.update();
+  }
+  /** The sun over the hologram; undefined takes it away. Drawn again only when something it depends on moved. */
+  setSun(sun?:PlanSun){this.sun=sun;this.lightSun();this.render();}
+  private lightSun(){
+    // Around a whole stack of floors the dome of the sun would cross them.
+    const sun=this.hologram&&!this.stacked?this.sun:undefined;
+    const key=sun?JSON.stringify([sun.now.elevation.toFixed(1),sun.now.azimuth.toFixed(1),sun.path[0]?.azimuth.toFixed(1),sun.path[48]?.elevation.toFixed(1),sun.clear.toFixed(2),sun.north,this.walls,[...this.openingStates]]):'none';
+    if(key===this.sunKey)return;
+    this.sunKey=key;
+    for(const child of [...this.sunlit.children] as (T.Mesh|T.Line)[]){child.geometry.dispose();(child.material as T.Material).dispose();this.sunlit.remove(child);}
+    if(!this.sunlit.parent)this.scene.add(this.sunlit);
+    if(!sun)return;
+    const arc=sunArc(sun,this.center,this.platform.radius,this.platform.ground);if(arc)this.sunlit.add(arc);
+    if(this.stacked||!this.walls)return;
+    for(const {floor,openings} of this.shownLevels)for(const o of openings??[]){
+      const room=floor.rooms.find(r=>r.id===o.room);if(o.kind==='door'||!room)continue;
+      // A cover whose position is unknown lets no light through, rather than light nobody sees.
+      const covers=o.covers.map(c=>this.openingStates.get(o.key)?.covers[c.id]??1);
+      for(const beam of sunBeam(sun,{...o,closed:Math.max(0,...covers)},room,floor.elevation))this.sunlit.add(beam);
+    }
+  }
+  /** The sun, or the moon, on the stage in pixels. */
+  sunAt(){
+    if(!this.sun||!this.hologram||this.stacked||!this.platform.radius)return undefined;
+    const p=sunSpot(this.sun.now,this.sun.north,this.center,this.platform.radius,this.platform.ground).project(this.camera);
+    return {x:(p.x+1)*this.host.clientWidth/2,y:(1-p.y)*this.host.clientHeight/2,near:this.settled};
+  }
+  reset(){this.stopTween();this.lens(this.filling?FILL_FOV:FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add((this.filling?new T.Vector3(.62,.9,1.13):new T.Vector3(.95,1.05,1.3)).normalize().multiplyScalar(this.fit()));this.controls.update();this.settled=true;this.fillStage();this.render();}
   /** Seen from above, as a plan: the narrow lens keeps each wall over its own footprint. */
-  top(){this.stopTween();this.lens(TOP_FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add(new T.Vector3(0,this.radius*3.3/Math.min(this.camera.aspect,1)*this.reach,.001));this.controls.update();this.render();}
+  top(){this.stopTween();this.lens(TOP_FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add(new T.Vector3(0,this.radius*3.3/Math.min(this.camera.aspect,1)*this.reach,.001));this.controls.update();this.settled=true;this.fillStage();this.render();}
   /**
    * Hand: one finger or the left button moves the house, two fingers or the right button turn it. Orbit, the default:
    * one finger turns it, two fingers move it. Two fingers always pinch to zoom.
@@ -925,7 +996,7 @@ export class SpatialScene {
     this.controls.mouseButtons.LEFT=hand?T.MOUSE.PAN:T.MOUSE.ROTATE;this.controls.mouseButtons.RIGHT=hand?T.MOUSE.ROTATE:T.MOUSE.PAN;
     this.controls.touches.ONE=hand?T.TOUCH.PAN:T.TOUCH.ROTATE;this.controls.touches.TWO=hand?T.TOUCH.DOLLY_ROTATE:T.TOUCH.DOLLY_PAN;
   }
-  zoom(factor:number){this.stopTween();const offset=this.camera.position.clone().sub(this.controls.target);offset.multiplyScalar(factor).clampLength(this.controls.minDistance,this.controls.maxDistance);this.camera.position.copy(this.controls.target).add(offset);this.controls.update();this.render();}
+  zoom(factor:number){this.stopTween();this.settled=false;const offset=this.camera.position.clone().sub(this.controls.target);offset.multiplyScalar(factor).clampLength(this.controls.minDistance,this.controls.maxDistance);this.camera.position.copy(this.controls.target).add(offset);this.controls.update();this.render();}
   /** The camera as it stands, to be saved and framed again later. */
   view():CameraView{
     const target=this.controls.target.clone().sub(this.center).divideScalar(this.radius);
@@ -934,7 +1005,7 @@ export class SpatialScene {
   }
   /** Frames the house as `view` framed it, whatever its centre and size are now. */
   show(view:CameraView){
-    this.stopTween();this.lens(view.fov);
+    this.settled=false;this.stopTween();this.lens(view.fov);
     this.controls.target.copy(this.center).add(new T.Vector3(...view.target).multiplyScalar(this.radius));
     this.camera.position.copy(this.controls.target).add(new T.Vector3(...view.offset).multiplyScalar(this.radius).clampLength(this.controls.minDistance,this.controls.maxDistance));
     this.controls.update();this.render();

@@ -137,7 +137,7 @@ function history(entityId:string,start:number,end:number){
   for(let i=0;i<9;i++)rows.push({s:held[i%held.length],lu:(start+span*i/9)/1000});
   return [...rows,{s:state.state,lu:(end-span/12)/1000}];
 }
-const hass: Hass = { connection:{},states:snapshot.states,language:'fr',user:{id:'demo',is_admin:true},callWS:async<T>(message:Record<string,unknown>)=>{
+const hass: Hass = { connection:{},states:snapshot.states,language:'fr',config:{latitude:43.6,longitude:1.44},user:{id:'demo',is_admin:true},callWS:async<T>(message:Record<string,unknown>)=>{
   if(message.type!=='history/history_during_period')return [] as T;
   historyCalls.push(message);
   const ids=Array.isArray(message.entity_ids)?message.entity_ids.map(entityId=>String(entityId)):[];

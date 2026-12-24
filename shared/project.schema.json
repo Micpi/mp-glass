@@ -275,6 +275,11 @@
         "photoWeather": {
           "type": "boolean"
         },
+        "planNorth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 359
+        },
         "planGlow": {
           "type": "number",
           "minimum": 0.3,

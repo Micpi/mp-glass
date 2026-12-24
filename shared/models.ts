@@ -57,6 +57,8 @@ export interface AppearanceConfig {
   planStyle?: 'hologram';
   /** The weather over the photo, with the hologram; shown unless false. */
   photoWeather?: boolean;
+  /** Where north is on the plan seen from above, in degrees clockwise from its top: the sun then shines through the right windows. */
+  planNorth?: number;
   /** How bright the halos of the plan shine: 1 as designed. */
   planGlow?: number;
   /** Ambiances of the plan kept off its buttons; the lights always stay. */

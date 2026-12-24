@@ -81,7 +81,7 @@ class Fall {
 
 /** The weather over the photo, behind the house and the panels: a veil for the clouds and the night, and what falls or blows. */
 export class MPNexusSky extends LitElement {
-  static properties = { weather: { attribute: false }, dusk: { type: Number }, still: { type: Boolean } };
+  static properties = { weather: { attribute: false }, dusk: { type: Number }, still: { type: Boolean }, lit: { type: Boolean } };
   static styles = css`
     :host{position:absolute;inset:0;pointer-events:none;overflow:hidden}
     div,canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -96,6 +96,8 @@ export class MPNexusSky extends LitElement {
   dusk = 0;
   /** « Effets animés » off: the sky is veiled, nothing falls. */
   still = false;
+  /** The photo itself is lit for the hour and its clouds: nothing left to veil but the fog. */
+  lit = false;
   private fall?: Fall;
   private frame = 0;
   private last = 0;
@@ -106,8 +108,8 @@ export class MPNexusSky extends LitElement {
   private get moving() { return this.isConnected && !this.still && !this.quiet.matches && !document.hidden && falling(skyAir(this.weather)); }
   protected render() {
     const air = skyAir(this.weather), animated = !this.still && !this.quiet.matches && falling(air);
-    return html`<div class="cloud" style=${`opacity:${(air.cover * .46).toFixed(3)}`}></div><div class="fog" style=${`opacity:${(air.fog * .5).toFixed(3)}`}></div>
-      <div class="night" style=${`opacity:${(this.dusk * .62).toFixed(3)}`}></div>${animated ? html`<canvas aria-hidden="true"></canvas>` : nothing}`;
+    return html`<div class="cloud" style=${`opacity:${(this.lit ? 0 : air.cover * .46).toFixed(3)}`}></div><div class="fog" style=${`opacity:${(air.fog * .5).toFixed(3)}`}></div>
+      <div class="night" style=${`opacity:${(this.lit ? 0 : this.dusk * .62).toFixed(3)}`}></div>${animated ? html`<canvas aria-hidden="true"></canvas>` : nothing}`;
   }
   protected updated() {
     const canvas = this.renderRoot.querySelector('canvas');

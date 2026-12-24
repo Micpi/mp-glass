@@ -1,7 +1,7 @@
 /**
  * A plain reader of DXF drawings (the text format AutoCAD, BricsCAD and most CAD programs save), enough for a site plan:
  * the layers, and the lines, curves, hatches and texts of the model space, in drawing units. Block insertions (symbols of
- * equipment, trees…) are counted per layer but not drawn: they are the material of a later import, not of the plan.
+ * equipment, trees…) are counted per layer and listed apart, with the blocks they draw: `flattenDxf` puts them in place.
  */
 export type DxfPoint = [number, number];
 /** A line of the drawing as points; `fill`: the outline of a hatch, drawn filled. */
@@ -10,7 +10,10 @@ export interface DxfText { layer: string; text: string; at: DxfPoint }
 /** A layer, turned off or frozen in the drawing when `hidden`; `count`: its entities in the model space, blocks included. */
 export interface DxfLayer { name: string; hidden: boolean; count: number }
 /** `units`: the unit the drawing declares ($INSUNITS), 0 when it declares none. */
-export interface DxfDrawing { units: number; layers: DxfLayer[]; shapes: DxfShape[]; texts: DxfText[] }
+export interface DxfDrawing { units: number; layers: DxfLayer[]; shapes: DxfShape[]; texts: DxfText[]; inserts: DxfInsert[]; blocks: Map<string, DxfBlock> }
+/** A block put in the drawing: `rotation` in degrees, counter-clockwise; `columns` × `rows` copies `step` apart. */
+export interface DxfInsert { name: string; layer: string; at: DxfPoint; scale: DxfPoint; rotation: number; mirrored: boolean; columns: number; rows: number; step: DxfPoint }
+export interface DxfBlock { name: string; base: DxfPoint; shapes: DxfShape[]; texts: DxfText[]; inserts: DxfInsert[] }
 
 /** Pieces of a full circle: curves look smooth on a site plan without weighing on it. */
 const CIRCLE_STEPS = 48;
@@ -225,7 +228,8 @@ export function parseDxf(text: string): DxfDrawing {
   }
   if (!codes.length || !values.includes('SECTION')) throw new Error('Fichier DXF illisible : vérifiez qu’il s’agit bien d’un DXF texte.');
   let units = 0, section = '';
-  const layers = new Map<string, DxfLayer>(), shapes: DxfShape[] = [], texts: DxfText[] = [];
+  const layers = new Map<string, DxfLayer>(), model = { shapes: [] as DxfShape[], texts: [] as DxfText[], inserts: [] as DxfInsert[] }, blocks = new Map<string, DxfBlock>();
+  let { shapes, texts, inserts } = model;
   const layer = (name: string) => { let l = layers.get(name); if (!l) layers.set(name, l = { name, hidden: false, count: 0 }); return l; };
   let polyline: { layer: string; closed: boolean; mirrored: boolean; skip: boolean; points: DxfPoint[]; bulges: number[] } | undefined;
   const add = (e: Entity, points: DxfPoint[], closed: boolean, fill = false) => {
@@ -241,6 +245,7 @@ export function parseDxf(text: string): DxfDrawing {
     i = end;
     if (type === 'SECTION') {
       section = e.get(2);
+      ({ shapes, texts, inserts } = model);
       // The header is a list of variables inside the section itself, each named by a group 9.
       if (section === 'HEADER') for (let k = 0; k + 1 < e.length; k++) if (e.code(k) === 9 && e.value(k) === '$INSUNITS') units = Number(e.value(k + 1)) || 0;
       continue;
@@ -251,7 +256,13 @@ export function parseDxf(text: string): DxfDrawing {
       l.hidden = (e.num(70) & 1) === 1 || e.num(62, 7) < 0;
       continue;
     }
-    if (section !== 'ENTITIES') continue;
+    if (section === 'BLOCKS' && type === 'BLOCK') {
+      const block: DxfBlock = { name: e.get(2), base: [e.num(10), e.num(20)], shapes: [], texts: [], inserts: [] };
+      blocks.set(block.name, block); ({ shapes, texts, inserts } = block);
+      continue;
+    }
+    if (section !== 'ENTITIES' && section !== 'BLOCKS') continue;
+    if (type === 'ENDBLK') continue;
     if (type === 'VERTEX') {
       if (polyline && !polyline.skip && !(e.num(70) & 128)) { polyline.points.push([e.num(10), e.num(20)]); polyline.bulges.push(e.num(42)); }
       continue;
@@ -265,11 +276,15 @@ export function parseDxf(text: string): DxfDrawing {
       continue;
     }
     if (e.paper) continue;
-    layer(e.layer).count++;
+    if (section === 'ENTITIES') layer(e.layer).count++;
     if (type === 'POLYLINE') {
       // Meshes and polyface solids are surfaces, not lines of a plan.
       const flags = e.num(70);
       polyline = { layer: e.layer, closed: (flags & 1) === 1, mirrored: e.mirrored, skip: (flags & (16 | 64)) !== 0, points: [], bulges: [] };
+    } else if (type === 'INSERT') {
+      const at: DxfPoint = [e.num(10), e.num(20)];
+      if (e.get(2) && at.every(Number.isFinite)) inserts.push({ name: e.get(2), layer: e.layer, at, scale: [e.num(41, 1) || 1, e.num(42, 1) || 1], rotation: e.num(50), mirrored: e.mirrored,
+        columns: Math.max(1, Math.min(200, e.num(70, 1))), rows: Math.max(1, Math.min(200, e.num(71, 1))), step: [e.num(44), e.num(45)] });
     } else if (type === 'HATCH') {
       for (const path of hatchPaths(e)) add(e, path, true, true);
     } else if (type === 'TEXT' || type === 'MTEXT') {
@@ -282,5 +297,61 @@ export function parseDxf(text: string): DxfDrawing {
       for (const points of shapesOf(e)) add(e, points, e.type === 'CIRCLE' || (e.type === 'LWPOLYLINE' && (e.num(70) & 1) === 1) || (e.type === 'SPLINE' && (e.num(70) & 1) === 1));
     }
   }
-  return { units, layers: [...layers.values()].filter(l => l.count > 0).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)), shapes, texts };
+  return { inserts: model.inserts, blocks, units, layers: [...layers.values()].filter(l => l.count > 0).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)), shapes: model.shapes, texts: model.texts };
+}
+
+/** A block as it stands in the drawing, inside another one or not: the middle of what it draws, its size along its own axes, and its rotation (degrees, counter-clockwise). */
+export interface DxfPlaced { name: string; layer: string; at: DxfPoint; size: DxfPoint; rotation: number }
+/**
+ * The drawing with its blocks put in place: every line and text of the model space, those of the blocks included, and every
+ * block with where it stands. What a block draws on layer 0 goes to the layer the block is on, as CAD programs do.
+ */
+export function flattenDxf(drawing: DxfDrawing, limit = 400000): { shapes: DxfShape[]; texts: DxfText[]; placed: DxfPlaced[] } {
+  const shapes = [...drawing.shapes], texts = [...drawing.texts], placed: DxfPlaced[] = [];
+  type Move = (p: DxfPoint) => DxfPoint;
+  let left = limit;
+  /** What a block draws, in its own coordinates, the blocks inside it included: x and y of two opposite corners. */
+  const boxes = new Map<string, [DxfPoint, DxfPoint] | undefined>();
+  const boxOf = (name: string, depth = 0): [DxfPoint, DxfPoint] | undefined => {
+    if (boxes.has(name)) return boxes.get(name);
+    const block = drawing.blocks.get(name), low: DxfPoint = [Infinity, Infinity], high: DxfPoint = [-Infinity, -Infinity];
+    if (!block || depth > 8) return undefined;
+    const reach = (p: DxfPoint) => { for (const k of [0, 1] as const) { low[k] = Math.min(low[k], p[k]); high[k] = Math.max(high[k], p[k]); } };
+    for (const shape of block.shapes) shape.points.forEach(reach);
+    for (const insert of block.inserts) {
+      const box = boxOf(insert.name, depth + 1), inner = drawing.blocks.get(insert.name); if (!box || !inner) continue;
+      const angle = insert.rotation * Math.PI / 180;
+      for (const x of [box[0][0], box[1][0]]) for (const y of [box[0][1], box[1][1]]) {
+        const u = (x - inner.base[0]) * insert.scale[0], v = (y - inner.base[1]) * insert.scale[1], px = u * Math.cos(angle) - v * Math.sin(angle) + insert.at[0];
+        reach([insert.mirrored ? -px : px, u * Math.sin(angle) + v * Math.cos(angle) + insert.at[1]]);
+      }
+    }
+    const found = high[0] >= low[0] ? [low, high] as [DxfPoint, DxfPoint] : undefined; boxes.set(name, found); return found;
+  };
+  const draw = (insert: DxfInsert, outer: Move, depth: number, layer: string) => {
+    const block = drawing.blocks.get(insert.name);
+    if (!block || depth > 8) return;
+    const angle = insert.rotation * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+    for (let row = 0; row < insert.rows; row++) for (let column = 0; column < insert.columns; column++) {
+      const local: Move = p => [(p[0] - block.base[0]) * insert.scale[0] + column * insert.step[0], (p[1] - block.base[1]) * insert.scale[1] + row * insert.step[1]];
+      const move: Move = p => {
+        const [x, y] = local(p), px = x * cos - y * sin + insert.at[0], py = x * sin + y * cos + insert.at[1];
+        return outer([insert.mirrored ? -px : px, py]);
+      };
+      const own = (name: string) => name === '0' ? layer : name;
+      for (const shape of block.shapes) {
+        if ((left -= shape.points.length) < 0) return;
+        shapes.push({ ...shape, layer: own(shape.layer), points: shape.points.map(move) });
+      }
+      for (const text of block.texts) texts.push({ ...text, layer: own(text.layer), at: move(text.at) });
+      for (const inner of block.inserts) draw(inner, move, depth + 1, own(inner.layer));
+      const box = boxOf(insert.name);
+      if (box && box[1][0] > box[0][0] && box[1][1] > box[0][1] && placed.length < 20000) {
+        const corner = move(box[0]), right = move([box[1][0], box[0][1]]), up = move([box[0][0], box[1][1]]), end = move(box[1]);
+        placed.push({ name: insert.name, layer, at: [(corner[0] + end[0]) / 2, (corner[1] + end[1]) / 2], size: [Math.hypot(right[0] - corner[0], right[1] - corner[1]), Math.hypot(up[0] - corner[0], up[1] - corner[1])], rotation: Math.atan2(right[1] - corner[1], right[0] - corner[0]) * 180 / Math.PI });
+      }
+    }
+  };
+  for (const insert of drawing.inserts) draw(insert, p => p, 0, insert.layer);
+  return { shapes, texts, placed };
 }

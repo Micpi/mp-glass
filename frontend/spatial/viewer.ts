@@ -11,7 +11,7 @@ import { HARegistryReader } from '../ha/client';
 import { discoverLaundryUnits, laundryIsRunning, laundryRemaining, type LaundryUnit } from '../../shared/laundry';
 import type { HAState } from '../../shared/models';
 import { available, brightnessPercent, MPCapabilityEngine } from '../../shared/capabilities';
-import { alignRooms, laundryPlacement, nearestSide, openingPlacement, roomOutline, stackFloors, wallFrame, wallSegments, type OpeningKind, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
+import { alignRooms, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, stackFloors, wallFrame, wallSegments, type OpeningKind, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
 import { mpIcon, type MPIconName } from '../icons';
 import { LanguageController, locale, tr, trText } from '../i18n';
 import type { MessageKey } from '../locales';
@@ -521,7 +521,7 @@ export class MPSpatialViewer extends LitElement {
   /** Doors, windows and players of the floors on screen, and how their covers hang: a change draws them again, the camera staying put. */
   private content() {
     const states=this.hass?.states??{};
-    return JSON.stringify(this.shownFloors.map(f=>f.rooms.map(r=>[r.openings,r.media,r.laundry,this.laundryForRoom(r).map(unit=>unit.key),(r.openings??[]).flatMap(o=>o.entityIds??[]).map(id=>states[id]?.attributes.device_class)])));
+    return JSON.stringify(this.shownFloors.map(f=>f.rooms.map(r=>[r.openings,r.media,r.laundry,r.furniture,this.laundryForRoom(r).map(unit=>unit.key),(r.openings??[]).flatMap(o=>o.entityIds??[]).map(id=>states[id]?.attributes.device_class)])));
   }
   protected async updated(changed: PropertyValues) {
     if(this.engaged&&!this.hintCounted){this.hintCounted=true;countPlanHintUse();}
@@ -593,7 +593,8 @@ export class MPSpatialViewer extends LitElement {
       const openings=floor.rooms.flatMap((room,i)=>this.sceneOpenings(floor,room,roomOutline(aligned[i]!)));
       const media=floor.rooms.flatMap(room=>this.sceneMedia(floor,room));
       const laundry=floor.rooms.flatMap(room=>this.sceneLaundry(floor,room));
-      return {floor:{...floor,rooms:drawn},segments:wallSegments(rooms),openings,media,laundry};
+      const furniture=floor.rooms.flatMap(room=>(room.furniture??[]).map(({kind,at,rotation=0,elevation=0,...size})=>({room:this.roomKey(floor,room),kind,at,rotation,elevation,width:size.width??FURNITURE_SIZES[kind].width,depth:size.depth??FURNITURE_SIZES[kind].depth,height:size.height??FURNITURE_SIZES[kind].height})));
+      return {floor:{...floor,rooms:drawn},segments:wallSegments(rooms),openings,media,laundry,furniture};
     };
     if(!this.scene||!this.currentFloor) return;
     this.drawnGeometry=this.geometry();this.drawnContent=this.content();

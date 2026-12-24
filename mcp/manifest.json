@@ -1,0 +1,18 @@
+{
+  "manifest_version": "0.3",
+  "name": "mp-nexus-plan-3d",
+  "display_name": "MP Nexus – plan 3D",
+  "version": "0.0.0",
+  "description": "Construit le plan 3D MP Nexus d’une maison à partir d’un plan DWG, DXF, PDF ou d’une image, et l’enregistre dans Home Assistant après votre accord.",
+  "long_description": "Donnez un plan à Claude : il en tire les pièces, les portes, les fenêtres et les meubles, signale ce qui n’est pas sûr, montre un aperçu, puis enregistre le plan dans Home Assistant après votre accord et une sauvegarde automatique.",
+  "author": { "name": "Micpi" },
+  "license": "MIT",
+  "server": { "type": "node", "entry_point": "serveur.mjs", "mcp_config": { "command": "node", "args": ["${__dirname}/serveur.mjs"], "env": { "MP_NEXUS_ADRESSE": "${user_config.adresse}", "MP_NEXUS_JETON": "${user_config.jeton}", "MP_NEXUS_NOM": "${user_config.nom}", "MP_NEXUS_PLANS": "${user_config.plans}" } } },
+  "user_config": {
+    "nom": { "type": "string", "title": "Nom de la maison", "description": "Le nom affiché par Claude.", "default": "Maison", "required": false },
+    "adresse": { "type": "string", "title": "Adresse de Home Assistant", "description": "Exemple : http://homeassistant.local:8123", "required": false },
+    "jeton": { "type": "string", "title": "Jeton d’accès longue durée", "description": "Home Assistant → votre profil → Sécurité → Jetons d’accès longue durée. Il reste chiffré sur cet ordinateur.", "sensitive": true, "required": false },
+    "plans": { "type": "directory", "title": "Dossier de vos plans", "description": "Le dossier où vous déposez les plans DWG, DXF, PDF ou images.", "required": false }
+  },
+  "compatibility": { "runtimes": { "node": ">=20.0.0" } }
+}

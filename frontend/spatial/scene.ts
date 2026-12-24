@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
+import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
+import { furnitureParts } from '../../shared/furniture';
 import type { CoverStyle, RoomAmbient } from '../../shared/spatial-state';
 
 /**
@@ -50,8 +51,10 @@ export interface SceneOpening { key:string; room:string; kind:OpeningKind; cente
 export interface SceneMedia { key:string; room:string; kind:MediaKind; at:Point; facing:Point }
 /** A washing machine, positioned automatically in its room and shown when the laundry ambiance is selected. */
 export interface SceneLaundry { key:string; room:string; at:Point; running:boolean; kind:'washer'|'dryer'; rotation:number; elevation:number; width:number; height:number; depth:number }
+/** A piece of furniture, its sizes known; it dresses the plan without answering to touch. */
+export interface SceneFurniture { room:string; kind:FurnitureKind; at:Point; rotation:number; elevation:number; width:number; depth:number; height:number }
 /** A floor to draw at its elevation, with its walls, doors and windows, televisions, speakers and laundry appliances. Room ids must be unique across the floors drawn together. */
-export interface SceneLevel { floor:SpatialFloor; segments:WallSegment[]; openings?:SceneOpening[]; media?:SceneMedia[]; laundry?:SceneLaundry[] }
+export interface SceneLevel { floor:SpatialFloor; segments:WallSegment[]; openings?:SceneOpening[]; media?:SceneMedia[]; laundry?:SceneLaundry[]; furniture?:SceneFurniture[] }
 /** A door or window open (its contact sensor says so), and how much of it each cover hides, 0 open to 1 closed, undefined unknown. */
 export interface OpeningState { open:boolean; covers:Record<string,number|undefined> }
 export interface MediaState { on:boolean; playing:boolean }
@@ -527,6 +530,27 @@ export class SpatialScene {
     for(const x of [-.2,.2]){const foot=new T.Mesh(new T.BoxGeometry(.08,.06,.1),new T.MeshBasicMaterial({color:0x607271}));foot.position.set(x,.02,0);root.add(foot);}
     this.laundryParts.set(item.key,{room:item.room,root,drum,lamp,running:item.running});
   }
+  /** Furniture as quiet volumes of tinted glass with a fine edge: it tells the use of a room and lets its light come through. */
+  private addFurniture(group:T.Group,floor:SpatialFloor,items:SceneFurniture[]){
+    if(!items.length)return;
+    const edges:number[][]=[],faces:number[]=[];
+    for(const item of items){
+      const angle=item.rotation*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle),foot=floor.elevation+item.elevation+.012;
+      const place=(x:number,y:number,z:number)=>[item.at[0]+x*cos-z*sin,foot+y,item.at[1]+x*sin+z*cos];
+      for(const ring of furnitureParts(item)){
+        const low=ring.points.map(([x,z])=>place(x,ring.from,z)),high=ring.points.map(([x,z])=>place(x,ring.to,z)),n=low.length,middle=place(ring.points.reduce((s,p)=>s+p[0],0)/n,ring.to,ring.points.reduce((s,p)=>s+p[1],0)/n);
+        for(let i=0;i<n;i++){
+          const j=(i+1)%n;
+          faces.push(...low[i]!,...low[j]!,...high[j]!,...low[i]!,...high[j]!,...high[i]!,...middle,...high[i]!,...high[j]!);
+          edges.push(high[i]!,high[j]!);
+          if(n<=6)edges.push(low[i]!,high[i]!,low[i]!,low[j]!);
+        }
+      }
+    }
+    const mesh=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(faces,3)),new T.MeshBasicMaterial({color:0xa9c6dc,transparent:true,opacity:.13,side:T.DoubleSide,depthWrite:false}));
+    const lines=strokes(edges,new T.LineBasicMaterial({color:0xd6e8f5,transparent:true,opacity:.42,depthWrite:false}));
+    mesh.renderOrder=2;lines.renderOrder=2;mesh.userData.furniture=true;group.add(mesh,lines);
+  }
   /** The drum is the only continuously animated part, and runs only while a visible machine is active. */
   private spinLaundry=(time:number)=>{
     this.laundryFrame=0;
@@ -659,7 +683,7 @@ export class SpatialScene {
     for(const [key,parts] of this.laundryParts){parts.running=!!this.laundryStates.get(key)?.running;parts.lamp.color.setHex(parts.running?0x7aefd0:0x8aa5a3);}
     this.scheduleLaundry();
   }
-  private addLevel({floor,segments:walls,openings=[],media=[],laundry=[]}:SceneLevel,stacked:boolean) {
+  private addLevel({floor,segments:walls,openings=[],media=[],laundry=[],furniture=[]}:SceneLevel,stacked:boolean) {
     const group=new T.Group();this.group.add(group);
     this.addWalls(group,floor,walls);
     // The house overview keeps only the floor plates and shallow walls. Fixtures return inside a floor.
@@ -668,6 +692,7 @@ export class SpatialScene {
       for(const opening of openings)this.addOpening(group,floor,opening);
       for(const item of media)this.addMedia(group,floor,item);
       for(const item of laundry)this.addLaundry(group,floor,item);
+      this.addFurniture(group,floor,furniture);
     }
     if(stacked)this.addStack(group,floor);
   }

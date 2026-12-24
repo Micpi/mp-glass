@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 /**
  * The only supported way to publish MP Nexus: it refuses every shape of the mistake that shipped 0.11.2 to 0.11.8 with
@@ -65,6 +65,12 @@ ok(`origin/main is at ${head.slice(0, 7)}`);
 // 6. Tag that exact sha, never "main" and never gh's own default.
 gh('release', 'create', tag, '--target', head, '--title', `MP Nexus ${version} - ${title}`, '--notes', notes);
 ok(`release ${tag} created`);
+
+// The extension that lets Claude build the 3D plan goes with the release it was built from; without it the release still stands.
+try {
+  execFileSync(process.execPath, ['mcp/construire.mjs', '--mcpb'], { stdio: 'inherit' });
+  for (const file of (await readdir('mcp')).filter(name => name.endsWith('.mcpb'))) { gh('release', 'upload', tag, `mcp/${file}`, '--clobber'); ok(`${file} attached to ${tag}`); }
+} catch (error) { console.error(`! the Claude extension was not attached: ${error.message}`); process.exitCode = 1; }
 
 // 7. Verify what GitHub actually serves: the tag's commit, and the version inside the released const.py.
 const tagged = JSON.parse(gh('api', `repos/{owner}/{repo}/git/ref/tags/${tag}`)).object.sha;

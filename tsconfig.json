@@ -6,5 +6,5 @@
     "resolveJsonModule": true, "esModuleInterop": true, "skipLibCheck": true,
     "noEmit": true, "types": ["node"]
   },
-  "include": ["shared", "frontend", "tests", "demo", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["shared", "frontend", "tests", "demo", "mcp", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

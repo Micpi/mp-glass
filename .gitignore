@@ -19,3 +19,6 @@ spatial-options.json
 
 .ai/
 .claude/
+
+mcp/dist/
+mcp/*.mcpb

@@ -1,4 +1,4 @@
-import { examplePlan } from '../shared/spatial';
+import { examplePlan, parseSpatial } from '../shared/spatial';
 import '../frontend/index';
 import { home } from '../tests/fixtures';
 import { MPDiscoveryEngine } from '../shared/discovery';
@@ -61,6 +61,8 @@ else if(spatial) {
       room('room-3','Salle d’eau',10,0,3,4),room('room-4','Palier',0,4,6,4,['light.palier']),room('room-5','Bureau',6,4,7,4),
     ]});
   }
+  // With ?plan, the plan this tab keeps under that key: what the MCP tool built, drawn by the real 3D plan.
+  if(params.has('plan')){const kept=sessionStorage.getItem('mp-glass-demo-plan');if(kept)project.spatial=parseSpatial(JSON.parse(kept));}
   // With ?spatial&houses, a domain: the house above becomes the main house, beside a guest house of one floor.
   if(params.has('houses')){
     const room=(id:string,name:string,x:number,z:number,w:number,d:number)=>({id,name,polygon:[[x,z],[x+w,z],[x+w,z+d],[x,z+d]] as [number,number][]});

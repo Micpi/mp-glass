@@ -26,7 +26,33 @@ export function laundryPlacement(room:SpatialRoom,item:SpatialLaundry):{at:Point
   if(parent){const base=laundryPlacement(room,parent);return {...base,elevation:base.elevation+(parent.height??.85)};}
   return {at:item.at,rotation:item.rotation??0,elevation:item.elevation??0};
 }
-export interface SpatialRoom { id: string; name: string; polygon: Point[]; arcs?: number[]; areaId?: string; sauna?: boolean; entityIds?: string[]; openings?: SpatialOpening[]; media?: SpatialMedia[]; laundry?: SpatialLaundry[] }
+export type FurnitureKind = 'bed' | 'sofa' | 'armchair' | 'chair' | 'table' | 'round_table' | 'coffee_table' | 'desk' | 'wardrobe' | 'shelf' | 'worktop' | 'sink' | 'hob' | 'fridge' | 'toilet' | 'basin' | 'shower' | 'bath' | 'fireplace' | 'stairs' | 'plant' | 'other';
+/**
+ * A piece of furniture or a sanitary fitting, its middle at `at` in metres like the room's corners. `width` runs along x and
+ * `depth` along y before it turns by `rotation` degrees, clockwise on the plan; its back is on the side of negative y.
+ * Without a size, the usual one of its kind (`FURNITURE_SIZES`). `elevation`: height of its foot above the floor.
+ */
+export interface SpatialFurniture { id: string; kind: FurnitureKind; at: Point; name?: string; rotation?: number; elevation?: number; width?: number; depth?: number; height?: number }
+/** Usual width, depth and height of each kind, in metres. */
+export const FURNITURE_SIZES: Record<FurnitureKind, { width: number; depth: number; height: number }> = {
+  bed: { width: 1.6, depth: 2, height: .5 }, sofa: { width: 2.1, depth: .95, height: .8 }, armchair: { width: .85, depth: .85, height: .8 },
+  chair: { width: .45, depth: .5, height: .85 }, table: { width: 1.8, depth: .9, height: .75 }, round_table: { width: 1.2, depth: 1.2, height: .75 },
+  coffee_table: { width: 1.1, depth: .6, height: .4 }, desk: { width: 1.4, depth: .7, height: .75 }, wardrobe: { width: 1.6, depth: .6, height: 2.1 },
+  shelf: { width: .9, depth: .35, height: 1.8 }, worktop: { width: 2.4, depth: .62, height: .9 }, sink: { width: .8, depth: .6, height: .9 },
+  hob: { width: .6, depth: .6, height: .9 }, fridge: { width: .6, depth: .65, height: 1.85 }, toilet: { width: .38, depth: .65, height: .42 },
+  basin: { width: .6, depth: .48, height: .85 }, shower: { width: .9, depth: .9, height: 2 }, bath: { width: 1.7, depth: .75, height: .56 },
+  fireplace: { width: 1.2, depth: .5, height: 1.1 }, stairs: { width: .9, depth: 3, height: 2.6 }, plant: { width: .5, depth: .5, height: 1.2 },
+  other: { width: .8, depth: .6, height: .8 },
+};
+export const FURNITURE_KINDS = Object.keys(FURNITURE_SIZES) as FurnitureKind[];
+export const MAX_FURNITURE = 60;
+/** Corners of a piece of furniture on the floor, from its back left one, turned as it stands. */
+export function furnitureCorners(item: SpatialFurniture): Point[] {
+  const size = FURNITURE_SIZES[item.kind], w = (item.width ?? size.width) / 2, d = (item.depth ?? size.depth) / 2, angle = (item.rotation ?? 0) * Math.PI / 180;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return ([[-w, -d], [w, -d], [w, d], [-w, d]] as Point[]).map(([x, y]) => [item.at[0] + x * cos - y * sin, item.at[1] + x * sin + y * cos]);
+}
+export interface SpatialRoom { id: string; name: string; polygon: Point[]; arcs?: number[]; areaId?: string; sauna?: boolean; entityIds?: string[]; openings?: SpatialOpening[]; media?: SpatialMedia[]; laundry?: SpatialLaundry[]; furniture?: SpatialFurniture[] }
 /**
  * The plan a level was drawn from, kept in Home Assistant under `id` to be shown under its rooms in the Studio: its size in
  * pixels, and where it lies, pixel = metre / scale + origin.
@@ -266,6 +292,7 @@ function validFixtures(room: SpatialRoom): boolean {
     if (media.has(item.id)) return false;
     media.add(item.id);
   }
+  if (new Set((room.furniture ?? []).map(item => item.id)).size !== (room.furniture ?? []).length) return false;
   const laundry=new Map((room.laundry??[]).map(item=>[item.id,item]));
   if(laundry.size!==(room.laundry??[]).length)return false;
   for(const item of laundry.values()){
@@ -434,7 +461,7 @@ export function stackFloors(floors: SpatialFloor[]): SpatialFloor[] {
     if (!dx && !dy) return floor;
     // Televisions and speakers move with their room.
     const move = ([x, y]: Point): Point => [x + dx, y + dy];
-    return { ...floor, rooms: floor.rooms.map(room => ({ ...room, polygon: room.polygon.map(move), ...(room.laundry ? {laundry:room.laundry.map(item=>({...item,at:move(item.at)}))} : {}), ...(room.media ? { media: room.media.map(item => ({ ...item, at: move(item.at) })) } : {}) })) };
+    return { ...floor, rooms: floor.rooms.map(room => ({ ...room, polygon: room.polygon.map(move), ...(room.furniture ? { furniture: room.furniture.map(item => ({ ...item, at: move(item.at) })) } : {}), ...(room.laundry ? {laundry:room.laundry.map(item=>({...item,at:move(item.at)}))} : {}), ...(room.media ? { media: room.media.map(item => ({ ...item, at: move(item.at) })) } : {}) })) };
   });
   // The house as it now stands, floors centred: what the stack takes up on screen, and so how far apart its floors sit.
   const points = centred.flatMap(f => f.rooms.flatMap(r => roomOutline(r))), xs = points.map(p => p[0]), ys = points.map(p => p[1]);

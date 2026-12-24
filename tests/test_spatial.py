@@ -52,6 +52,18 @@ class GeometryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 project.validate_project(project.load_validator(), value)
 
+    def test_furniture_is_checked_with_the_plan(self):
+        plan = server.normalize_result(RESULT)["plan"]
+        sofa = {"id": "sofa", "kind": "sofa", "at": [1, 1], "rotation": 90, "width": 2.2}
+        value = project.default_project() | {"spatial": plan}
+        plan["floors"][0]["rooms"][0]["furniture"] = [sofa]
+        self.assertEqual(project.validate_project(project.load_validator(), value)["spatial"]["floors"][0]["rooms"][0]["furniture"], [sofa])
+        for bad in ([sofa, dict(sofa)], [sofa | {"kind": "piano"}], [sofa | {"width": 40}], [sofa | {"entityId": "light.a"}]):
+            broken = deepcopy(value)
+            broken["spatial"]["floors"][0]["rooms"][0]["furniture"] = bad
+            with self.assertRaises(Exception):
+                project.validate_project(project.load_validator(), broken)
+
     def test_doors_windows_and_players_are_checked_with_the_plan(self):
         plan = server.normalize_result(RESULT)["plan"]
         room = plan["floors"][0]["rooms"][0]

@@ -114,9 +114,12 @@ def valid_ring(points, arcs=None):
 
 
 def valid_fixtures(room):
-    """Doors and windows on sides the room has, doors, windows, televisions and speakers each with an ID used once."""
+    """Doors and windows on sides the room has, doors, windows, televisions, speakers and furniture each with an ID used once."""
     openings = [opening["id"] for opening in room.get("openings", [])]
     media = [item["id"] for item in room.get("media", [])]
+    furniture = [item["id"] for item in room.get("furniture", [])]
+    if len(set(furniture)) != len(furniture):
+        return False
     laundry = {item["id"]: item for item in room.get("laundry", [])}
     if len(laundry) != len(room.get("laundry", [])):
         return False

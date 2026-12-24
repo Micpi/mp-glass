@@ -267,6 +267,7 @@ export function rebuildLevel(draft: LevelDraft, zones: readonly LevelZone[], fre
     }
     if (before?.media?.length) room.media = follow(before, room, before.media);
     if (before?.laundry?.length) room.laundry=follow(before,room,before.laundry);
+    if (before?.furniture?.length) room.furniture = follow(before, room, before.furniture);
     next.push({ zone, room });
   }
   const result = next.map(n => n.room);

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "lint": "eslint shared frontend tests --max-warnings 0",
+    "lint": "eslint shared frontend tests mcp/src --max-warnings 0",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "release": "node scripts/release.mjs"
   },
@@ -24,15 +24,20 @@
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@jitsi/rnnoise-wasm": "^0.2.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@napi-rs/canvas": "^1.2.1",
     "@playwright/test": "^1.56.1",
     "@types/node": "^24.10.1",
     "@types/qrcode": "^1.5.6",
     "@types/three": "^0.186.0",
+    "@types/ws": "^8.18.2",
     "eslint": "^9.39.1",
     "qrcode": "^1.5.4",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.48.0",
     "vite": "^7.2.4",
-    "vitest": "^4.0.14"
+    "vitest": "^4.0.14",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
   }
 }

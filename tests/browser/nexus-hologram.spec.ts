@@ -67,3 +67,79 @@ test('floors, rooms and equipment stay within reach in the hologram', async ({ p
   const box = (await popup.boundingBox())!;
   expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThanOrEqual(1);
 });
+
+type Call = { domain: string; service: string; data: Record<string, unknown> };
+/** Two dimmable lamps in the kitchen, one brighter than the other, and every light command noted down. */
+const twoLamps = (page: Page, refuse = false) => nexus(page).evaluate((element, refuse) => {
+  type State = { entity_id: string; state: string; attributes: Record<string, unknown> };
+  const view = element as HTMLElement & { hass: { states: Record<string, State>; callService: (d: string, s: string, data: Record<string, unknown>) => Promise<void> } };
+  const calls: Call[] = []; (window as unknown as { lamps: Call[] }).lamps = calls;
+  const lamp = (id: string, name: string, brightness: number) => ({ entity_id: id, state: 'on', attributes: { friendly_name: name, supported_color_modes: ['brightness'], color_mode: 'brightness', brightness } });
+  view.hass = { ...view.hass, states: { ...view.hass.states, 'light.circuit_1': lamp('light.circuit_1', 'Plafonnier', 204), 'light.circuit_2': lamp('light.circuit_2', 'Plan de travail', 102) },
+    callService: async (domain, service, data) => {
+      calls.push({ domain, service, data });
+      if (refuse) throw new Error('refused');
+      const states = { ...view.hass.states };
+      for (const id of [data.entity_id].flat() as string[]) states[id] = { ...states[id]!, state: service === 'turn_on' ? 'on' : 'off', attributes: { ...states[id]!.attributes, ...(data.brightness_pct ? { brightness: Math.round(Number(data.brightness_pct) * 2.55) } : {}) } };
+      view.hass = { ...view.hass, states };
+    } };
+}, refuse);
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { lamps: Call[] }).lamps);
+const openLamps = async (page: Page) => {
+  await viewer(page).locator('.room-marker[data-room="kitchen"] .ambient-peek').evaluate(el => (el as HTMLElement).click());
+  const popup = viewer(page).getByRole('dialog', { name: 'Informations de Lumières', exact: true });
+  await expect(popup).toBeVisible();
+  return popup;
+};
+
+for (const [width, height] of [[1440, 900], [820, 1180], [390, 844]] as const) {
+  test(`each lamp of a room has its own brightness, and the room moves them together, at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await choose(page);
+    await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+    await twoLamps(page);
+    const popup = await openLamps(page);
+    const ceiling = popup.getByRole('slider', { name: 'Luminosité Plafonnier' }), counter = popup.getByRole('slider', { name: 'Luminosité Plan de travail' }), room = popup.getByRole('slider', { name: 'Luminosité Cuisine' });
+    await expect(ceiling).toHaveValue('80'); await expect(counter).toHaveValue('40'); await expect(room).toHaveValue('80');
+    await counter.fill('20');
+    await expect.poll(() => sent(page)).toEqual([{ domain: 'light', service: 'turn_on', data: { brightness_pct: 20, entity_id: 'light.circuit_2' } }]);
+    await expect(ceiling).toHaveValue('80');
+    await room.fill('40');
+    await expect.poll(async () => (await sent(page)).slice(1)).toEqual([
+      { domain: 'light', service: 'turn_on', data: { brightness_pct: 40, entity_id: 'light.circuit_1' } },
+      { domain: 'light', service: 'turn_on', data: { brightness_pct: 10, entity_id: 'light.circuit_2' } },
+    ]);
+    await expect(ceiling).toHaveValue('40'); await expect(counter).toHaveValue('10');
+    await room.fill('0');
+    await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ domain: 'light', service: 'turn_off', data: { entity_id: ['light.circuit_1', 'light.circuit_2'] } });
+    await expect(popup.getByRole('switch', { name: 'Allumer Plafonnier' })).toHaveAttribute('aria-checked', 'false');
+    await popup.getByRole('switch', { name: 'Allumer Plafonnier' }).click();
+    await expect.poll(async () => (await sent(page)).at(-1)).toMatchObject({ service: 'turn_on', data: { entity_id: 'light.circuit_1' } });
+    expect(await popup.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}
+
+test('a refused brightness goes back to the real one', async ({ page }) => {
+  await page.goto('/?spatial&v2');
+  await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+  await twoLamps(page, true);
+  const popup = await openLamps(page), ceiling = popup.getByRole('slider', { name: 'Luminosité Plafonnier' });
+  await ceiling.fill('30');
+  await expect.poll(async () => (await sent(page)).length).toBe(1);
+  await expect(ceiling).toHaveValue('80');
+});
+
+test('the climate of the hologram names the heat and the cool air at work, the usual plan does not', async ({ page }) => {
+  await page.goto('/?spatial&v2');
+  const climate = () => nexus(page).locator('.layers').getByRole('button', { name: 'Climat' });
+  await climate().click();
+  await expect(viewer(page).locator('.legend')).toContainText('18–21');
+  await expect(viewer(page).locator('.legend .ring')).toHaveCount(0);
+  await choose(page);
+  await page.reload();
+  await climate().click();
+  await expect(viewer(page).locator('.legend .ring')).toHaveCount(2);
+  await expect(viewer(page).locator('.legend')).toContainText('Chauffage');
+  await expect(viewer(page).locator('.legend')).toContainText('Climatisation');
+});

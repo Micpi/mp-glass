@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.69.0 — Halos de température et réglage lampe par lampe
+
+- **Climat, dans la maison en hologramme.** Le halo de chaque pièce passe en douceur du bleu au vert, à l’ambre puis au rouge, au lieu de changer d’un coup à 18, 21 et 24 °C. Quand une pièce chauffe ou se rafraîchit, une lueur part lentement de ses murs ; la légende la nomme. Elle n’apparaît que si le thermostat indique ce qu’il fait (`hvac_action`).
+- **Animations.** La lueur reste immobile si « Effets animés » est coupé ou si l’appareil demande moins d’animations. Quand rien ne chauffe, le plan ne se redessine pas.
+- **Lumières, lampe par lampe.** L’icône d’ampoule d’une pièce, sur le plan, ouvre maintenant ses lampes avec un interrupteur et un curseur de luminosité chacune. « Toute la pièce » les règle ensemble et garde leurs écarts. Une lampe qui ne varie pas n’a que son interrupteur. Ce panneau change aussi dans l’affichage habituel.
+- **Halo des lumières.** Dans l’hologramme, chaque lampe compte dans la lumière de sa pièce : en baisser une se voit. Le plan ne connaît pas l’emplacement des lampes, le halo reste donc au centre de la pièce.
+- **Affichage habituel.** Ses couleurs et ses halos ne changent pas.
+- **Validation.** Essais automatiques sur ordinateur, tablette et téléphone, et maison de démonstration. Pas encore validé sur une maison réelle.
+
 ## 0.68.0 — La maison en hologramme, en option
 
 - **Nouveau style du plan.** Dans Plus → Personnaliser, « Maison en hologramme » fait flotter la maison sur la photo : le grand panneau de l’accueil disparaît et un verre dépoli sans bord, aux proportions du plan, se fond dans l’image. La maison repose sur un fin disque gradué, et les murs d’une pièce éclairée prennent un peu de sa lumière.

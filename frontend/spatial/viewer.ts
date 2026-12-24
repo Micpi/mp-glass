@@ -2,6 +2,7 @@ import { tally } from '../../shared/readings';
 import { countText, missingText } from '../readings';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
+import { live } from 'lit/directives/live.js';
 import './room-thermostat';
 import { ambientEquipmentIds, equipmentReadings, filterEquipmentIds, mergeEquipmentEntries, type EquipmentEntry } from './equipment';
 import { climateAppearance, roomClimateAppearance, type ClimateAppearance } from './climate';
@@ -21,7 +22,7 @@ import type { CameraView, LaundryState, LevelProjection, MediaState, OpeningStat
 import { hasNearby, placeNearby, type NearbyKind, type PlacedDevice } from '../../shared/nearby';
 import { chosenDevices, inAudience, PresenceFollower, presences, presenceSettings, type Presence, type PresenceConfig, type PresenceSettings, type ScreenPresence } from '../../shared/presence';
 import { isSaunaRoom, isSaunaThermostat, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
-import { canCover, canMedia, coverClosed, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, roomAmbient, roomEntityIds, roomContacts, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
+import { canCover, canMedia, coverClosed, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, hologramAmbient, roomAmbient, roomFlow, roomEntityIds, roomContacts, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 
 interface EquipmentInfo { name:string;room:SpatialRoom;icon:MPIconName;entityIds:string[];laundry?:boolean;group?:PlanMode;items?:EquipmentEntry[];climate?:ClimateAppearance }
 interface Device { id:string; kind:Kind; name:string; ready:boolean; switchable:boolean; on:boolean; detail:string; value?:string; numeric?:number; percent?:number; dimmable:boolean; mode?:string }
@@ -113,7 +114,7 @@ const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
 export class MPSpatialViewer extends LitElement {
-  static properties = { plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
+  static properties = { plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -197,6 +198,11 @@ export class MPSpatialViewer extends LitElement {
     .equipment-popup button{font:inherit;cursor:pointer;color:inherit}.equipment-popup header .close{display:grid;place-items:center;flex:none;width:38px;height:38px;min-height:38px;padding:0;border-radius:calc(var(--mp-radius,22px) * 14 / 22);border:1px solid var(--mp-control-border,rgba(213,234,255,.14));background:rgba(197,220,243,.1);color:#dbe8f5}.equipment-popup header .close:hover{background:rgba(197,220,243,.16)}
     .equipment-popup .ambient-summary{margin:0 0 12px;color:var(--mp-text-secondary,#aebfd0);font-size:12px}.equipment-popup .ambient-list{border:1px solid var(--mp-control-border,rgba(213,234,255,.12));border-radius:calc(var(--mp-radius,22px) * 18 / 22);background:var(--mp-control-background,rgba(8,28,48,.42));padding:0 12px}
     .equipment-popup .ambient-item{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:10px 0;border:0;border-bottom:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:transparent;text-align:left}.equipment-popup .ambient-item:last-of-type{border-bottom:0}.equipment-popup .ambient-item:hover,.equipment-popup .ambient-item:focus-visible{background:var(--mp-control-hover,rgba(255,255,255,.05))}.equipment-popup .equipment-copy{flex:1;min-width:0;display:grid;gap:4px}.equipment-popup .ambient-item strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+    /* A lamp in the list: what it is, its switch, then its brightness on the whole width. */
+    .equipment-popup .lamp{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--mp-control-border,rgba(213,234,255,.12))}.equipment-popup .lamp:last-of-type{border-bottom:0}.equipment-popup .lamp .ambient-item{border:0}
+    .equipment-popup .lamp .dim,.equipment-popup .lamp-room{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;color:#ffe08a;font-size:13px}.equipment-popup .lamp .dim{grid-column:1/-1;margin:0 0 6px 11px}.equipment-popup .lamp-room{margin:0 0 14px;padding:0 12px}
+    .equipment-popup :is(.lamp,.lamp-room) input{width:100%;min-width:0;height:40px;margin:0;accent-color:#ffc95c;cursor:pointer;touch-action:pan-y}.equipment-popup :is(.lamp,.lamp-room) output{min-width:46px;text-align:right;color:#dfe9f3;font-variant-numeric:tabular-nums}
+    .equipment-popup .lamp-room b{color:#f7fbff;font-weight:600}
     .equipment-popup .equipment-search{width:100%;box-sizing:border-box;min-height:44px;margin:0 0 12px;padding:0 14px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));border-radius:calc(var(--mp-radius,22px) * 14 / 22);background:var(--mp-control-background,rgba(8,28,48,.42));color:inherit;font:inherit}.equipment-popup .equipment-search::placeholder{color:var(--mp-text-secondary,#aebfd0)}
     .equipment-popup .equipment-back{display:flex;align-items:center;gap:8px;min-height:42px;margin:0 0 10px;padding:0;border:0;background:transparent;color:var(--mp-accent,#69b7ff);font-size:13px}
     .equipment-popup .equipment-summary{margin:12px 0 18px;font-size:13px}.equipment-popup .equipment-summary>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--mp-control-border,rgba(213,234,255,.12))}.equipment-popup dt{color:var(--mp-text-secondary,#aebfd0)}.equipment-popup dd{margin:0;text-align:right;overflow-wrap:anywhere;font-weight:600}
@@ -210,7 +216,7 @@ export class MPSpatialViewer extends LitElement {
     /* Three ambiances or more on a phone: the one shown keeps its name, the others their icon. */
     @container (max-width:479px){.modes.many button:not([aria-pressed=true]){padding:7px 9px}.modes.many button:not([aria-pressed=true]) .label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
     .legend{position:absolute;bottom:62px;left:12px;right:62px;color:#cde0eb;font-size:10px;pointer-events:none}
-    .legend b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px}.legend span{margin-right:8px;white-space:nowrap}
+    .legend b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px}.legend b.ring{box-sizing:border-box;border:2px solid}.legend span{margin-right:8px;white-space:nowrap}
     .cover-controls{grid-column:1/-1;display:flex;gap:6px;align-items:center;padding:4px 8px 8px}.cover-controls button{border:1px solid var(--line);border-radius:calc(var(--mp-radius,22px) * 9 / 22);background:#14354d;min-width:38px;min-height:36px}
     .cover-controls label{flex:1;min-width:0;display:flex;align-items:center;gap:8px}.cover-controls output{font-size:11px;white-space:nowrap}
     .labels i{width:7px;height:7px;flex:0 0 auto;border-radius:50%;background:var(--warm);box-shadow:0 0 10px #ffc53d}
@@ -358,6 +364,10 @@ export class MPSpatialViewer extends LitElement {
   palette: PlanPalette = DEFAULT_PALETTE;
   /** The house as a hologram: light added to the photo, a graduated disc under it, and glass without an edge behind it. */
   hologram = false;
+  /** Without animated effects, as the person chose. */
+  calm = false;
+  /** Levels asked for on the sliders of the lamps, kept until Home Assistant reports them. */
+  private lampDrafts:ReadonlyMap<string,number> = new Map();
   /** Ambiances the person keeps off the plan; the lights are always offered. */
   hiddenLayers: readonly PlanMode[] = [];
   /** Entities the person keeps out of MP Nexus: a washing machine among them is neither drawn nor counted. */
@@ -553,7 +563,8 @@ export class MPSpatialViewer extends LitElement {
       const floors=this.shownFloors,mode=this.planMode(floors),states=this.hass?.states??{};
       const rooms=floors.flatMap(f=>f.rooms.map(r=>[this.roomKey(f,r),r] as const));
       const recoloured=this.scene.setColors({selected:this.palette.selected,room:this.palette.room,house:this.palette.house});
-      const styled=this.scene.highlight(this.room?.id??'',new Map(rooms.map(([key,r])=>{const laundry=this.laundryForRoom(r);return [key,roomAmbient(r,states,mode,this.temperatureUnit,laundry.length?laundry.some(unit=>this.laundryInfo(unit).running):undefined,this.palette)];})),this.stacked?this.opening||this.pointed:'');
+      this.scene.setFlowMotion(!this.calm);
+      const styled=this.scene.highlight(this.room?.id??'',new Map(rooms.map(([key,r])=>{const laundry=this.laundryForRoom(r);return [key,(this.hologram?hologramAmbient:roomAmbient)(r,states,mode,this.temperatureUnit,laundry.length?laundry.some(unit=>this.laundryInfo(unit).running):undefined,this.palette)];})),this.stacked?this.opening||this.pointed:'');
       this.scene.setLaundryMode(mode==='laundry');
       const devices=this.placedDevices,held=new Map<string,number>(),look=this.presenceLook;
       const beacons=this.scene.setBeacons(devices.map(d=>{const room=this.roomKey(d.floor,d.room),slot=held.get(room)??0;held.set(room,slot+1);return {key:look.masked?this.maskedKey(d.key):d.key,room,slot,count:devices.filter(o=>o.room===d.room).length,color:look.masked?MASKED_TONE:d.tone,opacity:look.opacity*(d.stale?.5:1)};}),look.motion);
@@ -1057,7 +1068,8 @@ export class MPSpatialViewer extends LitElement {
   render() {
     const floor=this.currentFloor,room=this.room,plan=this.plan;
     if(!floor||!plan) return html`<div class="empty">${tr('Ajoutez votre plan dans Studio → Plan 3D.')}</div>`;
-    const stacked=this.stacked,floors=this.shownFloors,lit=this.litRooms(floor),modes=this.modes(floors),mode=this.planMode(floors),legend=legends(this.palette)[mode];
+    const stacked=this.stacked,floors=this.shownFloors,lit=this.litRooms(floor),modes=this.modes(floors),mode=this.planMode(floors),flows=this.hologram&&mode==='climate'?new Set(floors.flatMap(f=>f.rooms).map(r=>roomFlow(r,this.hass?.states??{}))):undefined,
+      legend=flows?[...legends(this.palette).climate!,...flows.has(1)?[[this.palette.hot,'Chauffage']]:[],...flows.has(-1)?[[this.palette.cold,'Climatisation']]:[]] as [string,string][]:legends(this.palette)[mode];
     // From above, the floors of the whole house would hide one another.
     const top=stacked?nothing:html`<button aria-label=${tr('Vue de dessus')} title=${tr('Vue de dessus')} aria-pressed=${this.topView} @click=${this.toggleTop}>${mpIcon('plan',18)}</button>`;
     return html`<div class="layout">
@@ -1068,7 +1080,7 @@ export class MPSpatialViewer extends LitElement {
         ${this.equipmentPopup()}
         <div class="labels">${stacked?plan.floors.map(f=>this.levelLabel(f,mode)):floor.rooms.map(r=>this.planLabel(r,lit.has(r.id)&&mode==='lights',mode))}${this.placedDevices.map(d=>this.beaconBubble(d))}</div>
         ${this.preview||modes.length<2?nothing:html`<div class=${`modes glass ${modes.length>2?'many':''}`} role="group" aria-label=${tr('Ambiance du plan')}>${modes.map(m=>html`<button aria-pressed=${m.mode===mode} title=${tr(m.label)} @click=${()=>{this.mode=m.mode;this.engaged=true;}}>${mpIcon(m.icon,14)}<span class="label">${tr(m.label)}</span></button>`)}</div>
-          ${legend?html`<div class="legend">${legend.map(([color,text])=>html`<span><b style=${`background:${color}`}></b>${trText(text)}</span>`)}</div>`:nothing}`}
+          ${legend?html`<div class="legend">${legend.map(([color,text],i)=>html`<span><b class=${flows&&i>3?'ring':''} style=${flows&&i>3?`border-color:${color}`:`background:${color}`}></b>${trText(text)}</span>`)}</div>`:nothing}`}
         ${plan.floors.length>1
           ? html`<div class="floors glass" role="group" aria-label=${tr('Niveau affiché')}>${this.preview?nothing:html`<button aria-pressed=${stacked} aria-label=${tr('Tous les niveaux')} title=${tr('Tous les niveaux')} @click=${this.showHouse}>${mpIcon('layers',14)}${tr('Tous')}</button>`}${plan.floors.map(f=>html`<button aria-pressed=${!stacked&&f.id===floor.id} @click=${()=>this.openFloor(f.id)}>${f.name}</button>`)}</div>`
           : html`<div class="floor-tag glass">${mpIcon('rooms',13)}<span>${floor.name}</span></div>`}
@@ -1108,7 +1120,7 @@ export class MPSpatialViewer extends LitElement {
     </div>
     ${this.detailWindow()}`;
   }
-  private closeEquipment=()=>{this.renderRoot.querySelector<HTMLDialogElement>('dialog.equipment-popup')?.close();this.equipment=undefined;this.equipmentReturn=undefined;this.equipmentFilter='';this.scene?.dismissEquipment();};
+  private closeEquipment=()=>{this.renderRoot.querySelector<HTMLDialogElement>('dialog.equipment-popup')?.close();this.equipment=undefined;this.equipmentReturn=undefined;this.equipmentFilter='';this.lampDrafts=new Map();this.scene?.dismissEquipment();};
   private equipmentPicked=(key:string,entityId?:string,keepFilter=false)=>{
     if(!key){this.closeEquipment();return;}
     const previous=this.equipment;
@@ -1180,11 +1192,47 @@ export class MPSpatialViewer extends LitElement {
     const on=info.entityIds.filter(id=>this.hass?.states[id]?.state==='on').length;
     return html`${info.group==='lights'?html`<p class="ambient-summary">${tr('{on} sur {total} allumées',{on,total:items.length})}</p>`:nothing}
       ${items.length>6?html`<input class="equipment-search" type="search" .value=${this.equipmentFilter} aria-label=${tr('Rechercher un équipement')} placeholder=${tr('Rechercher')} @input=${(e:Event)=>{this.equipmentFilter=(e.target as HTMLInputElement).value;}}>`:nothing}
+      ${info.group==='lights'?this.lampRoom(info):nothing}
       <div class=${items.length>6?'ambient-list many':'ambient-list'}>${keys.map(key=>{
         const item=byKey.get(key)!,readings=equipmentReadings(item.entityIds,this.hass?.states??{},item.laundry,this.temperatureUnit);
         const value=readings.map(row=>item.entityIds.length>1&&!item.laundry?shorten(row.label,info.room.name)+' : '+row.value:row.value).join(' · ')||tr('Aucune information disponible.');
-        return html`<button class="ambient-item" aria-label=${tr('Informations de {name}',{name:item.name})} @click=${()=>this.pickAmbient(info.room,item)}>${item.entityIds.length===1&&item.entityIds[0]?.startsWith('climate.')?html`<span class="equipment-item-icon equipment-hvac-icon" style=${'--equipment-tone:'+(climateAppearance(this.hass?.states[item.entityIds[0]])?.color??'#a9bfce')}>${mpIcon(item.icon,17)}</span>`:html`<span class="equipment-item-icon">${mpIcon(item.icon,20)}</span>`}<span class="equipment-copy"><strong>${item.name}</strong><small>${value}</small></span>${mpIcon('arrow',12)}</button>`;
+        const row=html`<button class="ambient-item" aria-label=${tr('Informations de {name}',{name:item.name})} @click=${()=>this.pickAmbient(info.room,item)}>${item.entityIds.length===1&&item.entityIds[0]?.startsWith('climate.')?html`<span class="equipment-item-icon equipment-hvac-icon" style=${'--equipment-tone:'+(climateAppearance(this.hass?.states[item.entityIds[0]])?.color??'#a9bfce')}>${mpIcon(item.icon,17)}</span>`:html`<span class="equipment-item-icon">${mpIcon(item.icon,20)}</span>`}<span class="equipment-copy"><strong>${item.name}</strong><small>${value}</small></span>${mpIcon('arrow',12)}</button>`;
+        return info.group==='lights'&&item.entityIds.length===1?this.lampRow(info.room,item.entityIds[0]!,item.name,row):row;
       })}${keys.length?nothing:html`<p role="status">${tr('Aucun équipement trouvé.')}</p>`}</div>`;
+  }
+  /** The level of a lamp as asked for just now, else as Home Assistant reports it. */
+  private lampLevel(id:string){const state=this.hass?.states[id];return this.lampDrafts.get(id)??(state?.state==='on'?brightnessPercent(state.attributes.brightness)??100:0);}
+  private lampDims(id:string){const state=this.hass?.states[id];return available(state)&&MPCapabilityEngine.detect(id,state!).some(b=>b.capability==='DIM');}
+  private draftLamps(levels:ReadonlyMap<string,number>){this.lampDrafts=new Map([...this.lampDrafts,...levels]);}
+  /** Sends each lamp its level, those that share one together; what was asked stays shown while Home Assistant follows. */
+  private async sendLamps(room:SpatialRoom,levels:ReadonlyMap<string,number>){
+    const groups=new Map<number,string[]>();
+    for(const [id,level] of levels)if(id&&room.entityIds?.includes(id)&&available(this.hass?.states[id]))groups.set(level,[...groups.get(level)??[],id]);
+    if(!this.hass||!groups.size){this.lampDrafts=new Map();return;}
+    this.draftLamps(levels);this.error='';const hass=this.hass;
+    let kept=2500;
+    try{await Promise.all([...groups].map(([level,ids])=>{const entity_id=ids.length===1?ids[0]:ids;return hass.callService('light',level?'turn_on':'turn_off',level?{brightness_pct:level,entity_id}:{entity_id});}));}
+    catch{this.error=tr('Commande refusée ou équipement indisponible.');kept=0;}
+    // A newer gesture on the same lamp keeps its own level.
+    window.setTimeout(()=>{const next=new Map(this.lampDrafts);for(const [id,level] of levels)if(next.get(id)===level)next.delete(id);this.lampDrafts=next;},kept);
+  }
+  private lampSlider(name:string,level:number,input:(level:number)=>void,change:(level:number)=>void){
+    const read=(e:Event)=>Number((e.target as HTMLInputElement).value);
+    return html`<input type="range" min="0" max="100" .value=${live(String(level))} aria-label=${name} aria-valuetext=${level?tr('{n} %',{n:level}):tr('Éteinte')} @input=${(e:Event)=>input(read(e))} @change=${(e:Event)=>change(read(e))}><output>${level?tr('{n} %',{n:level}):tr('Éteinte')}</output>`;
+  }
+  private lampRow(room:SpatialRoom,id:string,name:string,row:unknown){
+    const state=this.hass?.states[id],on=state?.state==='on',level=this.lampLevel(id);
+    return html`<div class="lamp">${row}<button class="switch ${on?'on':''}" role="switch" aria-checked=${on} aria-label=${on?tr('Éteindre {name}',{name}):tr('Allumer {name}',{name})} ?disabled=${this.busy||!['on','off'].includes(state?.state??'')} @click=${()=>{this.lampDrafts=new Map();this.toggle(room,id);}}><span></span></button>
+      ${this.lampDims(id)?html`<label class="dim">${mpIcon('sun',15)}${this.lampSlider(tr('Luminosité {name}',{name}),level,value=>this.draftLamps(new Map([[id,value]])),value=>void this.sendLamps(room,new Map([[id,value]])))}</label>`:nothing}</div>`;
+  }
+  /** Every lamp of the room at once: those lit keep their differences, and a dark room lights up evenly. */
+  private lampRoom(info:EquipmentInfo){
+    const ids=info.entityIds.filter(id=>this.lampDims(id));
+    if(ids.length<2)return nothing;
+    const from=(id:string)=>{const state=this.hass?.states[id];return state?.state==='on'?brightnessPercent(state.attributes.brightness)??100:0;};
+    const top=Math.max(...ids.map(from));
+    const share=(value:number)=>new Map(ids.filter(id=>!top||from(id)>0).map(id=>[id,!value?0:top?Math.max(1,Math.min(100,Math.round(from(id)*value/top))):value]));
+    return html`<label class="lamp-room"><b>${tr('Toute la pièce')}</b>${this.lampSlider(tr('Luminosité {name}',{name:info.room.name}),Math.max(...ids.map(id=>this.lampLevel(id))),value=>this.draftLamps(share(value)),value=>void this.sendLamps(info.room,share(value)))}</label>`;
   }
   private thermostatIds(info:EquipmentInfo):string[]{
     const states=this.hass?.states??{};

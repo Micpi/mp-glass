@@ -205,6 +205,7 @@ export const PLAN = {
   'Source {name}': ['Source of {name}', 'Источник: {name}'],
   'Éteindre {name}': ['Turn off {name}', 'Выключить: {name}'],
   'Allumer {name}': ['Turn on {name}', 'Включить: {name}'],
+  'Toute la pièce': ['Whole room', 'Вся комната'],
   'Luminosité {name}': ['Brightness of {name}', 'Яркость: {name}'],
   'Domaine': ['Estate', 'Участок'],
   'Plan de masse du domaine': ['Site plan of the estate', 'Генплан участка'],

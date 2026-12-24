@@ -137,6 +137,10 @@ export class SpatialScene {
   private depth = 1;
   private walls = true;
   private hologram = false;
+  /** Heat and cool air move in the hologram, unless animations are off. */
+  private flowMotion = true;
+  private flowFrame = 0;
+  private flowAt = 0;
   private stacked = false;
   private styled = '';
   private down = {x:0,y:0};
@@ -680,8 +684,8 @@ export class SpatialScene {
       // Fade at every wall, including concave corners, within the exact floor polygon.
       const glow=new T.Mesh(surface.geometry.clone(),new T.ShaderMaterial({
         transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-        defines:{POINT_COUNT:room.polygon.length},
-        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)}},
+        defines:{POINT_COUNT:room.polygon.length,...(this.hologram?{HOLOGRAM:1}:{})},
+        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0}}:{})},
         vertexShader:'varying vec2 spot; void main(){spot=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader:`
           varying vec2 spot;
@@ -691,6 +695,11 @@ export class SpatialScene {
           uniform vec2 extent;
           uniform vec2 boundary[POINT_COUNT];
           uniform float feather;
+          #ifdef HOLOGRAM
+          uniform float flow;
+          uniform vec3 flowTint;
+          uniform float clock;
+          #endif
           void main(){
             float wallDistance=1000.;
             for(int i=0;i<POINT_COUNT;i++){
@@ -707,7 +716,16 @@ export class SpatialScene {
             float edgeFade=smoothstep(0.,feather,wallDistance);
             float alpha=(.58*diffusion+.36*core)*edgeFade*strength;
             vec3 lightColor=mix(tint,vec3(1.),.08*core);
+            #ifdef HOLOGRAM
+            // Heat and cool air come in along the walls, in slow bands that thin out towards the middle.
+            float along=abs(flow);
+            float bands=pow(.5+.5*sin(wallDistance*6.2-clock*1.6),3.);
+            float breath=.86+.14*sin(clock*1.6);
+            float air=along*smoothstep(0.,.3,wallDistance)*exp(-wallDistance*1.5)*(.42*breath+.34*bands);
+            gl_FragColor=vec4(lightColor*alpha+mix(flowTint*flowTint,flowTint,.45)*air,1.);
+            #else
             gl_FragColor=vec4(lightColor,alpha);
+            #endif
           }
         `,
       }));
@@ -771,7 +789,10 @@ export class SpatialScene {
       surface.material.opacity=on?(picked?.16:muted?.07:.1):picked?.3:muted?.1:.18;
       glow.material.uniforms.tint!.value.set(state?.color??'#ffd080');
       glow.material.uniforms.strength!.value=(state?.strength??0)*(muted?.65:1);
+      const {flow,flowTint}=glow.material.uniforms;
+      if(flow){flow.value=(state?.flow??0)*(muted?.65:1);if(state?.flowColor)flowTint!.value.set(state.flowColor);}
     }
+    this.scheduleFlow();
     for(const {floor,rooms,mesh,lines,exterior} of this.wallParts){
       const picked=rooms.includes(selected),muted=!!selected&&!picked||!!level&&floor!==level;
       mesh.material.opacity=this.walls?(picked?.16:muted?.04:exterior?.1:.06):(picked?.55:muted?.15:exterior?.35:.2);
@@ -787,6 +808,24 @@ export class SpatialScene {
     }
     return true;
   }
+  setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;this.scheduleFlow();}}
+  /** The air moves only while a room of the hologram is heated or cooled, some twenty times a second. */
+  private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&[...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value);}
+  private scheduleFlow(){
+    if(!this.flowing){cancelAnimationFrame(this.flowFrame);this.flowFrame=0;}
+    else if(!this.flowFrame)this.flowFrame=requestAnimationFrame(this.moveFlow);
+  }
+  private moveFlow=(now:number)=>{
+    this.flowFrame=0;
+    if(!this.flowing)return;
+    if(now-this.flowAt>=48){
+      this.flowAt=now;
+      for(const {glow} of this.rooms.values())glow.material.uniforms.clock!.value=now/1000%(Math.PI*2/1.6*1000);
+      // The waves of the tracked devices already draw the scene as often.
+      if(!this.beaconFrame)this.renderer.render(this.scene,this.camera);
+    }
+    this.flowFrame=requestAnimationFrame(this.moveFlow);
+  };
   /** New colours for the room picked, the rooms at rest and the halo under the house; the rooms take them at the next highlight. */
   setColors(colors:{selected:string;room:string;house:string}){
     if(JSON.stringify(colors)===JSON.stringify(this.colors))return false;
@@ -852,7 +891,7 @@ export class SpatialScene {
     }
     this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined,beacons);
   };
-  dispose(){
+  dispose(){cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
     this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.beaconFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
     const canvas=this.renderer.domElement;
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);

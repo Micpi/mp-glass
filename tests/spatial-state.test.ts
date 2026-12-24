@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { ambianceEntities,canCover,canMedia,coverClosed,coverOpen,coverPosition,coverStyle,coverTilt,groupCover,hasOpenings,hasPlayers,hasThermometer,mediaIsTv,mediaOn,mediaTvInput,mediaPlaying,mediaVolume,nowPlaying,PLAN_COLORS,roomAmbient,roomEntityIds,roomOpen,roomTemperature,temperatureRange } from '../shared/spatial-state';
+import { ambianceEntities,canCover,canMedia,coverClosed,coverOpen,coverPosition,coverStyle,coverTilt,groupCover,hasOpenings,hasPlayers,hasThermometer,mediaIsTv,mediaOn,mediaTvInput,mediaPlaying,mediaVolume,nowPlaying,PLAN_COLORS,hologramAmbient,roomAmbient,roomEntityIds,roomOpen,roomTemperature,temperatureRange } from '../shared/spatial-state';
 import type { HAState } from '../shared/models';
 import type { SpatialRoom } from '../shared/spatial';
 
@@ -12,6 +12,24 @@ describe('room runtime information',()=>{
     states['light.a']=state('light.a','on',{brightness:30});const dim=roomAmbient(r,states,'lights').strength;
     states['light.a']=state('light.a','on',{brightness:255});expect(roomAmbient(r,states,'lights').strength).toBeGreaterThan(dim);
     states['light.a']=state('light.a','unavailable');expect(roomAmbient(r,states,'lights').strength).toBe(0);
+  });
+  it('blends the temperatures of the hologram and tells heat from cool air only when a thermostat says so',()=>{
+    const r=room(['climate.a']),climate=(current_temperature:number,hvac_action?:string)=>({'climate.a':state('climate.a','heat',{current_temperature,...(hvac_action?{hvac_action}:{})})});
+    const at=(t:number,action?:string)=>hologramAmbient(r,climate(t,action),'climate');
+    // The middle of a range keeps its colour; between two of them the halo passes from one to the other.
+    expect(at(19.5).color).toBe('#71d7c0');expect(at(5).color).toBe('#69b7ff');expect(at(40).color).toBe(roomAmbient(r,climate(40),'climate').color);
+    expect(new Set([at(20).color,at(20.5).color,at(21).color]).size).toBe(3);
+    expect(at(20).flow).toBeUndefined();expect(at(20,'idle').flow).toBeUndefined();
+    expect(at(20,'heating').flow).toBe(1);expect(at(20,'preheating').flow).toBe(1);expect(at(20,'cooling').flow).toBe(-1);
+    expect(roomAmbient(r,climate(20,'heating'),'climate')).toEqual({color:'#71d7c0',strength:.55});
+    const both=room(['climate.a','climate.b']);
+    expect(hologramAmbient(both,{'climate.a':state('climate.a','heat',{hvac_action:'heating'}),'climate.b':state('climate.b','cool',{hvac_action:'cooling'})},'climate').flow).toBeUndefined();
+    expect(hologramAmbient(r,{'climate.a':state('climate.a','unavailable',{hvac_action:'heating'})},'climate').flow).toBeUndefined();
+  });
+  it('makes every lamp count in the light of the hologram',()=>{
+    const r=room(['light.a','light.b']),lamps=(a:number,b:number)=>({'light.a':state('light.a',a?'on':'off',{brightness:a}),'light.b':state('light.b',b?'on':'off',{brightness:b})});
+    const strength=(a:number,b:number)=>hologramAmbient(r,lamps(a,b),'lights').strength;
+    expect(strength(255,255)).toBeCloseTo(.8);expect(strength(255,60)).toBeLessThan(strength(255,255));expect(strength(255,0)).toBeLessThan(strength(255,60));expect(strength(0,0)).toBe(0);
   });
   it('uses a valid sensor before a thermostat and compares Fahrenheit in Celsius',()=>{
     const r=room(['climate.a','sensor.a','sensor.b']);

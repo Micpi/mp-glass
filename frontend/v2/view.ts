@@ -1,6 +1,7 @@
 import { screenFeed } from '../ha/screen-feed';
 import { HomeScreen, resolveLayout } from '../home-layout';
 import { pickerStyles, screenPicker } from '../home-picker';
+import type { PresenceConfig } from '../../shared/presence';
 import { homeStyles, moveTVFocus } from './home-styles';
 import type { ScreenProfiles } from '../../shared/models';
 import { Commands } from './commands';
@@ -82,6 +83,7 @@ const SUGGESTED: Record<SuggestionKey, 'Soirée'|'Cinéma'|'Nuit'|'Départ'> = {
 interface AreaSummary { id:string; name:string; icon?:string; picture?:string; deviceCount:number; lightCount:number }
 interface ViewConfig {
   mp_screens?: ScreenProfiles;
+  mp_presence?: PresenceConfig;
   mp_hidden?: string[];
   mp_names?: Record<string, string>;
   title?: string;
@@ -241,6 +243,7 @@ export class MPNexusView extends LitElement {
   private kind: ViewKind = 'home';
   private homeScreen = new HomeScreen(this);
   private configuredProfiles: ScreenProfiles = {};
+  private presence?: PresenceConfig;
   private studioHidden: string[] = [];
   private studioNames: Record<string, string> = {};
   private configured = false;
@@ -450,6 +453,7 @@ export class MPNexusView extends LitElement {
     this.studioNames = config?.mp_names ?? {};
     this.hiddenKey = '__refresh__';
     this.configuredProfiles = config?.mp_screens ?? {};
+    this.presence = config?.mp_presence;
     this.projectName = config?.mp_project_name ?? config?.title ?? '';
     this.spatial = config?.mp_spatial;
     this.spatialOrigin = config?.mp_spatial_origin ?? 'project';
@@ -740,7 +744,7 @@ export class MPNexusView extends LitElement {
     const plan = this.plan;
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} .hass=${opts.hass ?? this.hass} .areaHref=${this.areaHref}
-      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
+      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
       @plan-expand=${() => { this.full = true; }}></mp-spatial-viewer>`);
   }
   /** The plan as a banner on a phone, a button to open it on the whole screen. */

@@ -69,10 +69,10 @@ export type InterfaceVersion = 1 | 2;
 export const HOME_STYLES = ['original', 'maison', 'immersion', 'activite'] as const;
 export type HomeStyle = typeof HOME_STYLES[number];
 export interface HomeLayout { style: HomeStyle; roomId?: string; tv?: boolean }
-export type ScreenProfiles = Record<string, HomeLayout & { name: string }>;
+export type ScreenProfiles = Record<string, HomeLayout & { name: string; presence?: import('./presence').ScreenPresence }>;
 export interface InterfaceConfig { version: InterfaceVersion; screens?: ScreenProfiles }
 export interface Override { name?: string; areaId?: string; hidden?: boolean; presentation?: Category }
-export interface ProjectConfig { schema_version: 2; project: { name: string }; appearance: AppearanceConfig; navigation: NavigationConfig; interface?: InterfaceConfig; roles: Record<string, string>; overrides: Record<string, Override>; spatial?: import('./spatial').SpatialPlan }
+export interface ProjectConfig { schema_version: 2; project: { name: string }; appearance: AppearanceConfig; navigation: NavigationConfig; interface?: InterfaceConfig; presence?: import('./presence').PresenceConfig; roles: Record<string, string>; overrides: Record<string, Override>; spatial?: import('./spatial').SpatialPlan }
 export interface LogicalDevice {
   id: string; entityKey: string; entityId: string; name: string; sourceDeviceIds: string[];
   areaId?: string; floorId?: string; category: Category; presentation?: Category;

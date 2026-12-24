@@ -28,7 +28,7 @@ export function migrateProject(value: unknown): ProjectConfig {
 /** The interface the dashboard draws: v1 until MP Nexus v2 is chosen in the Studio. */
 export function interfaceVersion(project: ProjectConfig): InterfaceVersion { return project.interface?.version ?? 1; }
 /** What differs between two projects, by user-facing area: enough for a human summary, never a raw JSON diff. */
-export type ProjectChange = { field: 'name' | 'appearance' | 'navigation' | 'interface' | 'overrides' | 'spatial' | 'roles'; count?: number };
+export type ProjectChange = { field: 'name' | 'appearance' | 'navigation' | 'interface' | 'presence' | 'overrides' | 'spatial' | 'roles'; count?: number };
 export function projectChanges(before: ProjectConfig, after: ProjectConfig): ProjectChange[] {
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const differing = (a: object, b: object) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(key => !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])).length;
@@ -38,6 +38,7 @@ export function projectChanges(before: ProjectConfig, after: ProjectConfig): Pro
   if (appearance) changes.push({ field: 'appearance', count: appearance });
   if (!same(before.navigation, after.navigation)) changes.push({ field: 'navigation' });
   if (interfaceVersion(before) !== interfaceVersion(after) || !same(before.interface?.screens ?? {}, after.interface?.screens ?? {})) changes.push({ field: 'interface' });
+  if (!same(before.presence, after.presence)) changes.push({ field: 'presence' });
   const overrides = differing(before.overrides, after.overrides);
   if (overrides) changes.push({ field: 'overrides', count: overrides });
   if (!same(before.spatial, after.spatial)) changes.push({ field: 'spatial' });

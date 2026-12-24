@@ -58,8 +58,8 @@ export interface MediaState { on:boolean; playing:boolean }
 export interface LaundryState { running:boolean }
 interface RoomParts { floor:string; surface:T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>; glow:T.Mesh<T.ShapeGeometry,T.ShaderMaterial>; anchor:T.Vector3; radius:number }
 /** A device tracked near a receiver, and the room it stands in; `slot` of `count` devices sharing that room. */
-export interface SceneBeacon { key:string; room:string; slot:number; count:number; color:string }
-interface BeaconParts { room:string; root:T.Group; tip:T.Vector3; from:T.Vector3; to:T.Vector3; began:number; height:number; wave:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> }
+export interface SceneBeacon { key:string; room:string; slot:number; count:number; color:string; opacity?:number }
+interface BeaconParts { look:string; opacity:number; room:string; root:T.Group; tip:T.Vector3; from:T.Vector3; to:T.Vector3; began:number; height:number; wave:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> }
 interface WallParts { floor:string; rooms:string[]; mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>; lines:T.LineBasicMaterial; exterior:boolean }
 /** Leaves turn about their hinge: `sign` is the way that swings them into the room. */
 interface Leaf { pivot:T.Group; sign:number }
@@ -122,6 +122,7 @@ export class SpatialScene {
   private beaconFrame = 0;
   private beaconAt = 0;
   private beaconGlide = false;
+  private beaconMotion = true;
   private levels = new Map<string,LevelParts>();
   private ray = new T.Raycaster();
   private halo?: T.CanvasTexture;
@@ -517,39 +518,46 @@ export class SpatialScene {
     if((!this.laundryMode||![...this.laundryParts.values()].some(part=>part.running))&&this.laundryFrame){cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;this.laundryAt=0;}
   }
   /** The devices tracked in the rooms: a ring on the floor, and a stem up to the bubble the page draws. Whether any came, left or moved. */
-  setBeacons(list:readonly SceneBeacon[]){
-    if(JSON.stringify(list)===JSON.stringify(this.beaconList))return false;
-    this.beaconList=list;this.seatBeacons(true);return true;
+  setBeacons(list:readonly SceneBeacon[],motion=true){
+    if(motion===this.beaconMotion&&JSON.stringify(list)===JSON.stringify(this.beaconList))return false;
+    this.beaconList=list;this.beaconMotion=motion;this.seatBeacons(true);return true;
   }
   /** Each beacon on its spot; one already on the plan glides there from the room it was in. */
   private seatBeacons(glide:boolean){
-    const kept=new Set(this.beaconList.filter(b=>this.rooms.has(b.room)).map(b=>b.key)),still=!glide||matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const kept=new Set(this.beaconList.filter(b=>this.rooms.has(b.room)).map(b=>b.key)),calm=!this.beaconMotion||matchMedia('(prefers-reduced-motion: reduce)').matches,still=!glide||calm;
     for(const [key,{root}] of this.beacons)if(!kept.has(key)){this.dropBeacon(root);this.beacons.delete(key);}
-    for(const {key,room,slot,count,color} of this.beaconList){
+    for(const {key,room,slot,count,color,opacity=1} of this.beaconList){
       const home=this.rooms.get(room);if(!home)continue;
       // Behind the name of the room as the plan opens, so its ring stays in sight; several stand in a row.
       const back=Math.min(home.radius*.42,1.2),side=(slot-(count-1)/2)*Math.min(home.radius/count,1.8);
-      const to=home.anchor.clone().add(new T.Vector3(side-back,-.17,-side-back)),known=this.beacons.get(key);
+      const to=home.anchor.clone().add(new T.Vector3(side-back,-.17,-side-back)),height=this.stacked?1:2.3,look=`${color} ${opacity} ${height}`,known=this.beacons.get(key);
+      if(known&&known.look!==look){
+        const {root,wave}=this.beaconBody(height,color,opacity);
+        root.position.copy(known.root.position);this.dropBeacon(known.root);this.scene.add(root);Object.assign(known,{look,opacity,height,root,wave});
+      }
       if(!known){
-        const height=this.stacked?1:2.3,{root,wave}=this.beaconBody(height,color);
-        root.position.copy(to);this.scene.add(root);this.beacons.set(key,{room,root,tip:new T.Vector3(),from:to.clone(),to,began:0,height,wave});
+        const {root,wave}=this.beaconBody(height,color,opacity);
+        root.position.copy(to);this.scene.add(root);this.beacons.set(key,{look,opacity,room,root,tip:new T.Vector3(),from:to.clone(),to,began:0,height,wave});
       }else{
+        // Another change while it glides leaves it on its way.
+        if(known.to.equals(to)&&!still)continue;
         known.from.copy(known.root.position);known.to=to;known.room=room;known.began=still?0:performance.now();
         if(still)known.root.position.copy(to);
       }
     }
-    if(!this.beacons.size){cancelAnimationFrame(this.beaconFrame);this.beaconFrame=0;}
-    else if(!this.beaconFrame&&!matchMedia('(prefers-reduced-motion: reduce)').matches)this.beaconFrame=requestAnimationFrame(this.moveBeacons);
+    if(calm)for(const {wave} of this.beacons.values())wave.material.opacity=0;
+    if(!this.beacons.size||calm){cancelAnimationFrame(this.beaconFrame);this.beaconFrame=0;}
+    else if(!this.beaconFrame)this.beaconFrame=requestAnimationFrame(this.moveBeacons);
   }
-  private beaconBody(height:number,tone:string){
+  private beaconBody(height:number,tone:string,strength:number){
     const root=new T.Group(),color=new T.Color(tone).getHex();
     const ring=(inner:number,outer:number,opacity:number)=>{
       const mesh=new T.Mesh(new T.RingGeometry(inner,outer,40),new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,side:T.DoubleSide}));
       mesh.rotation.x=-Math.PI/2;mesh.position.y=.012;mesh.renderOrder=4;return mesh;
     };
-    const pool=this.pool(1.9,1.9,color,.55);pool.position.y=.01;pool.renderOrder=3;
-    const stem=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,height,0],3)),new T.LineBasicMaterial({color,transparent:true,opacity:.75,depthWrite:false}));
-    const wave=ring(.96,1,0);stem.renderOrder=4;root.add(pool,ring(.13,.18,.95),wave,stem);
+    const pool=this.pool(1.9,1.9,color,.55*strength);pool.position.y=.01;pool.renderOrder=3;
+    const stem=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,height,0],3)),new T.LineBasicMaterial({color,transparent:true,opacity:.75*strength,depthWrite:false}));
+    const wave=ring(.96,1,0);stem.renderOrder=4;root.add(pool,ring(.13,.18,.95*strength),wave,stem);
     return {root,wave};
   }
   private dropBeacon(root:T.Group){
@@ -568,7 +576,7 @@ export class SpatialScene {
     }
     if(moving||now-this.beaconAt>=48){
       this.beaconAt=now;const t=now/2400%1;
-      for(const {wave} of this.beacons.values()){wave.scale.setScalar(.2+t*.85);wave.material.opacity=.85*(1-t);}
+      for(const {wave,opacity} of this.beacons.values()){wave.scale.setScalar(.2+t*.85);wave.material.opacity=.85*(1-t)*opacity;}
       // The bubbles only follow while something moves; the waves alone just draw the scene.
       if(moving||this.beaconGlide)this.render();else this.renderer.render(this.scene,this.camera);
       this.beaconGlide=moving;

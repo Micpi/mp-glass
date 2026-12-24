@@ -183,3 +183,39 @@ test('a silent reconnect catches up on missed Studio saves and keeps receiving c
   await expect(live).toHaveAttribute('id', 'still-open');
   expect(await page.evaluate(() => window.liveTest.reads)).toBe(3);
 });
+
+test('presence saved in the Studio reaches two screens at once, each with its own profile, without a reload', async ({ page, browser }) => {
+  const other = await browser.newPage();
+  try {
+    const screens = { screen_wall: { name: 'Salon', style: 'original' as const }, screen_tv: { name: 'TV', style: 'original' as const, presence: { show: false } } };
+    const spatial = { version: 1 as const, enabled: true, floors: [{ id: 'f', name: 'Étage', elevation: 0, height: 3, rooms: [{ id: 'r', name: 'Cuisine', polygon: [[0,0],[4,0],[4,4],[0,4]] as [number, number][] }] }] };
+    const views = [];
+    for (const [target, profile] of [[page, 'screen_wall'], [other, 'screen_tv']] as const) {
+      await target.addInitScript(id => localStorage.setItem('mp-nexus.home-layout', JSON.stringify({ profile: id, style: 'original' })), profile);
+      const live = await dashboard(target);
+      await live.evaluate(element => {
+        const view = element as HTMLElement & { hass: { states: object } };
+        view.hass = { ...view.hass, states: { ...view.hass.states, 'sensor.tel_zone': { entity_id: 'sensor.tel_zone', state: 'Cuisine', attributes: { suivi: 'a_proximite', appareil: 'Téléphone de Camille', type: 'tel', distance: 2 } } } };
+      });
+      await target.evaluate(patch => window.liveTest.change(patch), { spatial, interface: { version: 2 as const, screens } });
+      await live.locator('mp-nexus-view-v2').evaluate(el => { el.id = 'same-view'; });
+      views.push(live);
+    }
+    const [wall, tv] = views as [typeof views[0], typeof views[0]];
+    await expect(wall!.locator('.beacon')).toHaveAttribute('title', /Téléphone de Camille/);
+    await expect(tv!.locator('.room-marker').first()).toBeAttached();
+    await expect(tv!.locator('.beacon')).toHaveCount(0);
+    for (const target of [page, other]) await target.evaluate(patch => window.liveTest.change(patch), { presence: { identities: false } });
+    await expect(wall!.locator('.beacon')).toHaveAttribute('title', /^Appareil suivi · Cuisine$/);
+    await expect(tv!.locator('.beacon')).toHaveCount(0);
+    await other.evaluate(patch => window.liveTest.change(patch), { presence: {}, interface: { version: 2 as const, screens: { ...screens, screen_tv: { name: 'TV', style: 'original' as const } } } });
+    await expect(tv!.locator('.beacon')).toHaveCount(1);
+    // A change missed while disconnected arrives with the subscription that follows.
+    await page.evaluate(() => { window.liveTest.disconnect(); window.liveTest.change({ presence: { enabled: false } }); window.liveTest.reconnect(); });
+    await expect(wall!.locator('.beacon')).toHaveCount(0, { timeout: 8000 });
+    // The profile of the TV removed: the settings of the home apply.
+    await other.evaluate(patch => window.liveTest.change(patch), { presence: { identities: false }, interface: { version: 2 as const, screens: {} } });
+    await expect(tv!.locator('.beacon')).toHaveAttribute('title', /^Appareil suivi/);
+    for (const view of views) await expect(view.locator('mp-nexus-view-v2')).toHaveAttribute('id', 'same-view');
+  } finally { await other.close(); }
+});

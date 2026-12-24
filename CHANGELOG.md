@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.66.0 — Présence et localisation dans le Studio
+
+- **Studio.** Nouvelle rubrique « Présence et localisation » en mode expert : activation, types d’appareils, noms, photos, distance, taille, opacité, animations, couleurs, appareils exclus. Les changements passent par l’enregistrement, l’annulation et le contrôle des conflits habituels, puis s’appliquent en direct sur les écrans ouverts.
+- **Par écran.** Chaque profil peut couper la présence, masquer les identités, choisir son regroupement et sa taille. Un écran peut masquer davantage que la maison, jamais révéler ce qu’elle masque. Le bouton du plan reste une préférence du navigateur, et le choix fait en 0.65.0 est conservé.
+- **Par personne.** Un seul marqueur par occupant, placé d’après son appareil prioritaire (montre, téléphone ou balise) parmi ceux mesurés récemment. Sa description cite l’appareil utilisé : un téléphone présent ne prouve pas que son propriétaire l’est. L’association d’un appareil à un occupant peut être changée dans le Studio.
+- **Stabilité.** Attente réglable, de 0 à 60 secondes, avant de changer de pièce, en plus de celle d’« À proximité ». Une entité momentanément indisponible garde sa dernière pièce pendant une minute. Un marqueur sans mesure récente est atténué et signalé « signal ancien ».
+- **Récepteurs.** Un récepteur peut être relié à une autre pièce du plan. Un nom de pièce présent sur deux étages n’est plus placé au hasard quand un seul étage est affiché.
+- **Confidentialité.** Mode invité, masquage des identités et choix des comptes qui voient la présence. Ces réglages changent l’affichage, pas les droits d’accès aux entités dans Home Assistant. L’écran de veille ne montre toujours pas la présence.
+- **Compatibilité.** Sans réglage enregistré, les marqueurs gardent l’aspect de la 0.65.0. Après la mise à jour HACS, redémarrez Home Assistant et rechargez une fois les écrans ouverts.
+- **Validation.** Essais automatiques et maison de démonstration. Pas encore validé sur une maison réelle ni pendant plusieurs heures sur une tablette murale.
+
 ## 0.65.0 — Téléphones, montres et balises sur le plan 3D
 
 - **Plan.** Avec l’intégration « À proximité » (0.3.0 ou plus récente), chaque appareil Bluetooth suivi apparaît dans sa pièce : une balise lumineuse sort du sol, avec la photo de la personne ou l’icône de l’appareil, et son nom. Quand l’appareil change de pièce, la balise y glisse. Un appareil absent quitte le plan.

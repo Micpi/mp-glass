@@ -31,6 +31,7 @@ interface AreaSummary { id:string; name:string; icon?:string; picture?:string; d
 interface ViewConfig {
   mp_spatial?: SpatialPlan;
   mp_spatial_origin?: 'project'|'areas'|'example';
+  mp_presence?: import('../shared/presence').PresenceConfig;
   mp_project_name?: string;
   title?: string;
   mp_appearance?: AppearanceConfig;
@@ -115,6 +116,7 @@ export class MPGlassView extends LitElement {
   private language = new LanguageController(this);
   private spatial?: SpatialPlan;
   private spatialOrigin: ViewConfig['mp_spatial_origin'] = 'project';
+  private presence: ViewConfig['mp_presence'];
   badges: HTMLElement[] = [];
   private projectName = '';
   private info?: ViewConfig['mp_info'];
@@ -204,6 +206,7 @@ export class MPGlassView extends LitElement {
     if (this.detail && config?.mp_hidden?.includes(this.detail)) this.detail = '';
     if (!config?.mp_spatial || this.planFloors.some(id => !config.mp_spatial!.floors.some(f => f.id === id))) this.planFloors = [];
     this.spatial = config?.mp_spatial;
+    this.presence = config?.mp_presence;
     this.spatialOrigin = config?.mp_spatial_origin ?? 'project';
     this.requestUpdate();
     this.projectName = config?.mp_project_name ?? config?.title ?? '';
@@ -449,7 +452,7 @@ export class MPGlassView extends LitElement {
             ${a.showClock === false ? nothing : html`<div class="clock"><strong>${new Intl.DateTimeFormat(locale(),{hour:'2-digit',minute:'2-digit'}).format(now)}</strong><small title=${this.online?tr('Connecté à Home Assistant'):tr('Connexion interrompue, reconnexion…')}><i class=${this.online?'':'off'}></i>${new Intl.DateTimeFormat(locale(),{weekday:'short',day:'numeric',month:'short'}).format(now)}</small></div>`}
           </div>
         </header>
-        ${this.viewKind === 'home' && spatial?.enabled ? html`${this.houses(spatial)}${domain ? html`<mp-site-plan .site=${spatial.site} .houses=${this.siteHouses(spatial)} @house-select=${(e: CustomEvent<{id:string}>) => this.chooseBuilding(e.detail.id)}></mp-site-plan>` : keyed(house.building, html`<mp-spatial-viewer .plan=${house.plan} .scope=${house.building} .hass=${this.hass} .areaHref=${this.areaHref} @plan-ambiance=${this.planAmbiance}></mp-spatial-viewer>`)}${this.spatialOrigin === 'project' ? nothing : html`<p class="spatial-note">${mpIcon('rooms',15)}<span>${this.spatialOrigin === 'areas' ? tr('Plan schématique créé à partir de vos pièces Home Assistant.') : tr('Plan d’exemple : créez vos pièces dans Home Assistant ou importez votre plan.')}</span>${this.hass?.user?.is_admin ? html`<a href="/mp-glass-settings?section=spatial">${tr('Importer ou dessiner mon plan')}</a>` : nothing}</p>`}` :this.viewKind === 'home' && a.showHero !== false ? html`<section class="hero"><div class="hero-copy"><div class="eyebrow">${mpIcon('sparkle',16)} ${trDefault(a.eyebrow,'Une maison plus simple à vivre')}</div><h1>${this.greeting()},<br>${tr('la maison est avec vous.')}</h1><p>${trDefault(a.subtitle,'Vos équipements sont prêts, pièce par pièce.')}</p><div class="hero-meta"><span class="chip">${mpIcon('bulb',14)} ${tr('{n} équipement|{n} équipements',{n:total})}</span><span class="chip">${mpIcon('shield',14)} ${tr('Interface locale')}</span></div></div><div class="quote">${tr('« {text} »',{text:trDefault(a.quote,'Les plus beaux moments commencent à la maison.')})}</div></section>` : this.viewKind !== 'home' ? html`<section class="page-intro"><div class="eyebrow">${mpIcon(this.viewKind==='rooms'?'rooms':'sparkle',16)} MP Nexus</div><h1>${title}</h1><p>${subtitle}</p></section>` : nothing}
+        ${this.viewKind === 'home' && spatial?.enabled ? html`${this.houses(spatial)}${domain ? html`<mp-site-plan .site=${spatial.site} .houses=${this.siteHouses(spatial)} @house-select=${(e: CustomEvent<{id:string}>) => this.chooseBuilding(e.detail.id)}></mp-site-plan>` : keyed(house.building, html`<mp-spatial-viewer .plan=${house.plan} .scope=${house.building} .hass=${this.hass} .presence=${this.presence} .areaHref=${this.areaHref} @plan-ambiance=${this.planAmbiance}></mp-spatial-viewer>`)}${this.spatialOrigin === 'project' ? nothing : html`<p class="spatial-note">${mpIcon('rooms',15)}<span>${this.spatialOrigin === 'areas' ? tr('Plan schématique créé à partir de vos pièces Home Assistant.') : tr('Plan d’exemple : créez vos pièces dans Home Assistant ou importez votre plan.')}</span>${this.hass?.user?.is_admin ? html`<a href="/mp-glass-settings?section=spatial">${tr('Importer ou dessiner mon plan')}</a>` : nothing}</p>`}` :this.viewKind === 'home' && a.showHero !== false ? html`<section class="hero"><div class="hero-copy"><div class="eyebrow">${mpIcon('sparkle',16)} ${trDefault(a.eyebrow,'Une maison plus simple à vivre')}</div><h1>${this.greeting()},<br>${tr('la maison est avec vous.')}</h1><p>${trDefault(a.subtitle,'Vos équipements sont prêts, pièce par pièce.')}</p><div class="hero-meta"><span class="chip">${mpIcon('bulb',14)} ${tr('{n} équipement|{n} équipements',{n:total})}</span><span class="chip">${mpIcon('shield',14)} ${tr('Interface locale')}</span></div></div><div class="quote">${tr('« {text} »',{text:trDefault(a.quote,'Les plus beaux moments commencent à la maison.')})}</div></section>` : this.viewKind !== 'home' ? html`<section class="page-intro"><div class="eyebrow">${mpIcon(this.viewKind==='rooms'?'rooms':'sparkle',16)} MP Nexus</div><h1>${title}</h1><p>${subtitle}</p></section>` : nothing}
         <div class="badges">${this.badges}</div>
         ${this.viewKind === 'info' ? this.renderInfo() : this.viewKind === 'rooms' ? html`
           ${this.section(tr('Pièces'),tr('Ouvrez une pièce pour retrouver uniquement ses équipements'))}

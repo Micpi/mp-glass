@@ -377,8 +377,171 @@
               },
               "tv": {
                 "type": "boolean"
+              },
+              "presence": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "show": {
+                    "type": "boolean"
+                  },
+                  "mode": {
+                    "enum": [
+                      "devices",
+                      "people"
+                    ]
+                  },
+                  "identities": {
+                    "type": "boolean"
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 0.8,
+                    "maximum": 1.6
+                  }
+                }
               }
             }
+          }
+        }
+      }
+    },
+    "presence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "enum": [
+            "devices",
+            "people"
+          ]
+        },
+        "hiddenKinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 7,
+          "items": {
+            "enum": [
+              "tel",
+              "montre",
+              "pc",
+              "cle",
+              "chat",
+              "sac",
+              "balise"
+            ]
+          }
+        },
+        "showNames": {
+          "type": "boolean"
+        },
+        "showPhotos": {
+          "type": "boolean"
+        },
+        "distance": {
+          "enum": [
+            "detail",
+            "marker",
+            "hidden"
+          ]
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1.6
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 1
+        },
+        "motion": {
+          "type": "boolean"
+        },
+        "settle": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "priority": {
+          "enum": [
+            "montre",
+            "tel",
+            "balise"
+          ]
+        },
+        "identities": {
+          "type": "boolean"
+        },
+        "guest": {
+          "type": "boolean"
+        },
+        "audience": {
+          "enum": [
+            "all",
+            "household",
+            "admins"
+          ]
+        },
+        "devices": {
+          "type": "object",
+          "maxProperties": 200,
+          "propertyNames": {
+            "pattern": "^sensor\\.[a-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "person": {
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^(person\\.[a-z0-9_]+)?$"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              }
+            }
+          }
+        },
+        "people": {
+          "type": "object",
+          "maxProperties": 100,
+          "propertyNames": {
+            "pattern": "^person\\.[a-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              }
+            }
+          }
+        },
+        "receivers": {
+          "type": "object",
+          "maxProperties": 200,
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
           }
         }
       }

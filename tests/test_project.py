@@ -165,6 +165,21 @@ class RepositoryTest(unittest.IsolatedAsyncioTestCase):
         await self.repo.save(3, project)
         self.assertEqual(updates[-1], {"revision": 4, "screens": screens, "config_revision": 4, "deployed": True})
 
+    async def test_presence_of_the_home_and_of_one_screen_reach_the_subscribers(self):
+        updates = []
+        self.repo.screens.subscribe(updates.append)
+        presence = {"mode": "people", "settle": 5, "devices": {"sensor.a_zone": {"person": ""}}}
+        project = self.project | {"presence": presence}
+        self.assertEqual((await self.repo.save(0, project))["project"]["presence"], presence)
+        # The settings of the home come with the project: the screens read it again.
+        self.assertEqual((updates[-1]["revision"], updates[-1]["config_revision"]), (1, 1))
+        screens = {"screen_tv": {"name": "TV", "style": "original", "presence": {"show": False}}}
+        await self.repo.save(1, project | {"interface": {"version": project.get("interface", {}).get("version", 1), "screens": screens}})
+        # Those of a screen travel with its profile: no need to read the project.
+        self.assertEqual(updates[-1], {"revision": 2, "screens": screens, "config_revision": 1, "deployed": True})
+        with self.assertRaises(ValidationError):
+            await self.repo.save(2, project | {"presence": {"settle": 900}})
+
     async def test_connected_screens_survive_reload_and_a_dead_subscriber(self):
         updates = []
         channel = self.repo.screens

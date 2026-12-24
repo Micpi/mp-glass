@@ -166,7 +166,8 @@ test('the Studio edits, undoes and saves presence, for the home and for one scre
     ui: { version: 2, screens: { screen_tv: { name: 'Télévision', style: 'original', presence: { identities: false } } } },
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  // The Studio measures itself, then lays out again on the next frame.
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
 for (const style of ['original', 'maison', 'immersion', 'activite']) {

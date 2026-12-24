@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.67.0 — Studio V3 : cinq domaines, une recherche et un aperçu qui suit
+
+- **Organisation.** Le mode expert range ses réglages en cinq domaines : Maison, Occupants, Écrans, Apparence et Fonctionnalités. Une vue d’ensemble donne l’état de chacun, dont les équipements qui n’ont pas encore de pièce, et y mène d’un geste. Aucun réglage n’est supprimé, et le projet enregistré garde le même format.
+- **Recherche.** « Rechercher un réglage » trouve un réglage par son nom, sans tenir compte des accents, ouvre sa section et le sélectionne.
+- **Mode essentiel.** Les trois étapes ne changent pas. Les cinq domaines sont proposés en dessous pour aller plus loin.
+- **Barre du haut.** « Enregistrer » et « Déployer » restent toujours visibles : ils pouvaient sortir de l’écran en mode expert. L’état (déployé, brouillon, modifications non enregistrées) passe sous le titre. Le choix v1/v2, l’export, l’import et « Masquer le dashboard » sont dans le menu ⋯.
+- **Aperçu.** La section Présence montre le plan 3D avec les marqueurs, mis à jour à chaque réglage, pour la maison ou pour l’écran en cours de réglage. En v2, l’aperçu montre l’accueil v2 dans presque toutes les sections. Équipements et Plan 3D prennent toute la largeur.
+- **Tablette et téléphone.** Les domaines restent à portée, en bas de l’écran sur téléphone. L’aperçu s’ouvre à la demande au-dessus des réglages. La mise en page tient compte de la place laissée par la barre latérale de Home Assistant.
+- **Liens.** L’adresse retient la section ouverte : un rechargement y revient.
+- **Tests.** Douze essais du Studio, de 320 à 1920 pixels de large. Les captures de référence ignorent le monogramme, dont la police n’est pas présente sur toutes les machines : c’était la cause des six derniers échecs sur GitHub.
+- **Validation.** Essais automatiques et maison de démonstration. Pas encore validé sur une maison réelle. Le Studio reste en anglais pour l’allemand et l’italien.
+
 ## 0.66.1 — Barre du plan entière sur les petits écrans et tests navigateur réparés
 
 - **Plan 3D.** Dans l’interface d’origine, sur une fenêtre étroite ou basse utilisée à la souris, la barre de commandes touchait le bas du plan et son dernier bouton était rogné. Ses boutons y sont un peu plus compacts et restent tous dans le plan, y compris « À proximité ». Rien ne change sur un écran tactile, sur grand écran ni dans l’interface v2.

@@ -99,7 +99,7 @@ L’intégration « À proximité » (0.3.0 ou plus récente) suit des télépho
 
 La balise indique la pièce du récepteur le plus proche, jamais une position mesurée. Le bouton « Appareils à proximité » de la barre d’outils les masque sur l’écran courant. L’aperçu du Studio, les bannières et l’écran de veille ne les montrent pas.
 
-Depuis 0.66.0, la rubrique **Présence et localisation** du Studio (mode expert) règle l’affichage :
+Depuis 0.66.0, la rubrique **Occupants → Présence et localisation** du Studio (mode expert) règle l’affichage :
 
 - les réglages de la maison sont dans `presence`, ceux d’un écran dans `interface.screens.<profil>.presence`. Le masquage le plus strict l’emporte, puis la préférence du navigateur peut encore tout cacher ;
 - « Par personne » choisit l’appareil prioritaire parmi ceux mesurés récemment. « À proximité » ne publie ni âge ni taux de confiance : seule l’absence de distance indique une mesure trop ancienne ;

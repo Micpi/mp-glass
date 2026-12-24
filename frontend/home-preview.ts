@@ -50,6 +50,7 @@ export const homePreviewStyles = css`
   .hp-panels h3{font:19px var(--preview-font);margin:0}
   .hp-plan{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;height:392px}
   .hp-plan mp-spatial-viewer{min-height:0;pointer-events:none}
+  .hp-presence{height:min(60dvh,520px);padding:10px;overflow:hidden}.hp-presence mp-spatial-viewer{pointer-events:none}.hp-presence .hp-empty{height:100%}
   .hp-empty{display:grid;align-content:center;justify-items:center;gap:10px}
   .hp-layers{justify-content:space-around;border-radius:12px;padding:10px;background:#edf6ff17}
   .hp-side,.hp-shelf{display:flex;flex-direction:column;gap:12px}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.70.0 — Météo sur la photo, frise des 24 heures et scènes dans l’hologramme
+
+- **Météo sur la photo.** Avec la maison en hologramme, la photo suit la météo de Home Assistant : elle se voile quand le ciel se couvre, puis la pluie, la neige ou les rafales passent derrière la maison et les panneaux. Le vent mesuré incline la pluie. Le réglage « Météo sur la photo » se trouve sous « Maison en hologramme », dans Plus → Personnaliser.
+- **Animations.** Rien ne tombe si « Effets animés » est coupé ou si l’appareil demande moins d’animations ; seul le voile reste. Par temps calme, ou quand la page est cachée, rien n’est redessiné.
+- **Historique du plan.** « Revoir les dernières 24 h » montre maintenant la journée sur une frise : jour et nuit, présence, lumières, température moyenne et ouvertures. Des repères signalent les retours, les départs, les scènes, le lever et le coucher du soleil. On la parcourt du doigt ou au clavier, ou on fait défiler la journée en trente secondes. Les calques du plan restent disponibles. La frise sert aussi à l’affichage habituel.
+- **Photo d’autrefois.** Pendant l’historique, la photo s’assombrit avec la nuit de l’heure choisie et prend votre fond de nuit s’il existe. Avec l’hologramme, elle retrouve aussi la météo enregistrée.
+- **Données enregistrées seulement.** Une ligne sans historique n’apparaît pas. Les appareils localisés en direct ne sont plus affichés dans le passé.
+- **Scènes.** Quand une scène s’exécute, un anneau traverse l’hologramme et les pièces concernées s’illuminent à son passage. L’effet part quand Home Assistant enregistre la scène, qu’elle vienne de cet écran, de la voix, d’un bouton ou d’une routine ; il ne confirme pas l’état de chaque appareil. En plein écran, les scènes sont aussi sous la maison.
+- **Limites.** La photo n’est pas rééclairée selon l’heure : elle est voilée. La présence indique qui est à la maison, pas dans quelle pièce.
+- **Validation.** Essais automatiques et maison de démonstration sur ordinateur et téléphone. Pas encore validé sur une maison réelle.
+
 ## 0.69.0 — Halos de température et réglage lampe par lampe
 
 - **Climat, dans la maison en hologramme.** Le halo de chaque pièce passe en douceur du bleu au vert, à l’ambre puis au rouge, au lieu de changer d’un coup à 18, 21 et 24 °C. Quand une pièce chauffe ou se rafraîchit, une lueur part lentement de ses murs ; la légende la nomme. Elle n’apparaît que si le thermostat indique ce qu’il fait (`hvac_action`).

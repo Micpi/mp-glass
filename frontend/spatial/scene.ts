@@ -85,6 +85,8 @@ const UP=new T.Vector3(0,1,0);
 /** Light of the hologram: it only adds to the photo behind the plan, never veils it. */
 const LIGHT={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;
 
+/** How long the ring of a scene takes to cross the house, then how long a room it reached stays lit. */
+const WAVE_MS=1100,WAVE_GLOW=1500;
 /**
  * Three.js floor renderer. A gesture only drives the camera when it starts on the house (rooms or walls);
  * started beside it, it is left to the page so a phone can scroll past the plan.
@@ -141,6 +143,8 @@ export class SpatialScene {
   private flowMotion = true;
   private flowFrame = 0;
   private flowAt = 0;
+  private wave?: { began:number; from:T.Vector3; reach:number; rooms:Map<string,number>; ring:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> };
+  private waveFrame = 0;
   private stacked = false;
   private styled = '';
   private down = {x:0,y:0};
@@ -685,7 +689,7 @@ export class SpatialScene {
       const glow=new T.Mesh(surface.geometry.clone(),new T.ShaderMaterial({
         transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
         defines:{POINT_COUNT:room.polygon.length,...(this.hologram?{HOLOGRAM:1}:{})},
-        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0}}:{})},
+        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0},wave:{value:0},waveTint:{value:new T.Color('#ffd9a0')}}:{})},
         vertexShader:'varying vec2 spot; void main(){spot=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader:`
           varying vec2 spot;
@@ -699,6 +703,8 @@ export class SpatialScene {
           uniform float flow;
           uniform vec3 flowTint;
           uniform float clock;
+          uniform float wave;
+          uniform vec3 waveTint;
           #endif
           void main(){
             float wallDistance=1000.;
@@ -722,7 +728,9 @@ export class SpatialScene {
             float bands=pow(.5+.5*sin(wallDistance*6.2-clock*1.6),3.);
             float breath=.86+.14*sin(clock*1.6);
             float air=along*smoothstep(0.,.3,wallDistance)*exp(-wallDistance*1.5)*(.42*breath+.34*bands);
-            gl_FragColor=vec4(lightColor*alpha+mix(flowTint*flowTint,flowTint,.45)*air,1.);
+            // A scene passing through: the room lights up as a whole, a little more along its walls.
+            float passing=wave*(.16+.34*exp(-wallDistance*2.2));
+            gl_FragColor=vec4(lightColor*alpha+mix(flowTint*flowTint,flowTint,.45)*air+waveTint*passing,1.);
             #else
             gl_FragColor=vec4(lightColor,alpha);
             #endif
@@ -826,6 +834,37 @@ export class SpatialScene {
     }
     this.flowFrame=requestAnimationFrame(this.moveFlow);
   };
+  /** A scene just ran: a ring leaves the middle of the house and each room it touched lights up as the ring reaches it. */
+  playWave(rooms:readonly string[],color:string){
+    const touched=rooms.filter(id=>this.rooms.has(id));
+    if(!this.hologram||!this.flowMotion||!touched.length||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
+    this.endWave();
+    const from=this.center.clone(),away=(id:string)=>{const p=this.rooms.get(id)!.anchor;return Math.hypot(p.x-from.x,p.z-from.z);};
+    const reach=Math.max(this.radius,...touched.map(away))*1.1;
+    const ring=new T.Mesh(new T.RingGeometry(.99,1,128),new T.MeshBasicMaterial({color,side:T.DoubleSide,depthTest:false,...LIGHT}));
+    ring.rotation.x=-Math.PI/2;ring.position.copy(from);ring.position.y=Math.min(...touched.map(id=>this.rooms.get(id)!.anchor.y))-.15;ring.scale.setScalar(.01);ring.renderOrder=8;this.scene.add(ring);
+    for(const id of touched)this.rooms.get(id)!.glow.material.uniforms.waveTint?.value.set(color);
+    this.wave={began:performance.now(),from,reach,rooms:new Map(touched.map(id=>[id,away(id)/reach*WAVE_MS])),ring};
+    this.waveFrame=requestAnimationFrame(this.moveWave);
+    return true;
+  }
+  private moveWave=(now:number)=>{
+    const wave=this.wave;
+    if(!wave)return;
+    const passed=Math.max(0,now-wave.began),t=Math.min(1,passed/WAVE_MS);
+    if(passed>=WAVE_MS+WAVE_GLOW){this.endWave();this.renderer.render(this.scene,this.camera);return;}
+    wave.ring.scale.setScalar(Math.max(.01,t*wave.reach));wave.ring.material.opacity=.75*(1-t);
+    // The rooms may have been drawn again since the scene ran: they are looked up each time.
+    for(const [id,at] of wave.rooms){const u=(passed-at)/WAVE_GLOW,uniform=this.rooms.get(id)?.glow.material.uniforms.wave;if(uniform)uniform.value=u<=0||u>=1?0:u<.2?u/.2:(1-(u-.2)/.8)**2;}
+    this.renderer.render(this.scene,this.camera);
+    this.waveFrame=requestAnimationFrame(this.moveWave);
+  };
+  private endWave(){
+    cancelAnimationFrame(this.waveFrame);this.waveFrame=0;
+    if(!this.wave)return;
+    for(const id of this.wave.rooms.keys()){const uniform=this.rooms.get(id)?.glow.material.uniforms.wave;if(uniform)uniform.value=0;}
+    this.scene.remove(this.wave.ring);this.wave.ring.geometry.dispose();this.wave.ring.material.dispose();this.wave=undefined;
+  }
   /** New colours for the room picked, the rooms at rest and the halo under the house; the rooms take them at the next highlight. */
   setColors(colors:{selected:string;room:string;house:string}){
     if(JSON.stringify(colors)===JSON.stringify(this.colors))return false;
@@ -891,7 +930,7 @@ export class SpatialScene {
     }
     this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined,beacons);
   };
-  dispose(){cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
+  dispose(){this.endWave();cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
     this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.beaconFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
     const canvas=this.renderer.domElement;
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);

@@ -55,6 +55,8 @@ export interface AppearanceConfig {
   planColors?: Partial<Record<import('./spatial-state').PlanColor, string>>;
   /** How the plan is drawn in MP Nexus v2; unset is the usual plan. */
   planStyle?: 'hologram';
+  /** The weather over the photo, with the hologram; shown unless false. */
+  photoWeather?: boolean;
   /** How bright the halos of the plan shine: 1 as designed. */
   planGlow?: number;
   /** Ambiances of the plan kept off its buttons; the lights always stay. */

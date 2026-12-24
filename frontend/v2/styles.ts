@@ -16,6 +16,7 @@ export const nexusStyles = css`
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .backdrop,.shade{position:absolute;inset:0;pointer-events:none}
   .backdrop{z-index:-2;background-size:cover;background-repeat:no-repeat;filter:blur(var(--mp-bg-blur,0)) saturate(var(--mp-bg-saturation,1));transform:scale(1.02)}
+  mp-nexus-sky{z-index:-1}.full mp-nexus-sky{z-index:0}
   .shade{z-index:-1;background:linear-gradient(180deg,rgba(4,14,26,.35),rgba(4,14,26,.75))}
   .serif{font-family:var(--mp-display-font,Georgia,serif);font-weight:400}
   .lbl{font-size:10px;letter-spacing:.22em;color:var(--t2);text-transform:uppercase}
@@ -484,9 +485,15 @@ export const nexusStyles = css`
   .full .ftop{position:absolute;left:20px;right:20px;top:18px;z-index:3;display:flex;align-items:center;gap:16px}
   .full .ftop .ib{margin-left:auto;width:42px;height:42px}
   .full .fbot{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(480px,92%);z-index:3}
-  .full .replay{padding:12px 16px;display:grid;gap:8px;border-radius:16px}.full .replay small{color:var(--t2)}.full .replay input{width:100%}.full .replay-actions{text-align:center;margin-top:8px;font-size:12px;color:var(--t2)}
+  .full .replay{padding:12px 16px;display:grid;gap:8px;border-radius:16px}.full .replay small{color:var(--t2)}.full .replay-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.full .replay-foot .layers{flex:1 1 280px;max-width:440px}.full .replay-foot .pill{margin-left:auto}.full .replay-actions{text-align:center;margin-top:8px;font-size:12px;color:var(--t2)}
+  .full .fscenes{display:flex;gap:8px;justify-content:safe center;overflow-x:auto;scrollbar-width:none;margin-bottom:10px;padding:2px}.full .fscenes .pill{flex:none;display:inline-flex;align-items:center;gap:6px}
+  .full[data-scenes] .fplan{bottom:150px}
+  .full[data-replay] .fbot{width:min(1180px,94%)}
+  .full[data-replay] .fplan{bottom:236px}
   .full .fcard{position:absolute;left:20px;bottom:78px;width:min(380px,calc(100% - 40px));max-height:calc(100% - 180px);z-index:4;border-radius:calc(var(--mp-radius,22px) * 22 / 22)}
   :host([layout=phone]) .full .fplan{inset:120px 0 150px}
+  :host([layout=phone]) .full[data-scenes] .fplan{bottom:190px}
+  :host([layout=phone]) .full[data-replay] .fplan{bottom:290px}
   :host([layout=phone]) .full .fcard{left:12px;right:12px;width:auto;bottom:76px;max-height:48%}
   @keyframes fade{from{opacity:0}}
 

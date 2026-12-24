@@ -2,6 +2,14 @@ import type { Messages } from './types';
 
 /** The 3D plan: its ambiances, its room and floor cards, and the commands of lights, shutters and players. */
 export const PLAN = {
+  'Lever du soleil': ['Sunrise', 'Восход'],
+  'Coucher du soleil': ['Sunset', 'Закат'],
+  'Présence': ['Presence', 'Присутствие'],
+  'Faire défiler la journée': ['Play the day', 'Прокрутить день'],
+  'Arrêter le défilement': ['Stop playback', 'Остановить прокрутку'],
+  '{name} rentre': ['{name} comes home', '{name}: возвращение домой'],
+  '{name} s’en va': ['{name} leaves', '{name}: уход из дома'],
+  'Scène « {name} »': ['Scene “{name}”', 'Сцена «{name}»'],
   'Dans la zone de confort': ['In the comfort zone', 'В зоне комфорта'],
   'Demain': ['Tomorrow', 'Завтра'],
   'Ouvrir le programme': ['Open schedule', 'Открыть расписание'],

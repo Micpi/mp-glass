@@ -9,7 +9,7 @@ import { DashboardConnection } from '../ha/connection';
 import { accessSummary, tally } from '../../shared/readings';
 import { accessText, countText } from '../readings';
 import { applyAppearance } from '../appearance';
-import { LitElement, html, nothing, type TemplateResult } from 'lit';
+import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -17,12 +17,12 @@ import type { AppearanceConfig, HAState, NavigationConfig } from '../../shared/m
 import { accentOf, ACCENTS, activeWallpaper, AMBIANCES, ambianceOf, cleanLook, cssImage, DEFAULT_WALLPAPER, deleteWallpaper, importedSource, isImported, isNight, libraryWallpaper, listWallpapers, prepareWallpaper, readScreenLook, SCREEN_LOOK_KEY, uploadWallpaper, WALLPAPERS, wallpaperSource, writeScreenLook, type ImportedWallpaper, type ScreenLook } from '../wallpapers';
 import { mpIcon, type MPIconName } from '../icons';
 import { buildingPlan, planBuildings, withoutHidden, type SpatialFloor, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
-import { canMedia, contactSensor, coverOpen, coverPosition, finite, groupCover, mediaIsTv, mediaOn, mediaTvInput, mediaPlaying, mediaVolume, nowPlaying, accentPalette, DEFAULT_PALETTE, PLAN_COLOR_KEYS, PLAN_PALETTES, planPalette, roomEntityIds, roomTemperature, type PlanColor, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
+import { canMedia, contactSensor, coverOpen, coverPosition, finite, groupCover, mediaIsTv, mediaOn, mediaTvInput, mediaPlaying, mediaVolume, nowPlaying, accentPalette, DEFAULT_PALETTE, PLAN_COLOR_KEYS, PLAN_PALETTES, planPalette, roomContacts, roomEntityIds, roomTemperature, type PlanColor, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 import { available } from '../../shared/capabilities';
 import type { Hass } from '../ha/client';
 import { claimHeader, kioskLeft, leaveKiosk, releaseHeader } from '../ha/header';
 import '../spatial/viewer';
-import { PLAN_LAYERS, roomIcon } from '../spatial/viewer';
+import { PLAN_LAYERS, roomIcon, type MPSpatialViewer } from '../spatial/viewer';
 import { domainOf, entityIcon, kindOf, RUN_SERVICES, since, stateDetail, stateLabel, TOGGLE_DOMAINS } from '../entities';
 import '../controls';
 import '../detail';
@@ -43,8 +43,9 @@ import { HeatEstimate, isSaunaRoom, isSaunaThermostat, saunas, SAUNA_COLOR, type
 import { withScreenArea } from './assist';
 import { WakeGuard } from './wake-guard';
 import { isAndroid, setAndroidWake } from './native-wake';
-import { replayRows, replayStates } from './replay';
-import type { HistoryRow } from '../history';
+import { duskAt, readDay, replayRows, replayStates, type Day, type ReplayRows } from './replay';
+import './day-strip';
+import './sky';
 import { addFact, factsOf, lessonMarker, LESSON_TURNS, loadFacts, removeFact, setPersona as setPersonaWS, TOPICS, type FactsListing } from './facts';
 import { cancelTimer, clockLabel, countdown, EMPTY as NO_TIMERS, snoozeRing, stopRing, TimerFeed, type Ring, type TimerItem, type TimerSnapshot } from './timers';
 import { audioSession, canRecord, mediaVoiceEngine, micWhileSpeaking, onlyWakeWord, claimVoice, canTranscribe, readVoicePrefs, Recorder, deviceVoices, engineVoices, speakOnDevice, speakWithHomeAssistant, speechEngines, transcribe, unlockAudio, writeVoicePrefs, VoicePlaybackError, VOICE_EVENT, type Speech, type VoicePrefs } from './voice';
@@ -405,7 +406,7 @@ export class MPNexusView extends LitElement {
   private routineWhenRoom = '';
   private logbook?: LogEntry[] | 'error';
   private logbookAsked = false;
-  private replay?: { from: number; until: number; at: number; rows: Record<string, HistoryRow[]> } | 'loading' | 'error' | 'too-many';
+  private replay?: { from: number; until: number; at: number; rows: ReplayRows; day: Day } | 'loading' | 'error' | 'too-many';
   private replayRequest = 0;
   private ignoredSuggestions: string[] = (() => { try { const value: unknown = JSON.parse(localStorage.getItem('mp-nexus.suggestions.dismissed') ?? '[]'); return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(-100) : []; } catch { return []; } })();
   private backupState?: { ok: boolean; text: string };
@@ -589,7 +590,8 @@ export class MPNexusView extends LitElement {
     this.queueRequest++;
     this.queueLoading = false;
   }
-  protected updated() {
+  protected updated(changed: PropertyValues) {
+    if (changed.has('hass')) this.watchScenes(changed.get('hass') as Hass | undefined);
     if (!this.online) return;
     const button = this.renderRoot.querySelector<HTMLElement>('.room-strip [aria-pressed=true]') ?? undefined;
     if (button && button !== this.activeRoomButton) {
@@ -745,7 +747,7 @@ export class MPNexusView extends LitElement {
     const plan = this.plan;
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} .hass=${opts.hass ?? this.hass} .areaHref=${this.areaHref}
-      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
+      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
       @plan-expand=${() => { this.full = true; }}></mp-spatial-viewer>`);
   }
   /** The plan as a banner on a phone, a button to open it on the whole screen. */
@@ -3578,7 +3580,7 @@ export class MPNexusView extends LitElement {
           : html`<p class="note info">${tr('Vos choix s’appliquent à cet écran seulement.')}</p>`}
 
         <div class="rlab">${tr('Style du plan 3D')}</div>
-        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}</div>
+        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Météo sur la photo'), tr('Nuages, pluie, neige et vent, selon la météo de Home Assistant'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}</div>
 
         <div class="rlab">${tr('Couleurs du plan 3D')}</div>
         <div class="pals">${palettes.map(p => html`<button class="pal" aria-pressed=${current === p} @click=${() => this.setPlanColors(p.colors)}><span class="pal-dots">${(['lights', 'selected', 'open', 'media', 'hot'] as const).map(key => html`<i style=${`background:${p.colors[key] ?? DEFAULT_PALETTE[key]}`}></i>`)}</span><span>${tr(p.name)}</span></button>`)}</div>
@@ -3898,36 +3900,73 @@ export class MPNexusView extends LitElement {
   private async startReplay() {
     const hass = this.hass, plan = this.plan;
     if (!hass || !plan) return;
-    const ids = [...new Set(plan.floors.flatMap(f => f.rooms.flatMap(roomEntityIds)))].filter(id => !!hass.states[id]);
-    if (!ids.length || ids.length > 250) { this.replay = ids.length ? 'too-many' : 'error'; this.requestUpdate(); return; }
+    const rooms = plan.floors.flatMap(f => f.rooms), placed = [...new Set(rooms.flatMap(room => [...roomEntityIds(room), ...roomContacts(room, hass.states)]))].filter(id => !!hass.states[id]);
+    // Beside the devices of the plan: who was home, the scenes run, the sun and the weather, so that the whole moment comes back.
+    const around = ['person', 'scene'].flatMap(domain => this.ofDomain(domain, s => available(s) || s.state === 'unknown').slice(0, 20).map(s => s.entity_id));
+    const weather = this.weatherNow?.entity_id, ids = [...new Set([...placed, ...around, ...(hass.states['sun.sun'] ? ['sun.sun'] : []), ...(weather ? [weather] : [])])];
+    if (!placed.length || placed.length > 250) { this.replay = placed.length ? 'too-many' : 'error'; this.requestUpdate(); return; }
     const request = ++this.replayRequest, until = Date.now(), from = until - 86_400_000;
     this.replay = 'loading'; this.requestUpdate();
     try {
       const answer = await hass.callWS<unknown>({ type: 'history/history_during_period', start_time: new Date(from).toISOString(), end_time: new Date(until).toISOString(), entity_ids: ids, include_start_time_state: true, minimal_response: false, no_attributes: false, significant_changes_only: false });
       if (request !== this.replayRequest) return;
-      this.replay = { from, until, at: until, rows: replayRows(answer, ids) };
+      const rows = replayRows(answer, ids);
+      this.replay = { from, until, at: until, rows, day: readDay(rows, rooms, hass.states, from, until, hass.config?.unit_system?.temperature) };
     } catch { if (request === this.replayRequest) this.replay = 'error'; }
     this.requestUpdate();
   }
-  private fullPlan(background: string) {
+  private get weatherNow() { return this.ofDomain('weather', s => available(s))[0]; }
+  /** The weather over the photo of the hologram, at the hour shown. */
+  private sky(weather: HAState | undefined, dusk = 0) {
+    const a = this.appearance, shown = a.planStyle === 'hologram' && a.photoWeather !== false;
+    return shown || dusk ? html`<mp-nexus-sky .weather=${shown ? weather : undefined} .dusk=${dusk} .still=${a.motion === false}></mp-nexus-sky>` : nothing;
+  }
+  /** Home Assistant dates a scene each time it runs, from wherever it was asked: the hologram shows it then, and only then. */
+  private watchScenes(before?: Hass) {
+    const now = this.hass?.states;
+    if (!now || !before || this.appearance.planStyle !== 'hologram' || typeof this.replay === 'object') return;
+    for (const id in now) {
+      if (!id.startsWith('scene.') || now[id] === before.states[id]) continue;
+      const state = now[id]!, old = before.states[id]?.state;
+      if (!old || old === 'unavailable' || old === state.state || Number.isNaN(Date.parse(state.state))) continue;
+      const targets = Array.isArray(state.attributes.entity_id) ? state.attributes.entity_id.map(String) : [], icon = sceneIcon(state);
+      const color = icon === 'moon' || icon === 'bed' ? '#7f9dff' : icon === 'tv' || icon === 'music' ? '#b98cff' : '#ffc27a';
+      this.renderRoot.querySelector<MPSpatialViewer>(this.full ? '.full mp-spatial-viewer' : '.plan3d mp-spatial-viewer')?.playScene(targets, color);
+      return;
+    }
+  }
+  /** The scenes under the hologram on the whole screen: the house is in sight as they run. */
+  private planScenes() {
+    if (this.appearance.planStyle !== 'hologram' || this.appearance.showScenes === false || this.room) return nothing;
+    const all = this.ofDomain('scene', s => s.state !== 'unavailable'), sources = new Set(all.map(s => s.attributes.mp_nexus_source).filter(Boolean)), scenes = all.filter(s => !sources.has(s.entity_id));
+    return scenes.length ? html`<div class="fscenes" role="group" aria-label=${tr('Scènes')}>${scenes.map(s => html`<button class="pill" @click=${() => this.call('scene', 'turn_on', { entity_id: s.entity_id })}>${mpIcon(sceneIcon(s), 14)}${String(s.attributes.friendly_name ?? s.entity_id)}</button>`)}</div>` : nothing;
+  }
+  private fullPlan(live: string) {
     const placed = this.room ? this.find(this.room) : undefined, floors = this.plan?.floors.length ?? 0;
     const replay = typeof this.replay === 'object' ? this.replay : undefined;
     const replayHass = replay && this.hass ? { ...this.hass, states: replayStates(replay.rows, replay.at) } : undefined;
-    return html`<div class="full" role="dialog" aria-modal="true" aria-label=${tr('Plan 3D')}>
-      <div class="backdrop" style=${background}></div>
+    // In the past the photo takes the night of that hour; without the sun in the history it stays as it is.
+    const dusk = replay ? duskAt(replay.rows['sun.sun'], replay.at) : undefined, background = dusk === undefined ? live : this.photo(dusk > .5);
+    const weather = replay ? Object.values(replayHass!.states).find(s => s.entity_id.startsWith('weather.')) : this.weatherNow, scenes = replay ? nothing : this.planScenes();
+    return html`<div class="full" role="dialog" aria-modal="true" aria-label=${tr('Plan 3D')} ?data-replay=${!!replay} ?data-scenes=${scenes !== nothing}>
+      <div class="backdrop" style=${background}></div>${this.sky(weather, dusk)}
       <div class="fplan" ?inert=${!!replay}>${this.viewer({ key: 'full', hass: replayHass })}</div>
       <div class="ftop"><div><div class="lbl">${[this.projectName, floors > 1 ? tr('{n} niveau|{n} niveaux', { n: floors }) : ''].filter(Boolean).join(' · ')}</div><div class="serif" style="font-size:24px">${tr('Plan 3D')}</div></div>${this.replay ? nothing : this.houseButtons()}
         <button class="ib" aria-label=${tr('Fermer')} title=${tr('Fermer')} @click=${() => { this.stopReplay(); this.full = false; }}>${mpIcon('close', 18)}</button></div>
       ${placed && !replay ? html`<section class="fcard panel glass">${this.roomCard(placed, 'float')}</section>` : nothing}
-      <div class="fbot">${replay ? html`<div class="replay panel glass"><b>${tr('Historique du plan')} · ${new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'short' }).format(replay.at)}</b><small>${tr('Lecture seule · seuls les états enregistrés sont affichés.')}</small><input type="range" min=${replay.from} max=${replay.until} step="60000" .value=${String(replay.at)} aria-label=${tr('Moment affiché')} @input=${(e: Event) => { replay.at = Number((e.target as HTMLInputElement).value); this.requestUpdate(); }}><button class="pill" @click=${() => this.stopReplay()}>${tr('Retour au direct')}</button></div>` : html`${this.layerButtons()}<div class="replay-actions">${this.replay === 'loading' ? tr('Chargement…') : this.replay === 'error' ? tr('Historique indisponible.') : this.replay === 'too-many' ? tr('Trop d’équipements sur ce plan pour revoir son historique.') : nothing} <button class="pill" ?disabled=${this.replay === 'loading'} @click=${() => void this.startReplay()}>${tr('Revoir les dernières 24 h')}</button></div>`}</div>
+      <div class="fbot">${replay ? html`<div class="replay panel glass"><b>${tr('Historique du plan')} · ${new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'short' }).format(replay.at)}</b><small>${tr('Lecture seule · seuls les états enregistrés sont affichés.')}</small><mp-nexus-day .day=${replay.day} .at=${replay.at} .names=${this.replayName} @mp-day-at=${(e: CustomEvent<number>) => { replay.at = e.detail; this.requestUpdate(); }}></mp-nexus-day><div class="replay-foot">${this.layerButtons()}<button class="pill" @click=${() => this.stopReplay()}>${tr('Retour au direct')}</button></div></div>` : html`${scenes}${this.layerButtons()}<div class="replay-actions">${this.replay === 'loading' ? tr('Chargement…') : this.replay === 'error' ? tr('Historique indisponible.') : this.replay === 'too-many' ? tr('Trop d’équipements sur ce plan pour revoir son historique.') : nothing} <button class="pill" ?disabled=${this.replay === 'loading'} @click=${() => void this.startReplay()}>${tr('Revoir les dernières 24 h')}</button></div>`}</div>
     </div>`;
   }
 
+  private replayName = (id: string) => this.name(id);
+  private photo(night: boolean) {
+    const a = this.appearance, source = wallpaperSource(a, this.hass, night, () => this.requestUpdate());
+    return `background-image:${cssImage(source)};background-position:${a.backgroundPosition ?? libraryWallpaper(activeWallpaper(a, night))?.position ?? 'right'} center`;
+  }
   render() {
     if (!this.online) return this.link.status();
     const a = this.appearance;
-    const source = wallpaperSource(a, this.hass, isNight(this.hass?.states), () => this.requestUpdate());
-    const background = `background-image:${cssImage(source)};background-position:${a.backgroundPosition ?? libraryWallpaper(activeWallpaper(a, isNight(this.hass?.states)))?.position ?? 'right'} center`;
+    const background = this.photo(isNight(this.hass?.states));
     const big = this.layout !== 'phone', placed = this.room ? this.find(this.room) : undefined;
     const sub = this.sub ? this.subPanel() : undefined;
     // A room of the plan without a zone of Home Assistant opens here, on the page of rooms.
@@ -3942,7 +3981,7 @@ export class MPNexusView extends LitElement {
       : style === 'activite' ? this.folded ? nothing : html`<section class="side panel card glass"><div class="body">${this.activityPlayer()}</div></section>`
       : this.now());
     return html`
-      <div class="backdrop" style=${background}></div><div class="shade" style=${`opacity:${Math.min(1, (a.backgroundDim ?? .44) + .4)}`}></div>
+      <div class="backdrop" style=${background}></div><div class="shade" style=${`opacity:${Math.min(1, (a.backgroundDim ?? .44) + .4)}`}></div>${this.saving || this.full ? nothing : this.sky(this.weatherNow)}
       <div class="app" data-home=${style ?? nothing} ?data-wide=${side === nothing} ?data-panel=${!!sub || !!placed}>${this.layout === 'desk' ? this.navigationBar() : nothing}${main}${side}
         ${style === 'maison' && (this.layout === 'desk' || this.layout === 'rail') ? html`<section class="home-shelf">${this.favoritesRow()}</section>` : nothing}
         ${this.layout !== 'desk' ? this.navigationBar() : nothing}</div>

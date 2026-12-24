@@ -125,6 +125,12 @@ function history(entityId:string,start:number,end:number){
     for(let i=0;i<48;i++)rows.push({s:(reading+Math.sin(i/4)*1.6+Math.cos(i/9)).toFixed(1),lu:(start+span*i/47)/1000});
     return [...rows,{s:state.state,lu:end/1000}];
   }
+  const at=(share:number)=>(start+span*share)/1000;
+  // A day the replay can tell: the sun, the weather turning, people coming and going, one scene in the evening.
+  if(entityId==='sun.sun')return [[0,'below_horizon'],[.3,'above_horizon'],[.82,'below_horizon']].map(([share,s])=>({s,lu:at(share as number)}));
+  if(domain==='weather')return [[0,'clear-night'],[.3,'sunny'],[.45,'cloudy'],[.55,'rainy'],[.7,'partlycloudy'],[.82,'clear-night']].map(([share,s])=>({s,lu:at(share as number),a:state.attributes}));
+  if(domain==='person'){const late=entityId.length%3*.05;return [[0,'home'],[.33+late,'not_home'],[.7+late,'home']].map(([share,s])=>({s,lu:at(share as number)}));}
+  if(domain==='scene')return [{s:'unknown',lu:at(0)},{s:new Date(at(.86)*1000).toISOString(),lu:at(.86)}];
   const held=domain==='cover'?['open','closed']:domain==='media_player'?['playing','paused','off']:['on','off'];
   for(let i=0;i<9;i++)rows.push({s:held[i%held.length],lu:(start+span*i/9)/1000});
   return [...rows,{s:state.state,lu:(end-span/12)/1000}];

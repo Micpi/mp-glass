@@ -16,6 +16,8 @@ export const CUSTOMIZE = {
   'Masqué · ni affiché, ni compté': ['Hidden · neither shown nor counted', 'Скрыто · не показывается и не учитывается'],
   'Afficher {name}': ['Show {name}', 'Показывать {name}'],
   'Style du plan 3D': ['3D plan style', 'Стиль 3D-плана'],
+  'Météo sur la photo': ['Weather over the photo', 'Погода на фото'],
+  'Nuages, pluie, neige et vent, selon la météo de Home Assistant': ['Clouds, rain, snow and wind, from the Home Assistant weather', 'Облака, дождь, снег и ветер по данным погоды Home Assistant'],
   'Maison en hologramme': ['Hologram house', 'Дом-голограмма'],
   'La maison flotte sur la photo, sans cadre': ['The house floats over the photo, without a frame', 'Дом парит над фотографией, без рамки'],
   'Couleurs du plan 3D': ['3D plan colours', 'Цвета 3D-плана'],

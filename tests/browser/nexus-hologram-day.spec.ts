@@ -1,0 +1,130 @@
+import { test, expect, type Page } from '@playwright/test';
+
+type State = { entity_id: string; state: string; attributes: Record<string, unknown> };
+type View = HTMLElement & { hass: { states: Record<string, State>; callWS: (m: Record<string, unknown>) => Promise<unknown> } };
+const nexus = (page: Page) => page.locator('mp-nexus-view-v2').first();
+const open = async (page: Page, look: Record<string, unknown> = { planStyle: 'hologram' }) => {
+  await page.addInitScript(look => localStorage.setItem('mp-nexus.appearance', JSON.stringify(look)), look);
+  await page.goto('/?spatial&v2');
+  await expect(nexus(page).locator('.plan3d mp-spatial-viewer canvas').first()).toBeVisible();
+};
+const set = (page: Page, states: State[]) => nexus(page).evaluate((el, states) => { const view = el as View; view.hass = { ...view.hass, states: { ...view.hass.states, ...Object.fromEntries(states.map(s => [s.entity_id, s])) } }; }, states);
+const weather = (state: string): State => ({ entity_id: 'weather.maison', state, attributes: { friendly_name: 'Maison', temperature: 8 } });
+const scene = (state: string, targets = ['light.circuit_0']): State => ({ entity_id: 'scene.soiree', state, attributes: { friendly_name: 'Soirée', entity_id: targets } });
+/** Pictures the weather drew in 600 ms. */
+const drawn = (page: Page) => page.evaluate(async () => {
+  const proto = CanvasRenderingContext2D.prototype, clear = proto.clearRect; let n = 0;
+  proto.clearRect = function (...a) { if ((this.canvas.getRootNode() as ShadowRoot).host?.localName === 'mp-nexus-sky') n++; return clear.apply(this, a); };
+  await new Promise(done => setTimeout(done, 600)); proto.clearRect = clear; return n;
+});
+
+test('the rain falls behind the page, and nothing is drawn under a clear sky', async ({ page }) => {
+  await open(page);
+  const sky = nexus(page).locator('mp-nexus-sky');
+  await expect(sky).toHaveCount(1);
+  await expect(sky.locator('canvas')).toHaveCount(0);
+  await set(page, [weather('rainy')]);
+  await expect(sky.locator('canvas')).toHaveCount(1);
+  expect(await drawn(page)).toBeGreaterThan(2);
+  expect(await sky.evaluate(el => [getComputedStyle(el).pointerEvents, getComputedStyle(el).zIndex])).toEqual(['none', '-1']);
+  await set(page, [weather('sunny')]);
+  await expect(sky.locator('canvas')).toHaveCount(0);
+  expect(await drawn(page)).toBe(0);
+});
+
+test('the weather stays still with effects off, and away without the hologram or its switch', async ({ page }) => {
+  await open(page, { planStyle: 'hologram', motion: false });
+  await set(page, [weather('pouring')]);
+  await expect(nexus(page).locator('mp-nexus-sky')).toHaveCount(1);
+  await expect(nexus(page).locator('mp-nexus-sky canvas')).toHaveCount(0);
+  for (const look of [{}, { planStyle: 'hologram', photoWeather: false }]) {
+    const other = await page.context().newPage();
+    await open(other, look); await set(other, [weather('pouring')]);
+    await expect(nexus(other).locator('mp-nexus-sky')).toHaveCount(0);
+    await other.close();
+  }
+});
+
+test('Personnaliser turns the weather off and on again', async ({ page }) => {
+  await open(page);
+  await page.goto('/plus?spatial&v2');
+  await nexus(page).getByRole('button', { name: /^Personnaliser/ }).click();
+  const choice = nexus(page).getByRole('switch', { name: 'Météo sur la photo' });
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance') ?? '{}').photoWeather);
+  await expect(choice).toHaveAttribute('aria-checked', 'true');
+  await choice.click(); await expect(choice).toHaveAttribute('aria-checked', 'false'); expect(await kept()).toBe(false);
+  await choice.click(); await expect(choice).toHaveAttribute('aria-checked', 'true'); expect(await kept()).toBeUndefined();
+});
+
+for (const [width, height] of [[1440, 900], [820, 1180], [390, 844]] as const) {
+  test(`the day is a strip to run along at ${width} × ${height}`, async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    await page.setViewportSize({ width, height }); await open(page);
+    await set(page, [scene('unknown')]);
+    await nexus(page).evaluate(el => { const view = el as View, callWS = view.hass.callWS; view.hass = { ...view.hass, callWS: async m => {
+      const answer = await callWS(m); if (m.type !== 'history/history_during_period') return answer;
+      const from = Date.parse(String(m.start_time)), ran = from + (Date.parse(String(m.end_time)) - from) * .86;
+      return { ...answer as object, 'scene.soiree': [{ s: 'unknown', lu: from / 1000 }, { s: new Date(ran).toISOString(), lu: ran / 1000 }] };
+    } }; });
+    await nexus(page).getByRole('button', { name: 'Plan en plein écran', exact: true }).first().click();
+    const full = nexus(page).locator('.full');
+    await full.getByRole('button', { name: 'Revoir les dernières 24 h' }).click();
+    const slider = full.getByRole('slider', { name: 'Moment affiché' });
+    await expect(slider).toBeVisible();
+    const day = full.locator('mp-nexus-day'), panel = (await full.locator('.replay').boundingBox())!, strip = (await slider.boundingBox())!;
+    expect(panel.x).toBeGreaterThanOrEqual(0); expect(panel.x + panel.width).toBeLessThanOrEqual(width); expect(panel.y + panel.height).toBeLessThanOrEqual(height);
+    expect((await full.locator('.fplan').boundingBox())!.height).toBeGreaterThan(200);
+    expect(strip.height).toBeGreaterThanOrEqual(44);
+    // The evening scene of the demonstration house, at 86 % of the day.
+    const bounds = await slider.evaluate((e: HTMLInputElement) => [Number(e.min), Number(e.max)]);
+    await slider.fill(String(bounds[0]! + Math.round((bounds[1]! - bounds[0]!) * .86 / 60_000) * 60_000));
+    await expect(day.locator('.tip')).toContainText('Scène « Soirée »');
+    // The night of that hour is on the photo, whatever the live hour.
+    expect(Number(await full.locator('mp-nexus-sky .night').evaluate(e => (e as HTMLElement).style.opacity))).toBeGreaterThan(.3);
+    await slider.fill(String(bounds[0]! + Math.round((bounds[1]! - bounds[0]!) * .6 / 60_000) * 60_000));
+    await expect(full.locator('mp-nexus-sky .night')).toHaveAttribute('style', 'opacity:0.000');
+    await expect(full.locator('mp-nexus-sky canvas')).toHaveCount(1);
+    const before = Number(await slider.inputValue());
+    await day.getByRole('button', { name: 'Faire défiler la journée' }).click();
+    await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(before);
+    await day.getByRole('button', { name: 'Arrêter le défilement' }).click();
+    const stopped = await slider.inputValue(); await page.waitForTimeout(300); expect(await slider.inputValue()).toBe(stopped);
+    await full.getByRole('button', { name: 'Retour au direct' }).click();
+    await expect(day).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the strip also serves the usual plan, without the weather', async ({ page }) => {
+  await open(page, {});
+  await nexus(page).getByRole('button', { name: 'Plan en plein écran', exact: true }).first().click();
+  await nexus(page).getByRole('button', { name: 'Revoir les dernières 24 h' }).click();
+  await expect(nexus(page).locator('.full mp-nexus-day')).toBeVisible();
+  await expect(nexus(page).locator('.full mp-nexus-sky canvas')).toHaveCount(0);
+});
+
+test('a scene crosses the hologram once Home Assistant has run it, never before', async ({ page }) => {
+  await open(page);
+  await set(page, [scene('unknown')]);
+  await nexus(page).locator('.plan3d mp-spatial-viewer').first().evaluate(el => {
+    const viewer = el as HTMLElement & { playScene: (ids: string[], color: string) => boolean }, play = viewer.playScene.bind(viewer), seen: [string[], boolean][] = [];
+    (window as unknown as { waves: typeof seen }).waves = seen;
+    viewer.playScene = (ids, color) => { const done = play(ids, color); seen.push([ids, done]); return done; };
+  });
+  const waves = () => page.evaluate(() => (window as unknown as { waves: [string[], boolean][] }).waves);
+  await set(page, [weather('cloudy')]); await set(page, [scene('unavailable')]); await set(page, [scene('2026-09-12T18:00:00+00:00')]);
+  // Coming back from « unavailable » is not a run.
+  await page.waitForTimeout(100); expect(await waves()).toEqual([]);
+  await set(page, [scene('2026-09-12T20:00:00+00:00')]);
+  await expect.poll(waves).toEqual([[['light.circuit_0'], true]]);
+  await set(page, [scene('2026-09-12T20:01:00+00:00', ['light.nowhere'])]);
+  await expect.poll(waves).toEqual([[['light.circuit_0'], true], [['light.nowhere'], false]]);
+});
+
+test('the scenes are at hand under the house on the whole screen', async ({ page }) => {
+  await open(page); await set(page, [scene('unknown')]);
+  await nexus(page).evaluate(el => { const view = el as View & { hass: { callService: unknown } }; const calls: unknown[] = []; (window as unknown as { calls: unknown[] }).calls = calls; view.hass = { ...view.hass, callService: async (...a: unknown[]) => { calls.push(a.slice(0, 3)); } } as never; });
+  await nexus(page).getByRole('button', { name: 'Plan en plein écran', exact: true }).first().click();
+  await nexus(page).locator('.full').getByRole('group', { name: 'Scènes' }).getByRole('button', { name: 'Soirée' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([['scene', 'turn_on', { entity_id: 'scene.soiree' }]]);
+});

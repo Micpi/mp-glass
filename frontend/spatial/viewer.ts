@@ -575,6 +575,11 @@ export class MPSpatialViewer extends LitElement {
       if(recoloured||styled||fixtures||beacons||readings||changed.has('nearby')||changed.has('mode')||changed.has('plan')||changed.has('floor')||changed.has('equipment')||changed.has('equipmentFilter')||changed.has('hass'))this.scene.render();
     }
   }
+  /** Lets a scene that just ran pass through the hologram, over the rooms of the devices it set. */
+  playScene(entities:readonly string[],color:string){
+    const ids=new Set(entities);
+    return this.scene?.playWave(this.shownFloors.flatMap(f=>f.rooms.filter(r=>roomEntityIds(r).some(id=>ids.has(id))).map(r=>this.roomKey(f,r))),color)??false;
+  }
   /**
    * The floor as drawn: neighbouring rooms brought onto the wall they share (the saved plan is unchanged). Every floor of the
    * house when none is chosen, apart from each other; coming back from the floor `from`, the camera draws back from it.

@@ -272,6 +272,9 @@
             "hologram"
           ]
         },
+        "photoWeather": {
+          "type": "boolean"
+        },
         "planGlow": {
           "type": "number",
           "minimum": 0.3,

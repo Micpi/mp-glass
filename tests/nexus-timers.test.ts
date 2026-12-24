@@ -17,9 +17,11 @@ describe('timers', () => {
     await feed.start();
     expect(subscribeMessage).toHaveBeenCalledWith(expect.any(Function), { type: 'mp_glass/timers/subscribe' });
     // Home Assistant's clock runs 5 s ahead of this device: a timer ending in 60 s of its time has 60 s left, not 65.
-    const now = Date.now();
+    // The clock stands still: one millisecond between two readings would round 60 s up to 61.
+    const now = Date.now(), clock = vi.spyOn(Date, 'now').mockReturnValue(now);
     push({ now: now + 5000, timers: [{ id: 'a', kind: 'timer', label: '', ends: now + 65_000 }], ringing: [] });
     expect(feed.left(feed.snapshot.timers[0]!, now)).toBe(60);
+    clock.mockRestore();
     push({});
     expect(feed.snapshot.timers).toEqual([]);
     expect(feed.snapshot.ringing).toEqual([]);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.67.1 — Test des minuteurs fiabilisé
+
+- **Tests.** L’essai des minuteurs lisait l’heure deux fois de suite : quand une milliseconde passait entre les deux lectures, il trouvait 61 secondes au lieu de 60 et arrêtait les contrôles de GitHub avant les tests navigateur. L’heure y est maintenant figée.
+- **Application.** Aucun changement : les minuteurs fonctionnaient normalement et le Studio V3 est celui de la 0.67.0.
+
 ## 0.67.0 — Studio V3 : cinq domaines, une recherche et un aperçu qui suit
 
 - **Organisation.** Le mode expert range ses réglages en cinq domaines : Maison, Occupants, Écrans, Apparence et Fonctionnalités. Une vue d’ensemble donne l’état de chacun, dont les équipements qui n’ont pas encore de pièce, et y mène d’un geste. Aucun réglage n’est supprimé, et le projet enregistré garde le même format.

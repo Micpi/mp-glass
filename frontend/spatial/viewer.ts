@@ -136,6 +136,12 @@ export class MPSpatialViewer extends LitElement {
     .rail button.saved::after{content:'';position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent)}
     .rail button[aria-pressed=true]{color:#fff;background:color-mix(in srgb,var(--accent) 30%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
     .rail .sep{width:18px;height:1px;margin:3px 0;background:var(--line)}
+    /* On the shortest stage (300 px: a narrow or a low window), every tool stays within the plan. */
+    .rail{max-height:calc(100% - 24px);box-sizing:border-box;overflow-y:auto;scrollbar-width:thin}.rail>*{flex-shrink:0}
+    @media not all and (pointer:coarse){
+      @container (max-width:510px){:host(:not([bare],[stacked])) .rail{gap:1px}:host(:not([bare],[stacked])) .rail button{width:30px;height:30px}}
+      @media (max-height:440px){:host(:not([bare],[stacked])) .rail{gap:1px}:host(:not([bare],[stacked])) .rail button{width:30px;height:30px}}
+    }
     .hint{position:absolute;left:50%;bottom:12px;z-index:1;max-width:calc(100% - 24px);margin:0;padding:6px 13px;transform:translateX(-50%);border-radius:999px;font-size:11px;color:#cbdced;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
     .hint[hidden]{display:none}.hint .touch{display:none}
     .labels{position:absolute;inset:0;z-index:1;pointer-events:none}

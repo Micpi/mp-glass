@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const html = readFileSync('desktop/access.html', 'utf8').replace('./access.ts', '/desktop/access.ts');
+// The portal follows the language of the browser; these tests read it in French.
+test.use({ locale: 'fr-FR' });
+
 const user = { id: 'demo-user', username: 'visitor', role: 'user', mustChangePassword: false };
 
 async function portal(page: Page, role = 'user', meStatus = 200) {

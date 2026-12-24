@@ -61,7 +61,7 @@ test('strategy and settings use registry/project contracts and retain manual ove
   await expect(page.getByText('Éclairage principal',{exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Pièce',exact:true}).selectOption('salon');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Configuration enregistrée');
+  await expect(page.getByRole('status').filter({hasText:'Configuration enregistrée'})).toBeVisible();
   const dashboard=await page.evaluate(async()=>{
     const {hass}=(window as unknown as {settingsTest:{hass:import('../../frontend/ha/client').Hass}}).settingsTest;
     const strategy=customElements.get('ll-strategy-dashboard-mp-glass') as unknown as {generate:(config:object,hass:unknown)=>Promise<unknown>};
@@ -108,7 +108,7 @@ test('one room change in the Studio moves the equipment on the plan and on the r
   await editor.getByRole('combobox',{name:'Pièce de Circuit 1'}).selectOption('kitchen');
   await expect(editor.getByText('Équipements automatiques · 1')).toBeVisible();
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Configuration enregistrée');
+  await expect(page.getByRole('status').filter({hasText:'Configuration enregistrée'})).toBeVisible();
   const {project,dashboard}=await page.evaluate(async()=>{
     const {hass,record}=(window as unknown as {settingsTest:{hass:import('../../frontend/ha/client').Hass;record:()=>{project:unknown}}}).settingsTest;
     const strategy=customElements.get('ll-strategy-dashboard-mp-glass') as unknown as {generate:(config:object,hass:unknown)=>Promise<{views:{path:string;cards:{entity:string}[];mp_spatial?:import('../../shared/spatial').SpatialPlan}[]}>};

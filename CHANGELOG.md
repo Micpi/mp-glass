@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.66.1 — Barre du plan entière sur les petits écrans et tests navigateur réparés
+
+- **Plan 3D.** Dans l’interface d’origine, sur une fenêtre étroite ou basse utilisée à la souris, la barre de commandes touchait le bas du plan et son dernier bouton était rogné. Ses boutons y sont un peu plus compacts et restent tous dans le plan, y compris « À proximité ». Rien ne change sur un écran tactile, sur grand écran ni dans l’interface v2.
+- **Tests navigateur.** Les 22 essais en échec depuis plusieurs versions sont réparés. Ils suivent maintenant l’interface actuelle : valeurs des pièces derrière leur icône (0.13.11 à 0.13.13), import Gemini replié et réglages de pièce en onglets, état « Déployé » du Studio, mot d’éveil actif avant un réveil, portail lu en français. Les six captures de référence sont refaites après contrôle visuel.
+- **Fiabilité.** L’essai du thermostat ne dépend plus de la vitesse de la machine : ses données sont confiées à la page, qui se redessine toutes les 15 secondes, et non plus directement au plan.
+- **Validation.** Un nouvel essai vérifie que chaque commande du plan reste visible sur quatre tailles d’écran.
+
 ## 0.66.0 — Présence et localisation dans le Studio
 
 - **Studio.** Nouvelle rubrique « Présence et localisation » en mode expert : activation, types d’appareils, noms, photos, distance, taille, opacité, animations, couleurs, appareils exclus. Les changements passent par l’enregistrement, l’annulation et le contrôle des conflits habituels, puis s’appliquent en direct sur les écrans ouverts.

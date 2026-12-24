@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 interface MountOptions { jobError?:{error:string;detail?:string;quota?:Record<string,unknown>}; uploadStatus?:number; saved?:boolean; fallback?:boolean; pending?:boolean; source?:boolean; model?:string; info?:Record<string,unknown> }
 /** One-page PDF (600 x 400 pt) with a few walls, built by hand so the test needs no fixture file. */
@@ -467,6 +467,29 @@ test('mobile layout, top view and wall controls remain usable',async({page})=>{
   await page.screenshot({path:'artifacts/spatial-mobile.png',fullPage:true});
 });
 
+/** The icon beside a room's name opens what the room holds in an ambiance, with its values; `read` checks that list, then it closes. */
+async function roomValues(page:Page,viewer:Locator,ambiance:string,room:string,read:(list:Locator)=>Promise<void>){
+  await viewer.getByRole('button',{name:new RegExp(`^${ambiance} · ${room} · `)}).click();
+  const popup=viewer.locator('dialog.equipment-popup');await expect(popup).toBeVisible();
+  await read(popup.locator('.ambient-item'));
+  await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);
+}
+/** Folded once a plan exists, the import from a plan opens with a click. */
+const openImport=(page:Page)=>page.getByText('Générer depuis un plan · Gemini',{exact:true}).click();
+/** The settings of a room are sorted in tabs. */
+const roomTab=(page:Page,name:string)=>page.getByRole('tablist',{name:'Éléments de la pièce'}).getByRole('tab',{name:new RegExp(`^${name}`)}).click();
+
+test('every tool of the plan stays inside it on the shortest stages',async({page})=>{
+  for(const url of ['/','/?spatial&nearby'])for(const [width,height] of [[360,640],[390,844],[844,390],[1440,1000]] as const){
+    await page.setViewportSize({width,height});await page.goto(url);
+    const viewer=page.locator('mp-spatial-viewer'),rail=viewer.getByRole('toolbar',{name:'Commandes du plan'});
+    await expect(rail.getByRole('button',{name:'Murs'})).toBeVisible();
+    if(url.includes('nearby'))await expect(rail.getByRole('button',{name:'Appareils à proximité'})).toBeVisible();
+    const fit=await rail.evaluate(el=>{const stage=el.closest('.stage')!.getBoundingClientRect(),box=el.getBoundingClientRect();return {spare:stage.bottom-box.bottom,hidden:el.scrollHeight-el.clientHeight};});
+    expect(fit.spare,`${url} ${width}×${height}`).toBeGreaterThanOrEqual(8);expect(fit.hidden,`${url} ${width}×${height}`).toBeLessThanOrEqual(0);
+  }
+});
+
 test('the room list stays on one line under the plan and scrolls with its arrows',async({page})=>{
   await page.setViewportSize({width:1000,height:900});await page.goto('/?spatial');
   const viewer=page.locator('mp-spatial-viewer'),strip=viewer.locator('nav.strip'),chips=strip.getByRole('button');
@@ -486,14 +509,14 @@ test('the room list stays on one line under the plan and scrolls with its arrows
   await expect(previous).toBeHidden();
   // A room chosen on the plan brings its chip into view.
   const chip=strip.getByRole('button',{name:'Salle de bain'});
-  await viewer.locator('[data-room="bath"]').dispatchEvent('click');
+  await viewer.locator('[data-room="bath"]').getByRole('button',{name:'Salle de bain',exact:true}).dispatchEvent('click');
   await expect(chip).toHaveAttribute('aria-pressed','true');
   await expect.poll(async()=>{const [s,c]=await Promise.all([strip.boundingBox(),chip.boundingBox()]);return c!.x>=s!.x&&c!.x+c!.width<=s!.x+s!.width;}).toBe(true);
   await page.screenshot({path:'artifacts/spatial-room-list.png'});
 });
 
 test('AI import needs consent and stays a draft until explicitly applied',async({page})=>{
-  await mountEditor(page);
+  await mountEditor(page);await openImport(page);
   await expect(page.getByRole('link',{name:'Configurer Gemini',exact:true})).toHaveAttribute('href','https://my.home-assistant.io/redirect/integration/?domain=mp_glass');
   await expect(page.getByText(/une clé API dans MP Nexus suffit/)).toBeVisible();
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
@@ -585,7 +608,7 @@ test('an overloaded model can be swapped for the other one in a click',async({pa
 });
 
 test('the model is chosen before the analysis and remembered in this browser',async({page})=>{
-  await mountEditor(page);
+  await mountEditor(page);await openImport(page);
   const choice=()=>page.getByRole('combobox',{name:'Modèle d’analyse'});
   await expect(choice()).toHaveValue('precise');
   await expect(choice().locator('option')).toHaveText(['Gemini 3.8 Flash — le plus précis · réglage par défaut','Gemini 3.5 Flash-Lite — le plus rapide']);
@@ -598,17 +621,17 @@ test('the model is chosen before the analysis and remembered in this browser',as
   await expect(page.getByText('Brouillon IA · non enregistré')).toBeVisible();
   expect(await page.evaluate(()=>(window as unknown as {spatialTest:{uploads:{url:string}[]}}).spatialTest.uploads.map(u=>u.url))).toEqual(['/api/mp_glass/spatial/analyze?page=1&quality=fast']);
   // The Studio opened again: the last choice is kept, the default one is still marked.
-  await mountEditor(page);
+  await mountEditor(page);await openImport(page);
   await expect(choice()).toHaveValue('fast');
   // A custom model in the options stays available as the default choice.
   await page.evaluate(()=>localStorage.clear());
-  await mountEditor(page,true,false,{info:{backend:'gemini',configured:true,model:'gemini-3.8-flash-preview',quality:null}});
+  await mountEditor(page,true,false,{info:{backend:'gemini',configured:true,model:'gemini-3.8-flash-preview',quality:null}});await openImport(page);
   await expect(choice()).toHaveValue('');
   await expect(choice().locator('option')).toHaveText(['Modèle des options (gemini-3.8-flash-preview)','Gemini 3.8 Flash — le plus précis','Gemini 3.5 Flash-Lite — le plus rapide']);
 });
 
 test('in add-on mode the worker chooses its own model',async({page})=>{
-  await mountEditor(page,true,false,{info:{backend:'addon',configured:true,model:null,quality:null}});
+  await mountEditor(page,true,false,{info:{backend:'addon',configured:true,model:null,quality:null}});await openImport(page);
   await expect(page.getByText('Mode add-on : le modèle est celui de l’option « model » de l’add-on.')).toBeVisible();
   await expect(page.getByRole('combobox',{name:'Modèle d’analyse'})).toHaveCount(0);
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
@@ -810,6 +833,7 @@ test('a saved level is edited on its plan: sides drawn to their neighbours, room
 test('the shape of a room is edited on the plan from its own settings',async({page})=>{
   await mountEditor(page);
   await page.getByLabel('Pièce à modifier').selectOption({label:'Cuisine'});
+  await roomTab(page,'Pièce');
   await page.getByRole('button',{name:'Modifier sa forme sur le plan'}).click();
   const zones=page.getByRole('dialog',{name:'Modifier « Rez-de-chaussée »'}).locator('mp-plan-zones');
   await expect(zones.locator('li.selected input')).toHaveValue('Cuisine');
@@ -1390,17 +1414,17 @@ test('climate and shutter position update on the plan and cover commands target 
   await viewer.getByRole('button',{name:'Climat',exact:true}).click();
   await expect(viewer.locator('[data-room="living"]')).toContainText('21,5 °C');
   await expect(viewer.locator('[data-room="bedroom"]')).toContainText('19,5 °C');
-  // Shutter positions are read in the openings ambiance.
-  await expect(viewer.locator('[data-room="living"]')).not.toContainText('65 %');
+  // Shutter positions are read in the openings ambiance, from the icon of the room.
+  await roomValues(page,viewer,'Climat','Salon',list=>expect(list.filter({hasText:'65 %'})).toHaveCount(0));
   await viewer.getByRole('button',{name:'Ouvrants',exact:true}).click();
-  await expect(viewer.locator('[data-room="living"]')).toContainText('65 %');
   await expect(viewer.locator('[data-room="living"]')).not.toContainText('21,5 °C');
-  await viewer.locator('[data-room="living"]').click();
+  await roomValues(page,viewer,'Ouvrants','Salon',list=>expect(list.filter({hasText:'65 %'})).toHaveCount(1));
+  await viewer.locator('[data-room="living"]').getByRole('button',{name:'Salon',exact:true}).click();
   const card=viewer.getByRole('region',{name:'Salon'});
   await card.getByRole('button',{name:'Fermer le volet Volet baie'}).click();
-  await expect(viewer.locator('[data-room="living"]')).toContainText('0 %');
+  await roomValues(page,viewer,'Ouvrants','Salon',list=>expect(list.filter({hasText:'Volet baie : Fermé'})).toHaveCount(1));
   await card.getByRole('slider',{name:'Ouverture Volet baie'}).fill('45');
-  await expect(viewer.locator('[data-room="living"]')).toContainText('45 %');
+  await roomValues(page,viewer,'Ouvrants','Salon',list=>expect(list.filter({hasText:'45 %'})).toHaveCount(1));
   await card.getByRole('button',{name:'Arrêter le volet Volet baie'}).click();
   expect(await demoCalls(page)).toEqual([{domain:'cover',service:'close_cover',data:{entity_id:'cover.salon'}},{domain:'cover',service:'set_cover_position',data:{entity_id:'cover.salon',position:45}},{domain:'cover',service:'stop_cover',data:{entity_id:'cover.salon'}}]);
   await viewer.screenshot({path:'artifacts/spatial-climate-covers.png'});
@@ -1427,15 +1451,15 @@ test('plan labels show a temperature only in rooms that measure it, and no clima
   await expect(viewer.locator('.reading.hvac')).toHaveCount(0);
   await viewer.getByRole('button',{name:'Climat',exact:true}).click();
   await expect(label('bedroom').locator('.reading.temp')).toHaveText('19,5 °C');
-  await expect(label('bedroom').locator('.reading.hvac.heat')).toHaveText('Chauffage · 20 °');
-  await expect(label('bedroom').locator('.reading')).toHaveCount(2);
+  // The mode running is told by the icon beside the name, in its colour; the setpoint is read behind it.
+  await expect(label('bedroom').locator('.reading')).toHaveCount(1);
+  await expect(label('bedroom').getByRole('button',{name:/^Climat · Chambre · 1 · /})).toHaveAccessibleName('Climat · Chambre · 1 · Chauffage');
   // The kitchen's climate reports its temperature while cooling, without changing the thermal halo.
   await expect(label('kitchen').locator('.reading.temp')).toHaveText('26,8 °C');
-  await expect(label('kitchen').locator('.reading.hvac.cool')).toHaveText('Climatisation · 24 °');
-  expect(await label('kitchen').evaluate(room => room.querySelector('.reading.temp')!.getBoundingClientRect().bottom <= room.querySelector('.reading.hvac')!.getBoundingClientRect().top)).toBe(true);
+  await expect(label('kitchen').getByRole('button',{name:/^Climat · Cuisine · 1 · /})).toHaveAccessibleName('Climat · Cuisine · 1 · Climatisation');
   // Cooling wears a snowflake, heating a flame: the mode reads without reading the words.
-  await expect(label('kitchen').locator('.reading.hvac .mp-icon')).toHaveAttribute('data-icon','snow');
-  await expect(label('bedroom').locator('.reading.hvac .mp-icon')).toHaveAttribute('data-icon','flame');
+  await expect(label('kitchen').locator('.ambient-peek .mp-icon')).toHaveAttribute('data-icon','snow');
+  await expect(label('bedroom').locator('.ambient-peek .mp-icon')).toHaveAttribute('data-icon','flame');
   for(const room of ['dining','hall','office','bath'])await expect(label(room).locator('.readings')).toHaveCount(0);
   await expect(label('kitchen').locator('i')).toHaveCount(0);
   // An offline thermometer still says so.
@@ -1462,24 +1486,32 @@ test('the plan offers lights, climate, openings and audio-video ambiances, as fa
   expect(await width('Climat')).toBeLessThan(40);expect(await width('Ouvrants')).toBeGreaterThan(70);
   const [bar,stage]=await Promise.all([modes.boundingBox(),viewer.locator('.stage').boundingBox()]);
   expect(bar!.x+bar!.width).toBeLessThanOrEqual(stage!.x+stage!.width);
-  // The bedroom window opens: its room turns green on the plan and says so.
+  // The bedroom window opens: its room turns green on the plan, and its card says so.
   await page.evaluate(()=>(window as unknown as {demo:{hass:import('../../frontend/ha/client').Hass}}).demo.hass.callService('binary_sensor','turn_on',{entity_id:'binary_sensor.chambre_fenetre'}));
-  await expect(viewer.locator('[data-room="bedroom"] .reading.ajar')).toHaveText('Ouverte');
+  // On a phone the plan names the rooms it has space for; the list under it reaches every one.
+  await viewer.getByRole('navigation',{name:'Pièces du niveau'}).getByRole('button',{name:'Chambre'}).click();
+  await expect(viewer.getByRole('region',{name:'Chambre'}).getByRole('list',{name:'Portes et fenêtres'}).getByText('Ouverte',{exact:true})).toBeVisible();
+  await viewer.getByRole('button',{name:'Fermer la pièce'}).click();
   // The heating and the air conditioning stay in the Climat ambiance, and come back with it.
-  await expect(viewer.locator('.reading.hvac')).toHaveCount(0);
+  const climates=viewer.locator('.room-marker .ambient-peek[aria-label^="Climat · "]');
+  await expect(climates).toHaveCount(0);
   await viewer.locator('.stage').screenshot({path:'artifacts/spatial-modes-openings-phone.png'});
   await modes.getByRole('button',{name:'Audio-vidéo',exact:true}).click();
-  await expect(viewer.locator('.reading.hvac')).toHaveCount(0);
+  await expect(climates).toHaveCount(0);
   await modes.getByRole('button',{name:'Climat',exact:true}).click();
-  await expect(viewer.locator('[data-room="kitchen"] .reading.hvac.cool')).toHaveText('Climatisation · 24 °');
-  expect(await viewer.locator('[data-room="kitchen"]').evaluate(room => room.querySelector('.reading.temp')!.getBoundingClientRect().bottom <= room.querySelector('.reading.hvac')!.getBoundingClientRect().top)).toBe(true);
+  await expect(climates.filter({has:page.locator('[data-icon="snow"]')})).toHaveAttribute('aria-label','Climat · Cuisine · 1 · Climatisation');
   await modes.getByRole('button',{name:'Audio-vidéo',exact:true}).click();
-  await expect(viewer.locator('.reading.hvac')).toHaveCount(0);
+  await expect(climates).toHaveCount(0);
   await viewer.locator('.stage').screenshot({path:'artifacts/spatial-modes-media-phone.png'});
-  // Without a player left, no audio-video ambiance: the plan goes back to the lights.
+  // Without a player left, the televisions and speakers placed on the plan still offer the ambiance.
   await page.evaluate(()=>{
     const view=document.querySelector('mp-glass-view-v4') as HTMLElement&{hass:import('../../frontend/ha/client').Hass},states={...view.hass.states};
     delete states['media_player.salon_tv'];delete states['media_player.cuisine'];view.hass={...view.hass,states};
+  });
+  await expect(modes.getByRole('button')).toHaveText(['Lumières','Climat','Ouvrants','Audio-vidéo']);
+  // Taken off the plan too, no audio-video ambiance: the plan goes back to the lights.
+  await page.locator('mp-glass-view-v4').evaluate((v:HTMLElement&{spatial:import('../../shared/spatial').SpatialPlan;hass:import('../../frontend/ha/client').Hass})=>{
+    const plan=structuredClone(v.spatial);for(const floor of plan.floors)for(const room of floor.rooms)delete room.media;v.spatial=plan;v.hass={...v.hass};
   });
   await expect(modes.getByRole('button')).toHaveText(['Lumières','Climat','Ouvrants']);
   await expect(modes.getByRole('button',{name:'Lumières',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -1610,15 +1642,15 @@ test('doors and windows tell whether they are open, and their shutters, blinds a
   await expect(overview.locator('.stat',{hasText:'Volets'})).toContainText('3 / 4');
   await viewer.getByRole('button',{name:'Ouvrants',exact:true}).click();
   await expect(viewer.locator('.legend')).toHaveText(/Porte ou fenêtre ouverte\s*Volets ouverts/);
-  await expect(viewer.locator('[data-room="living"]')).toContainText('65 %');await expect(viewer.locator('[data-room="living"]')).toContainText('35 %');
-  await viewer.locator('[data-room="living"]').click();
+  await roomValues(page,viewer,'Ouvrants','Salon',async list=>{await expect(list.filter({hasText:'65 %'})).toHaveCount(1);await expect(list.filter({hasText:'35 %'})).toHaveCount(1);});
+  await viewer.locator('[data-room="living"]').getByRole('button',{name:'Salon',exact:true}).click();
   const living=viewer.getByRole('region',{name:'Salon'}),bay=living.getByRole('list',{name:'Portes et fenêtres'});
   await expect(bay.getByText('Baie vitrée',{exact:true})).toBeVisible();await expect(bay.getByText('2,4 × 2,15 m')).toBeVisible();
   // What the bay window holds is not listed again with the rest of the room.
   await expect(living.getByRole('list',{name:'Équipements'}).getByText('Volet baie')).toHaveCount(0);
   await bay.getByRole('button',{name:'Fermer le volet Rideau'}).click();
   await living.getByRole('button',{name:'Fermer tous les volets de la pièce'}).click();
-  await expect(viewer.locator('[data-room="living"]')).not.toContainText('65 %');
+  await roomValues(page,viewer,'Ouvrants','Salon',async list=>{await expect(list.first()).toBeVisible();await expect(list.filter({hasText:/65 %|35 %/})).toHaveCount(0);});
   await expect(living.getByRole('button',{name:'Fermer tous les volets de la pièce'})).toBeDisabled();
   await viewer.screenshot({path:'artifacts/spatial-openings-living.png'});
   // A blind that tilts has a slider for its slats.
@@ -1630,7 +1662,7 @@ test('doors and windows tell whether they are open, and their shutters, blinds a
   await expect(bedroom.getByText('Fermée',{exact:true})).toBeVisible();
   await page.evaluate(()=>(window as unknown as {demo:{hass:import('../../frontend/ha/client').Hass}}).demo.hass.callService('binary_sensor','turn_on',{entity_id:'binary_sensor.chambre_fenetre'}));
   await expect(bedroom.getByText('Ouverte',{exact:true})).toBeVisible();
-  await expect(viewer.locator('[data-room="bedroom"] .reading.ajar')).toHaveText('Ouverte');
+  await roomValues(page,viewer,'Ouvrants','Chambre',list=>expect(list.filter({hasText:'Ouverte'})).toHaveCount(1));
   await viewer.screenshot({path:'artifacts/spatial-openings-bedroom.png'});
   // The whole floor at once, each cover once.
   await viewer.getByRole('button',{name:'Fermer la pièce'}).click();
@@ -1649,19 +1681,18 @@ test('doors and windows tell whether they are open, and their shutters, blinds a
 test('a television and a speaker are switched, played, paused, turned down and moved to another source from their room',async({page})=>{
   await page.setViewportSize({width:1440,height:1050});await page.goto('/?spatial');
   const viewer=page.locator('mp-spatial-viewer');await expect(viewer.locator('canvas')).toBeVisible();
-  // In the audio-video ambiance, what plays shows under the name of its room.
-  await expect(viewer.locator('[data-room="living"] .reading.media')).toHaveCount(0);
+  // In the audio-video ambiance, what plays is read behind the icon of its room.
+  await expect(viewer.getByRole('button',{name:/^Audio-vidéo · /})).toHaveCount(0);
   await viewer.getByRole('button',{name:'Audio-vidéo',exact:true}).click();
   await expect(viewer.locator('.legend')).toHaveText(/En lecture\s*Allumé/);
-  await expect(viewer.locator('[data-room="living"] .reading.media')).toHaveText('Le Grand Bleu');
-  await expect(viewer.locator('[data-room="kitchen"] .reading.player')).toHaveText('En pause');
-  await viewer.locator('[data-room="living"]').click();
+  await roomValues(page,viewer,'Audio-vidéo','Salon',list=>expect(list.filter({hasText:'Le Grand Bleu'})).toHaveCount(1));
+  await roomValues(page,viewer,'Audio-vidéo','Cuisine',list=>expect(list.filter({hasText:'En pause'})).toHaveCount(1));
+  await viewer.locator('[data-room="living"]').getByRole('button',{name:'Salon',exact:true}).click();
   const living=viewer.getByRole('region',{name:'Salon'});
   await expect(living.getByText('Lecture · Le Grand Bleu')).toBeVisible();
   await living.getByRole('button',{name:'Pause Téléviseur'}).click();
   await expect(living.getByRole('button',{name:'Lecture Téléviseur'})).toBeVisible();
-  await expect(viewer.locator('[data-room="living"] .reading.media')).toHaveCount(0);
-  await expect(viewer.locator('[data-room="living"] .reading.player')).toHaveText('En pause');
+  await roomValues(page,viewer,'Audio-vidéo','Salon',list=>expect(list.filter({hasText:'En pause'})).toHaveCount(1));
   await living.getByRole('slider',{name:'Volume Téléviseur'}).fill('50');
   await expect(living.locator('.volume output')).toHaveText('50 %');
   await living.getByRole('button',{name:'Couper le son Téléviseur'}).click();
@@ -1678,7 +1709,7 @@ test('a television and a speaker are switched, played, paused, turned down and m
   await expect(kitchen.getByText('En pause · So What · Miles Davis')).toBeVisible();
   await kitchen.getByRole('button',{name:'Lecture Enceinte'}).click();
   await kitchen.getByRole('button',{name:'Piste suivante Enceinte'}).click();
-  await expect(viewer.locator('[data-room="kitchen"] .reading.media')).toHaveText('So What · Miles Davis');
+  await roomValues(page,viewer,'Audio-vidéo','Cuisine',async list=>{await expect(list.filter({hasText:'So What'})).toHaveCount(1);await expect(list.filter({hasText:'En pause'})).toHaveCount(0);});
   const tv={entity_id:'media_player.salon_tv'},speaker={entity_id:'media_player.cuisine'};
   expect(await demoCalls(page)).toEqual([
     {domain:'media_player',service:'media_pause',data:tv},{domain:'media_player',service:'volume_set',data:{...tv,volume_level:.5}},
@@ -1694,6 +1725,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   type Room=import('../../shared/spatial').SpatialRoom;
   const living=()=>page.evaluate(()=>(window as unknown as {spatialTest:{changed:import('../../shared/spatial').SpatialPlan[]}}).spatialTest.changed.at(-1)!.floors[0]!.rooms[0]! as Room);
   const openings=editor.getByRole('region',{name:'Portes et fenêtres de la pièce'});
+  await roomTab(page,'Ouvertures');
   // A window goes on the longest wall, in its middle, as wide as usual; the plan then waits for the wall it is on.
   await openings.getByRole('button',{name:'Fenêtre',exact:true}).click();
   expect((await living()).openings).toEqual([{id:expect.stringMatching(/^opening-/),kind:'window',side:0,at:.5,width:1.2}]);
@@ -1714,6 +1746,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   expect((await living()).openings![0]).toMatchObject({kind:'french_window',side:1,at:.6,width:1.4,entityIds:['cover.salon']});
   // A speaker in the middle of the room, placed with a real tap on the floor of the room on the plan.
   const media=editor.getByRole('region',{name:'Audio et vidéo de la pièce'});
+  await roomTab(page,'Médias et buanderie');
   await media.getByRole('button',{name:'Enceinte',exact:true}).click();
   const added=(await living()).media![0]!;
   expect(added).toMatchObject({kind:'speaker',at:[2.5,2]});expect(added.entityId).toBeUndefined();
@@ -1739,6 +1772,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   expect((await living()).media).toEqual([{id:added.id,kind:'tv',at:placed.at,entityId:'media_player.cuisine'}]);
   await editor.screenshot({path:'artifacts/spatial-studio-fixtures.png'});
   // A corner added keeps it on its wall; the corner it stands by removed, the wall it was on is gone and so is it.
+  await roomTab(page,'Pièce');
   await editor.getByText('Corriger les sommets (X / Y en mètres) et les courbes').click();
   await editor.getByRole('button',{name:'Ajouter un sommet'}).click();
   expect((await living()).openings![0]).toMatchObject({side:1,at:.6});

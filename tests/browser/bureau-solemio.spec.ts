@@ -14,8 +14,9 @@ for (const [width,height] of [[390,844],[1440,900]] as const) {
     await expect(backdrop).toHaveCSS('background-image',new RegExp(wallpaper));
     await nexus.getByRole('group',{name:'Ambiance du plan'}).getByRole('button',{name:'Climat',exact:true}).click();
     const viewer=nexus.locator('mp-spatial-viewer').first();
-    await viewer.evaluate((v: HTMLElement & {plan:SpatialPlan;hass:Hass}) => {
-      const plan=v.plan;
+    // Given to the page itself, not to its plan: the page draws itself again every 15 s and hands its own data down.
+    await nexus.evaluate((v: HTMLElement & {spatial:SpatialPlan;hass:Hass}) => {
+      const plan=structuredClone(v.spatial);
       const room=plan.floors[0]!.rooms.find(r=>r.id==='living')!;
       const id='climate.solemio', auto='automation.nexus_bureau';
       const fixture=v.hass.states['climate.cuisine']!;
@@ -26,7 +27,7 @@ for (const [width,height] of [[390,844],[1440,900]] as const) {
         [auto]:{entity_id:auto,state:'on',attributes:{id:'mp_nexus_thermal_solemio'}}};
       const calls:string[]=[];
       v.dataset.calls='[]';
-      v.plan=structuredClone(plan);
+      v.spatial=plan;
       const week=Array.from({length:7},()=>[{start:420,end:540,temperature:21}]);
       const hass: Hass={...v.hass,states,fetchWithAuth:async(path,init)=>{
         if(init?.method || !String(path).endsWith('/mp_nexus_thermal_solemio')) throw Error('Requête inattendue');
@@ -38,7 +39,6 @@ for (const [width,height] of [[390,844],[1440,900]] as const) {
         if(service==='set_hvac_mode') states[id]={...thermostat,state:String(data.hvac_mode),attributes:{...thermostat.attributes,hvac_action:data.hvac_mode==='heat'?'heating':'idle'}};
         v.hass={...hass,states:{...states}};
       }};
-      Object.assign(v.hass,hass);
       v.hass={...hass};
     });
     await viewer.getByRole('button',{name:/^Climat · Bureau ·/}).click();
@@ -61,11 +61,11 @@ for (const [width,height] of [[390,844],[1440,900]] as const) {
     await calendar.click();
     await card.getByRole('button',{name:'Réactiver le programme'}).click();
     await expect(card.locator('.program-status')).toHaveText('Programme actif');
-    await expect(viewer).toHaveAttribute('data-calls',JSON.stringify(['automation/turn_off/automation.nexus_bureau','automation/turn_on/automation.nexus_bureau']));
+    await expect(nexus).toHaveAttribute('data-calls',JSON.stringify(['automation/turn_off/automation.nexus_bureau','automation/turn_on/automation.nexus_bureau']));
     await calendar.click();
     await card.locator('.fan-disclosure summary').click();
     await card.getByRole('button',{name:'Forte',exact:true}).click();
-    await expect(viewer).toHaveAttribute('data-calls',/climate\/set_fan_mode\/climate.solemio/);
+    await expect(nexus).toHaveAttribute('data-calls',/climate\/set_fan_mode\/climate.solemio/);
     await card.getByRole('button',{name:'Chauffage',exact:true}).click();
     await expect(card.locator('[data-air=heat]')).toBeVisible();
     for (const mode of ['Arrêt','Automatique']) {

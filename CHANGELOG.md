@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.65.0 — Téléphones, montres et balises sur le plan 3D
+
+- **Plan.** Avec l’intégration « À proximité » (0.3.0 ou plus récente), chaque appareil Bluetooth suivi apparaît dans sa pièce : une balise lumineuse sort du sol, avec la photo de la personne ou l’icône de l’appareil, et son nom. Quand l’appareil change de pièce, la balise y glisse. Un appareil absent quitte le plan.
+- **Pièce.** L’appareil est montré dans la pièce du récepteur qui le capte le mieux, liée à la même zone Home Assistant, sinon portant le même nom. Ce n’est pas une position exacte : il faut un récepteur dans chaque pièce à distinguer.
+- **Commandes.** Un bouton du plan masque ou affiche les appareils sur cet écran. Toucher une balise ouvre l’historique de sa zone. Les appareils masqués dans Personnaliser restent hors du plan, et l’écran de veille ne les montre pas.
+- **Sans l’intégration.** Rien ne change et aucun bouton n’est ajouté.
+- **Validation.** Essais automatiques et plan de démonstration, à un et à plusieurs niveaux. Pas encore validé sur une maison réelle.
+
 ## 0.64.1 — Reprise de la synchronisation du Studio après une coupure
 
 - **Démarrage.** Un écran peut se connecter avant que Home Assistant ait enregistré la commande de synchronisation. MP Nexus réessaie alors progressivement, en conservant la vue affichée. Les tentatives sont limitées si la commande reste inconnue et s’arrêtent immédiatement en cas de refus d’accès.

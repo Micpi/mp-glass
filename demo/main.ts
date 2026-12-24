@@ -162,6 +162,10 @@ if(params.has('security')) hass.states={...hass.states,
   'lock.entree':{entity_id:'lock.entree',state:'locked',attributes:{friendly_name:'Entrée · Serrure'}},
   'cover.portail':{entity_id:'cover.portail',state:'closed',attributes:{friendly_name:'Portail',device_class:'gate',supported_features:3}},
 };
+// With ?spatial&nearby, a phone, a watch and a set of keys heard by the receivers of the À proximité integration.
+if(spatial&&params.has('nearby')) hass.states={...hass.states,...Object.fromEntries([
+  ['camille_telephone','Téléphone','Salon','salon',1.5,'tel','person.camille'],['camille_montre','Montre','Salon','salon',2,'montre',null],['cles','Clés','Cuisine',null,.5,'cle',null],['sac','Sac','Absent',null,null,'sac',null],
+].map(([id,name,zone,area,distance,type,person])=>[`sensor.${id}_zone`,{entity_id:`sensor.${id}_zone`,state:zone,attributes:{friendly_name:`${name} Zone`,suivi:'a_proximite',appareil:name,area_id:area,distance,type,personne:person}} as HAState]))};
 // Room sensors only exist on the plan demo, after composition, so the dashboard cards stay the same.
 if(spatial) hass.states={...hass.states,
   'cover.salon':{entity_id:'cover.salon',state:'open',attributes:{friendly_name:'Salon · Volet baie',device_class:'shutter',current_position:65,supported_features:15}},

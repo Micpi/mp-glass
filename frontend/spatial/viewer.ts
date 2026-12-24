@@ -18,6 +18,7 @@ import { climateActionMode, entityLabel, COVER_STATES, HVAC, hvacIcon, kindOf, K
 import '../detail';
 import { defineElement } from '../registry';
 import type { CameraView, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
+import { hasNearby, nearbyDevices, placeNearby, type NearbyKind, type PlacedDevice } from '../../shared/nearby';
 import { isSaunaRoom, isSaunaThermostat, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
 import { canCover, canMedia, coverClosed, coverPosition, coverStyle, coverTilt, groupCover, hasOpenings, hasPlayers, hasThermometer, mediaIsTv, mediaOn, mediaPlaying, mediaVolume, nowPlaying, DEFAULT_PALETTE, roomAmbient, roomEntityIds, roomContacts, roomOpen, roomPlayers, roomTemperature, temperatureColor, temperatureRange, type CoverAction, type CoverStyle, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
 
@@ -58,6 +59,7 @@ const COVER_SCOPES={
   house:['Volets de la maison','Ouvrir tous les volets de la maison','Fermer tous les volets de la maison'],
   room:['Volets de la pièce','Ouvrir tous les volets de la pièce','Fermer tous les volets de la pièce'],
 } as const satisfies Record<string,readonly [MessageKey,MessageKey,MessageKey]>;
+const NEARBY_ICONS:Record<NearbyKind,MPIconName>={tel:'phone',montre:'watch',pc:'laptop',cle:'key',chat:'paw',sac:'bag',balise:'tag'};
 const motion=():ScrollBehavior=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 /** Width of the fade at each end of the room list, where its arrows sit. */
 const EDGE=40;
@@ -108,7 +110,7 @@ const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
 export class MPSpatialViewer extends LitElement {
-  static properties = { plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
+  static properties = { plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -142,6 +144,18 @@ export class MPSpatialViewer extends LitElement {
     .labels .room-marker .ambient-peek[data-active=true]{color:#f1ca83}
     .labels .room-marker .ambient-peek:hover,.labels .room-marker .ambient-peek:focus-visible{background:#b8d8ef20}
     .equipment-hvac-icon{display:inline-flex;align-items:center;flex:none;color:var(--equipment-tone,#a9bfce);transition:color .15s}
+    /* A tracked phone, watch or tag: the face of its owner or its icon, then its name, at the top of its beacon. */
+    .labels button.beacon{z-index:2;flex-direction:row;gap:6px;max-width:150px;min-height:36px;padding:3px 10px 3px 3px;border-color:color-mix(in srgb,var(--tone) 60%,transparent);background:rgba(5,34,42,.78);box-shadow:0 0 18px color-mix(in srgb,var(--tone) 30%,transparent),0 6px 18px rgba(0,8,18,.4);color:#eafffa;font-size:11.5px;animation:beacon-in .45s ease-out}
+    .labels button.beacon:hover,.labels button.beacon:focus-visible{border-color:var(--tone);background:rgba(9,58,66,.9)}
+    .beacon .face{position:relative;display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--tone) 22%,transparent);color:var(--tone)}
+    .beacon .face::after{content:'';position:absolute;inset:-1px;border:2px solid var(--tone);border-radius:50%}
+    .beacon .face img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+    .beacon .kind{position:absolute;left:21px;bottom:1px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#0b3c44;color:var(--tone)}
+    .beacon .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    :host([stacked]) .labels button.beacon{padding:3px}:host([stacked]) .beacon .who{display:none}
+    @container (max-width:430px){.labels button.beacon{padding:3px}.beacon .who{display:none}}
+    @keyframes beacon-in{from{opacity:0}to{opacity:1}}
+    @media (prefers-reduced-motion:reduce){.labels button.beacon{animation:none}}
     .labels button.rich{padding:4px 12px 5px;border-radius:calc(var(--mp-radius,22px) * 14 / 22)}
     .labels .name{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.labels .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .readings{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1px 8px;font-size:11.5px;font-weight:600;color:#cce3f2;font-variant-numeric:tabular-nums}
@@ -360,6 +374,8 @@ export class MPSpatialViewer extends LitElement {
   private walls = true;
   /** One finger or the left button moves the house instead of turning it. Remembered on this screen. */
   private hand = (()=>{try{return localStorage.getItem('mp-glass.plan-hand')==='1';}catch{return false;}})();
+  /** Tracked phones, watches and tags on the plan. Remembered on this screen. */
+  private nearby = (()=>{try{return localStorage.getItem('mp-glass.plan-nearby')!=='0';}catch{return true;}})();
   private topView = false;
   private engaged = false;
   /** The hint on how to move the house is for newcomers: once the plan has been handled a few times on this screen, it stays away. */
@@ -497,7 +513,7 @@ export class MPSpatialViewer extends LitElement {
         const {SpatialScene}=await import('./scene');
         const host=this.renderRoot.querySelector<HTMLElement>('.canvas');
         if (!this.isConnected || !host || !this.currentFloor) return;
-        this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels)=>this.place(rooms,levels), ()=>{this.engaged=true;}, floor=>{this.pointed=floor;});
+        this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;});
         this.scene.setHand(this.hand);
         this.draw();
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
@@ -515,11 +531,13 @@ export class MPSpatialViewer extends LitElement {
       const recoloured=this.scene.setColors({selected:this.palette.selected,room:this.palette.room,house:this.palette.house});
       const styled=this.scene.highlight(this.room?.id??'',new Map(rooms.map(([key,r])=>{const laundry=this.laundryForRoom(r);return [key,roomAmbient(r,states,mode,this.temperatureUnit,laundry.length?laundry.some(unit=>this.laundryInfo(unit).running):undefined,this.palette)];})),this.stacked?this.opening||this.pointed:'');
       this.scene.setLaundryMode(mode==='laundry');
+      const devices=this.placedDevices,held=new Map<string,number>();
+      const beacons=this.scene.setBeacons(devices.map(d=>{const room=this.roomKey(d.floor,d.room),slot=held.get(room)??0;held.set(room,slot+1);return {key:d.id,room,slot,count:devices.filter(o=>o.room===d.room).length,color:d.tone};}));
       const fixtures=this.scene.fixtures(...this.fixtureStates(floors));
       // Labels change size when sensor values or the mode changes, even if the camera stays still.
       const previous=changed.get('hass') as Hass|undefined;
       const readings=changed.has('hass')&&rooms.some(([,r])=>r.entityIds?.some(id=>previous?.states[id]!==this.hass?.states[id]));
-      if(recoloured||styled||fixtures||readings||changed.has('mode')||changed.has('plan')||changed.has('floor')||changed.has('equipment')||changed.has('equipmentFilter')||changed.has('hass'))this.scene.render();
+      if(recoloured||styled||fixtures||beacons||readings||changed.has('nearby')||changed.has('mode')||changed.has('plan')||changed.has('floor')||changed.has('equipment')||changed.has('equipmentFilter')||changed.has('hass'))this.scene.render();
     }
   }
   /**
@@ -660,6 +678,48 @@ export class MPSpatialViewer extends LitElement {
       l.label.style.visibility=l.position.visible&&l.y-l.height/2>=0&&l.y+l.height/2<=frame.height?'visible':'hidden';
     }
   }
+  /** The tracked devices of the floors shown, each in the room of its receiver. A preview, a banner and the screensaver keep them off. */
+  private get placedDevices():PlacedDevice[] {
+    if(!this.nearby||this.preview||this.quiet||this.placing)return [];
+    return placeNearby(this.shownFloors,nearbyDevices(this.hass?.states??{},this.hiddenEntities));
+  }
+  /** Bubbles follow the tips of their beacons, apart when they meet, and above the name of the room they stand in. */
+  private placeBeacons(tips: Map<string,{x:number;y:number;visible:boolean}>, rooms: Map<string,{x:number;y:number;visible:boolean}>) {
+    const stage=this.renderRoot.querySelector<HTMLElement>('.stage'),bubbles=Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-beacon]'));
+    if(!stage||!bubbles.length)return;
+    const width=stage.clientWidth,height=stage.clientHeight,placed:{bubble:HTMLElement;x:number;y:number;w:number;h:number}[]=[];
+    const names=this.stacked?new Map<string,HTMLElement>():new Map(Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-room]')).map(el=>[el.dataset.room!,el]));
+    for(const bubble of bubbles){
+      const tip=tips.get(bubble.dataset.beacon!),w=bubble.offsetWidth,h=bubble.offsetHeight;
+      if(!tip?.visible){bubble.style.visibility='hidden';continue;}
+      const {x}=tip;let {y}=tip;
+      // The camera above the house brings a beacon and the name of its room to the same place.
+      for(const [id,at] of rooms){
+        const name=names.get(id);
+        if(name&&name.style.visibility!=='hidden'&&Math.abs(at.x-x)<(name.offsetWidth+w)/2&&Math.abs(at.y-y)<(name.offsetHeight+h)/2+2)y=at.y-(name.offsetHeight+h)/2-2;
+      }
+      placed.push({bubble,x,y,w,h});
+    }
+    // Two that meet part by as little as they can, each on its own side, so neither ends up over another room.
+    for(let round=0;round<4;round++)for(const [i,a] of placed.entries())for(const b of placed.slice(i+1)){
+      const dx=(a.w+b.w)/2+4-Math.abs(a.x-b.x),dy=(a.h+b.h)/2+4-Math.abs(a.y-b.y);
+      if(dx<=0||dy<=0)continue;
+      if(dx<dy){const push=dx/2*(a.x<=b.x?1:-1);a.x-=push;b.x+=push;}else{const push=dy/2*(a.y<=b.y?1:-1);a.y-=push;b.y+=push;}
+    }
+    for(const {bubble,x,y,w,h} of placed){
+      bubble.style.left=`${x}px`;bubble.style.top=`${y}px`;
+      bubble.style.visibility=x-w/2>=0&&x+w/2<=width&&y-h/2>=0&&y+h/2<=height?'visible':'hidden';
+    }
+  }
+  private beaconBubble(device: PlacedDevice) {
+    const {name,room,distance}=device,label=distance===undefined?tr('{name} · {room}',{name,room:room.name}):tr('{name} · {room} · à environ {n} m du récepteur',{name,room:room.name,n:this.format(distance)});
+    return keyed(device.id,html`<button class="beacon" style=${`visibility:hidden;--tone:${device.tone}`} data-beacon=${device.id} aria-label=${label} title=${label} @click=${()=>this.moreInfo(device.id)}>
+      <span class="face">${device.picture?html`<img src=${device.picture} alt="">`:mpIcon(NEARBY_ICONS[device.kind],17)}</span>${device.picture?html`<span class="kind">${mpIcon(NEARBY_ICONS[device.kind],10)}</span>`:nothing}<span class="who">${name}</span></button>`);
+  }
+  private toggleNearby=()=>{
+    this.nearby=!this.nearby;
+    try{localStorage.setItem('mp-glass.plan-nearby',this.nearby?'1':'0');}catch{/* Storage blocked: for this page only. */}
+  };
   private litRooms(floor: SpatialFloor) {
     return new Set(floor.rooms.filter(r=>r.entityIds?.some(id=>id.startsWith('light.')&&this.hass?.states[id]?.state==='on')).map(r=>r.id));
   }
@@ -961,7 +1021,7 @@ export class MPSpatialViewer extends LitElement {
       <div class="stage">
         <div class="canvas"></div>
         ${this.equipmentPopup()}
-        <div class="labels">${stacked?plan.floors.map(f=>this.levelLabel(f,mode)):floor.rooms.map(r=>this.planLabel(r,lit.has(r.id)&&mode==='lights',mode))}</div>
+        <div class="labels">${stacked?plan.floors.map(f=>this.levelLabel(f,mode)):floor.rooms.map(r=>this.planLabel(r,lit.has(r.id)&&mode==='lights',mode))}${this.placedDevices.map(d=>this.beaconBubble(d))}</div>
         ${this.preview||modes.length<2?nothing:html`<div class=${`modes glass ${modes.length>2?'many':''}`} role="group" aria-label=${tr('Ambiance du plan')}>${modes.map(m=>html`<button aria-pressed=${m.mode===mode} title=${tr(m.label)} @click=${()=>{this.mode=m.mode;this.engaged=true;}}>${mpIcon(m.icon,14)}<span class="label">${tr(m.label)}</span></button>`)}</div>
           ${legend?html`<div class="legend">${legend.map(([color,text])=>html`<span><b style=${`background:${color}`}></b>${trText(text)}</span>`)}</div>`:nothing}`}
         ${plan.floors.length>1
@@ -980,6 +1040,7 @@ export class MPSpatialViewer extends LitElement {
             @contextmenu=${(e:Event)=>{e.preventDefault();this.ask();}}>${mpIcon('target',18)}</button>
           ${top}
           <button aria-label=${tr('Murs')} title=${tr('Afficher les murs')} aria-pressed=${this.walls} @click=${()=>{this.walls=!this.walls;}}>${mpIcon('walls',18)}</button>
+          ${!this.preview&&hasNearby(this.hass?.states??{},this.hiddenEntities)?html`<button aria-label=${tr('Appareils à proximité')} title=${tr('Afficher les téléphones, montres et balises suivis')} aria-pressed=${this.nearby} @click=${this.toggleNearby}>${mpIcon('radar',18)}</button>`:nothing}
           ${this.expandable?html`<span class="sep"></span><button aria-label=${tr('Plan en plein écran')} title=${tr('Plan en plein écran')} @click=${()=>this.dispatchEvent(new CustomEvent('plan-expand'))}>${mpIcon('expand',18)}</button>`:nothing}
         </div>
         ${this.placing?html`<div class="picking glass" role="status"><span>${this.placing.prompt}</span><button @click=${this.cancelPick}>${tr('Annuler')}</button></div>`:nothing}

@@ -93,6 +93,12 @@ Sur le plan, l’étiquette d’une pièce tient sur une ligne, son nom ; un poi
 
 En mode Ouvrants, chaque volet associé apparaît sous le nom de sa pièce avec un petit tablier et son pourcentage **ouvert** : 0 % fermé, 100 % ouvert. Ce symbole est un indicateur d’équipement ; un volet n’est dessiné dans un mur que s’il est relié à une porte ou une fenêtre placée dans le Studio ([voir ci-dessous](#portes-fenêtres-volets-et-audio-vidéo)). La fiche de pièce propose ouvrir, arrêter, fermer et choisir la position selon les fonctions exposées par l’entité. Une position inconnue n’est pas remplacée par 100 %. Commandes natives HA, équipement associé uniquement ; les refus sont affichés. [Convention Home Assistant](https://www.home-assistant.io/integrations/cover/).
 
+## Appareils à proximité
+
+L’intégration « À proximité » (0.3.0 ou plus récente) suit des téléphones, montres et balises Bluetooth. Le plan lit ses entités `sensor.*_zone`, reconnues à l’attribut `suivi: a_proximite`, et place chaque appareil présent dans la pièce liée à `area_id`. Sans zone, il cherche l’unique pièce qui porte le nom du récepteur ; sinon l’appareil n’est pas montré.
+
+La balise indique la pièce du récepteur le plus proche, jamais une position mesurée. Le bouton « Appareils à proximité » de la barre d’outils les masque sur l’écran courant. L’aperçu du Studio, les bannières et l’écran de veille ne les montrent pas.
+
 ## Portes, fenêtres, volets et audio-vidéo
 
 Depuis 0.8.0, chaque pièce du plan peut recevoir ses **portes, fenêtres et portes-fenêtres**, et ses **téléviseurs et enceintes**. Rien n’est deviné : ils sont placés dans le Studio, puis le plan les dessine et la fiche de la pièce les commande.

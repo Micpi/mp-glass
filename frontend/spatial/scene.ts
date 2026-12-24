@@ -57,6 +57,9 @@ export interface OpeningState { open:boolean; covers:Record<string,number|undefi
 export interface MediaState { on:boolean; playing:boolean }
 export interface LaundryState { running:boolean }
 interface RoomParts { floor:string; surface:T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>; glow:T.Mesh<T.ShapeGeometry,T.ShaderMaterial>; anchor:T.Vector3; radius:number }
+/** A device tracked near a receiver, and the room it stands in; `slot` of `count` devices sharing that room. */
+export interface SceneBeacon { key:string; room:string; slot:number; count:number; color:string }
+interface BeaconParts { room:string; root:T.Group; tip:T.Vector3; from:T.Vector3; to:T.Vector3; began:number; height:number; wave:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> }
 interface WallParts { floor:string; rooms:string[]; mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>; lines:T.LineBasicMaterial; exterior:boolean }
 /** Leaves turn about their hinge: `sign` is the way that swings them into the room. */
 interface Leaf { pivot:T.Group; sign:number }
@@ -113,6 +116,12 @@ export class SpatialScene {
   /** Ambient equipment has no saved physical position; its bubble follows the room marker. */
   anchorEquipment(room:string){this.fixtureAnchor=this.rooms.get(room)?.anchor.clone();this.render();}
   dismissEquipment(){this.fixtureAnchor=undefined;}
+  /** Beacons stand outside the group of the house, so one still glides when its floors are drawn again. */
+  private beacons = new Map<string,BeaconParts>();
+  private beaconList: readonly SceneBeacon[] = [];
+  private beaconFrame = 0;
+  private beaconAt = 0;
+  private beaconGlide = false;
   private levels = new Map<string,LevelParts>();
   private ray = new T.Raycaster();
   private halo?: T.CanvasTexture;
@@ -146,7 +155,7 @@ export class SpatialScene {
    * `select` receives the room touched and its floor; `project` the rooms on screen, or the floors when several are drawn;
    * `point` the floor under the mouse when several are drawn ('' beside them).
    */
-  constructor(private host: HTMLElement, private select: (room:string,floor:string)=>void, private project: (rooms:Projection,levels:LevelProjection,fixture?:FixtureProjection)=>void, private engage: ()=>void = ()=>{}, private point: (floor:string)=>void = ()=>{}) {
+  constructor(private host: HTMLElement, private select: (room:string,floor:string)=>void, private project: (rooms:Projection,levels:LevelProjection,fixture?:FixtureProjection,beacons?:Projection)=>void, private engage: ()=>void = ()=>{}, private point: (floor:string)=>void = ()=>{}) {
     this.renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     this.renderer.setClearColor(0x000000,0);
@@ -359,7 +368,7 @@ export class SpatialScene {
     for(const level of levels)this.addLevel(level,levels.length>1);
     const box=new T.Box3().setFromObject(this.group);box.getCenter(this.center);this.radius=Math.max(box.getSize(new T.Vector3()).length()/2,2);
     this.addHalo(box,Math.min(...levels.map(l=>l.floor.elevation)));
-    this.applyFixtures();
+    this.applyFixtures();this.seatBeacons(false);
     if(!reset)this.render();else if(top)this.top();else this.reset();
   }
   /** A soft pool of light on the floor, reusing the halo under the house. */
@@ -507,6 +516,65 @@ export class SpatialScene {
     if(this.laundryMode&&[...this.laundryParts.values()].some(part=>part.running)&&!this.laundryFrame)this.laundryFrame=requestAnimationFrame(this.spinLaundry);
     if((!this.laundryMode||![...this.laundryParts.values()].some(part=>part.running))&&this.laundryFrame){cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;this.laundryAt=0;}
   }
+  /** The devices tracked in the rooms: a ring on the floor, and a stem up to the bubble the page draws. Whether any came, left or moved. */
+  setBeacons(list:readonly SceneBeacon[]){
+    if(JSON.stringify(list)===JSON.stringify(this.beaconList))return false;
+    this.beaconList=list;this.seatBeacons(true);return true;
+  }
+  /** Each beacon on its spot; one already on the plan glides there from the room it was in. */
+  private seatBeacons(glide:boolean){
+    const kept=new Set(this.beaconList.filter(b=>this.rooms.has(b.room)).map(b=>b.key)),still=!glide||matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for(const [key,{root}] of this.beacons)if(!kept.has(key)){this.dropBeacon(root);this.beacons.delete(key);}
+    for(const {key,room,slot,count,color} of this.beaconList){
+      const home=this.rooms.get(room);if(!home)continue;
+      // Behind the name of the room as the plan opens, so its ring stays in sight; several stand in a row.
+      const back=Math.min(home.radius*.42,1.2),side=(slot-(count-1)/2)*Math.min(home.radius/count,1.8);
+      const to=home.anchor.clone().add(new T.Vector3(side-back,-.17,-side-back)),known=this.beacons.get(key);
+      if(!known){
+        const height=this.stacked?1:2.3,{root,wave}=this.beaconBody(height,color);
+        root.position.copy(to);this.scene.add(root);this.beacons.set(key,{room,root,tip:new T.Vector3(),from:to.clone(),to,began:0,height,wave});
+      }else{
+        known.from.copy(known.root.position);known.to=to;known.room=room;known.began=still?0:performance.now();
+        if(still)known.root.position.copy(to);
+      }
+    }
+    if(!this.beacons.size){cancelAnimationFrame(this.beaconFrame);this.beaconFrame=0;}
+    else if(!this.beaconFrame&&!matchMedia('(prefers-reduced-motion: reduce)').matches)this.beaconFrame=requestAnimationFrame(this.moveBeacons);
+  }
+  private beaconBody(height:number,tone:string){
+    const root=new T.Group(),color=new T.Color(tone).getHex();
+    const ring=(inner:number,outer:number,opacity:number)=>{
+      const mesh=new T.Mesh(new T.RingGeometry(inner,outer,40),new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,side:T.DoubleSide}));
+      mesh.rotation.x=-Math.PI/2;mesh.position.y=.012;mesh.renderOrder=4;return mesh;
+    };
+    const pool=this.pool(1.9,1.9,color,.55);pool.position.y=.01;pool.renderOrder=3;
+    const stem=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,height,0],3)),new T.LineBasicMaterial({color,transparent:true,opacity:.75,depthWrite:false}));
+    const wave=ring(.96,1,0);stem.renderOrder=4;root.add(pool,ring(.13,.18,.95),wave,stem);
+    return {root,wave};
+  }
+  private dropBeacon(root:T.Group){
+    this.scene.remove(root);
+    root.traverse(object=>{if(object instanceof T.Mesh||object instanceof T.LineSegments){object.geometry.dispose();(object.material as T.Material).dispose();}});
+  }
+  /** A slow wave on the floor round each device, drawn some twenty times a second; every frame while one goes to another room. */
+  private moveBeacons=(now:number)=>{
+    this.beaconFrame=0;let moving=false;
+    if(!this.beacons.size)return;
+    for(const beacon of this.beacons.values()){
+      if(!beacon.began)continue;
+      const t=Math.min(1,Math.max(0,(now-beacon.began)/1300)),k=t*t*(3-2*t);
+      beacon.root.position.lerpVectors(beacon.from,beacon.to,k);
+      if(t<1)moving=true;else beacon.began=0;
+    }
+    if(moving||now-this.beaconAt>=48){
+      this.beaconAt=now;const t=now/2400%1;
+      for(const {wave} of this.beacons.values()){wave.scale.setScalar(.2+t*.85);wave.material.opacity=.85*(1-t);}
+      // The bubbles only follow while something moves; the waves alone just draw the scene.
+      if(moving||this.beaconGlide)this.render();else this.renderer.render(this.scene,this.camera);
+      this.beaconGlide=moving;
+    }
+    this.beaconFrame=requestAnimationFrame(this.moveBeacons);
+  };
   private spinFrame=0;
   private spinAt=0;
   private spinSpeed=0;
@@ -750,16 +818,22 @@ export class SpatialScene {
     }
     else for(const [id,{anchor}] of this.rooms){const p=anchor.clone().project(this.camera);positions.set(id,{x:(p.x+1)*w/2,y:(1-p.y)*h/2,visible:p.z>=-1&&p.z<=1&&Math.abs(p.x)<.98&&Math.abs(p.y)<.95});}
     const anchor=this.fixtureAnchor?.clone().project(this.camera);
-    this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined);
+    const beacons:Projection=new Map();
+    for(const [key,beacon] of this.beacons){
+      const p=beacon.tip.copy(beacon.root.position).setY(beacon.root.position.y+beacon.height).project(this.camera);
+      beacons.set(key,{x:(p.x+1)*w/2,y:(1-p.y)*h/2,visible:p.z>=-1&&p.z<=1&&Math.abs(p.x)<1&&Math.abs(p.y)<1});
+    }
+    this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined,beacons);
   };
   dispose(){
-    this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
+    this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.beaconFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
     const canvas=this.renderer.domElement;
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);
     this.host.removeEventListener('wheel',this.wheelGate,true);
     window.removeEventListener('pointerup',this.release);window.removeEventListener('pointercancel',this.release);
     for(const type of ['touchstart','touchmove','touchend','touchcancel'] as const)canvas.removeEventListener(type,this.touch);
     canvas.removeEventListener('keydown',this.key);canvas.removeEventListener('pointerdown',this.pointerDown);canvas.removeEventListener('pointerup',this.pointerUp);canvas.removeEventListener('pointermove',this.hoverCursor);canvas.removeEventListener('pointerleave',this.leave);
-    this.clear();this.halo?.dispose();this.renderer.dispose();this.renderer.forceContextLoss();canvas.remove();
+    for(const {root} of this.beacons.values())this.dropBeacon(root);
+    this.beacons.clear();this.clear();this.halo?.dispose();this.renderer.dispose();this.renderer.forceContextLoss();canvas.remove();
   }
 }

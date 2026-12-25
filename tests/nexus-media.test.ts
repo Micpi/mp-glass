@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HAState } from '../shared/models';
-import { clockTime, displayMediaImage, elapsed, groupOf, musicAction, musicAssistantFavoriteButton, musicBridgeSearch, musicLibrary, musicQueue, musicStatus, nextRepeat, providerOf, sourceDevice, tvSources, queueSignature, readMediaFavorites, remoteKeyboard, remoteProfile, remoteRoutes, resultGroups, safeFavoriteContentId, safeFavoriteImage, searchMedia, shiftVolumes, toggleMediaFavorite, trackpadAvailable, zoneOf, zonesOf, zoneVolume } from '../frontend/v2/media';
+import { musicFront, clockTime, displayMediaImage, elapsed, groupOf, musicAction, musicAssistantFavoriteButton, musicBridgeSearch, musicLibrary, musicQueue, musicStatus, nextRepeat, providerOf, sourceDevice, tvSources, queueSignature, readMediaFavorites, remoteKeyboard, remoteProfile, remoteRoutes, resultGroups, safeFavoriteContentId, safeFavoriteImage, searchMedia, shiftVolumes, toggleMediaFavorite, trackpadAvailable, zoneOf, zonesOf, zoneVolume } from '../frontend/v2/media';
 import { serviceBrand } from '../frontend/v2/brands';
 import type { Hass } from '../frontend/ha/client';
 
@@ -174,5 +174,10 @@ describe('MP Nexus v2 media', () => {
     expect(sourceDevice(states, 'media_player.tv', 'Canal+', players, { 'Canal+': 'media_player.kaleido' })).toBe('media_player.kaleido');
     expect(sourceDevice(states, 'media_player.tv', 'Apple TV', players, { 'Apple TV': 'tv' })).toBeUndefined();
     expect(sourceDevice(states, 'media_player.tv', 'Apple TV', players, { 'Apple TV': 'media_player.gone' })).toBe('media_player.salon_apple_tv');
+  });
+  it('asks for the covers played last, and by name when the server cannot', async () => {
+    const calls: Record<string, unknown>[] = [], hass = { callWS: async (message: Record<string, unknown>) => { calls.push(message); if (message.order) throw new Error('invalid_format'); return { items: [{ title: 'Riviera' }] }; } } as unknown as Parameters<typeof musicFront>[0];
+    expect(await musicFront(hass, 'albums')).toEqual([{ title: 'Riviera' }]);
+    expect(calls.map(c => c.order)).toEqual(['recent', undefined]);
   });
 });

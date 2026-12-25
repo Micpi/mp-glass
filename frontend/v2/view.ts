@@ -64,7 +64,7 @@ import { automationId, automationOf, backupName, energySummary, projectTemplate,
 import { readProject, saveProject } from '../ha/client';
 import { parseProject, projectLogoMark } from '../../shared/project';
 import { createGuest, defaultUntil, endGuest, guestPassword, guestStatus, invite, listGuests, localInput, myAccess, networkCheck, qrCode, removeGuest, type Guest, type GuestDraft, type Invitation } from './guests';
-import { browse, clockTime, displayMediaImage, elapsed, isMusicAssistant, musicAction, musicAssistantFavoriteButton, musicBridgeSearch, musicLibrary, musicQueue, musicStatus, nextRepeat, providerOf, queueSignature, readMediaFavorites, DIGITS, remoteKeyboard, sourceDevice, tvSources, remoteProfile, remoteRoutes, remoteSystem, resultGroups, safeFavoriteContentId, safeFavoriteImage, searchMedia, shiftVolumes, toggleMediaFavorite, trackpadAvailable, zoneOf, zonesOf, zoneVolume, type BrowseItem, type MusicBridgeStatus, type MusicHubItem, type MusicLibraryKind, type MusicResultKind, type NexusFavorite, type RemoteKey, type RemoteRoute, type Zone } from './media';
+import { browse, clockTime, displayMediaImage, elapsed, isMusicAssistant, musicAction, musicAssistantFavoriteButton, musicBridgeSearch, musicFront, musicLibrary, musicQueue, musicStatus, nextRepeat, providerOf, queueSignature, readMediaFavorites, DIGITS, remoteKeyboard, sourceDevice, tvSources, remoteProfile, remoteRoutes, remoteSystem, resultGroups, safeFavoriteContentId, safeFavoriteImage, searchMedia, shiftVolumes, toggleMediaFavorite, trackpadAvailable, zoneOf, zonesOf, zoneVolume, type BrowseItem, type MusicBridgeStatus, type MusicHubItem, type MusicLibraryKind, type MusicResultKind, type NexusFavorite, type RemoteKey, type RemoteRoute, type Zone } from './media';
 import { serviceBrand } from './brands';
 import { connectedServices, engineSetup, engineStatus, entryVisible, formDefaults, MUSIC_SERVICES, MusicEngineSession, serviceLogo, type EngineStatus, type FlowEntry, type FlowStep, type MusicService, type ProviderInstance, type ProviderManifest } from './music-engine';
 
@@ -145,6 +145,8 @@ const MEDIA_TABS: Record<MediaTab, { label: 'Lecture'|'Parcourir'|'Groupes'|'Té
   play: { label: 'Lecture', icon: 'play' }, foryou: { label: 'Parcourir', icon: 'grid' }, rooms: { label: 'Groupes', icon: 'speaker' }, remote: { label: 'Télécommande', icon: 'remote' },
 };
 /** The shelves of the household music, in the order people reach for them. */
+/** The shelves whose covers stand on the front of Nexus Music, the largest first. */
+const MUSIC_FRONT: MusicLibraryKind[] = ['albums', 'playlists', 'artists', 'radio'];
 const MUSIC_SHELVES: { kind: MusicLibraryKind; label: 'Playlists'|'Albums'|'Artistes'|'Morceaux'|'Radios'|'Podcasts'; icon: MPIconName }[] = [
   { kind: 'playlists', label: 'Playlists', icon: 'playlist' }, { kind: 'albums', label: 'Albums', icon: 'disc' }, { kind: 'artists', label: 'Artistes', icon: 'user' },
   { kind: 'tracks', label: 'Morceaux', icon: 'music' }, { kind: 'radio', label: 'Radios', icon: 'radio' }, { kind: 'podcasts', label: 'Podcasts', icon: 'podcast' },
@@ -321,6 +323,10 @@ export class MPNexusView extends LitElement {
   private groupBusy = new Map<string, boolean>();
   private musicItems?: MusicHubItem[];
   private musicLoading = false;
+  /** The first covers of each shelf on the front of Nexus Music, and the connection they were read on. */
+  private musicFronts: Partial<Record<MusicLibraryKind, MusicHubItem[]>> = {};
+  private musicFrontState: '' | 'loading' | 'ready' = '';
+  private musicFrontConnection?: object;
   private musicLibraryRequest = 0;
   private musicQueueData?: { player: string; queue_id?: string; current_index?: number; items: MusicHubItem[] };
   private musicQueueAt = 0;
@@ -896,6 +902,20 @@ export class MPNexusView extends LitElement {
       this.requestUpdate();
     }
     if (this.musicBridge !== 'loading' && this.musicBridge?.connected && this.musicShelf && !this.musicItems && !this.musicLoading) void this.loadMusicLibrary(this.musicShelf);
+    if (this.musicFor && this.musicBridge !== 'loading' && this.musicBridge?.connected && (!this.musicFrontState || this.musicFrontConnection !== hass.connection)) void this.loadMusicFronts();
+  }
+  /** Every shelf shows as soon as it answers; one that fails is left out. */
+  private async loadMusicFronts() {
+    const hass = this.hass;
+    if (!hass) return;
+    if (this.musicFrontConnection !== hass.connection) this.musicFronts = {};
+    this.musicFrontConnection = hass.connection; this.musicFrontState = 'loading';
+    await Promise.all(MUSIC_FRONT.map(async kind => {
+      const items = await musicFront(hass, kind).catch(() => undefined);
+      if (this.hass?.connection !== hass.connection) return;
+      if (items) { this.musicFronts = { ...this.musicFronts, [kind]: items }; this.requestUpdate(); }
+    }));
+    if (this.hass?.connection === hass.connection) { this.musicFrontState = 'ready'; this.requestUpdate(); }
   }
   private async loadMusicLibrary(kind: MusicLibraryKind) {
     const hass = this.hass;
@@ -1869,7 +1889,7 @@ export class MPNexusView extends LitElement {
         <button class="favorite-play" @click=${() => playItem(item)}><span class="th">${mpIcon('music', 20)}${this.mediaImage(item.image || (this.state(item.player)?.attributes.media_content_id === item.media_content_id ? this.state(item.player)?.attributes.entity_picture : undefined))}<i class="pl">${mpIcon('play', 14)}</i></span><b>${item.title}</b><small>${item.source ? this.mediaSourceBadge(item.source) : nothing}<span>${item.artist || item.source || item.media_content_type}</span></small></button>
         <button class="favorite-remove" aria-label=${tr('Retirer des favoris')} title=${tr('Retirer des favoris')} @click=${() => this.favoriteItem(item)}>${mpIcon('close', 12)}</button>
       </div>`)}</div>` : nothing;
-    const shelves = target ? html`<div class="sec"><b>${tr('Ma musique')}</b></div>
+    const shelves = target && this.musicFor ? this.musicFrontPage(target) : target ? html`<div class="sec"><b>${tr('Ma musique')}</b></div>
       <div class="shelves">${MUSIC_SHELVES.map(({ kind, label, icon }) => html`<button class=${`shelf-tile k-${kind}`} @click=${() => this.openShelf(kind)}><span class="si">${mpIcon(icon, 20)}</span><b>${tr(label)}</b>${mpIcon('arrow', 13)}</button>`)}</div>` : nothing;
     const inputs = sources.length && canMedia(state, 'select_source') ? html`<div class="sec"><b>${tv ? tr('Applis et entrées') : tr('Sources')}</b></div>
       <div class="srcs">${sources.map(s => html`<button class="src" aria-pressed=${s === state?.attributes.source} @click=${() => void this.mediaCall('select_source', { entity_id: id, source: s })}>${this.mediaSourceBadge(s)}<b>${s}</b></button>`)}</div>` : nothing;
@@ -1891,6 +1911,17 @@ export class MPNexusView extends LitElement {
     const engine = this.engine, sources = this.musicSources;
     return typeof engine === 'object' && engine.phase === 'ready' && !this.musicFlow && !this.musicServicesOpen && typeof sources === 'object' && connectedServices(sources.providers, sources.manifests).length > 0;
   }
+  /** The front of Nexus Music: the covers themselves, a line for each shelf, then the way to the others. */
+  private musicFrontPage(target: string) {
+    const fronts = this.musicFronts, loading = this.musicFrontState !== 'ready', label = (kind: MusicLibraryKind) => tr(MUSIC_SHELVES.find(s => s.kind === kind)!.label);
+    const slide = (e: Event, way: number) => { const strip = (e.currentTarget as HTMLElement).closest('.front')?.querySelector<HTMLElement>('.lib'); strip?.scrollBy({ left: way * strip.clientWidth * .85, behavior: this.appearance.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+    const shown = MUSIC_FRONT.filter(kind => fronts[kind]?.length || loading && !fronts[kind]);
+    return html`${shown.map((kind, i) => { const items = fronts[kind], big = !i && kind !== 'artists'; return html`<section class="front" aria-label=${label(kind)}>
+        <div class="sec"><b>${label(kind)}</b><span class="fgo"><button class="slide" aria-label=${tr('Revenir au début')} title=${tr('Revenir au début')} @click=${(e: Event) => slide(e, -1)}>${mpIcon('back', 18)}</button><button class="slide" aria-label=${tr('Voir la suite')} title=${tr('Voir la suite')} @click=${(e: Event) => slide(e, 1)}>${mpIcon('arrow', 18)}</button><button @click=${() => this.openShelf(kind)}>${tr('Voir tout')}</button></span></div>
+        ${items ? this.musicList(target, items, kind === 'artists' ? 'faces' : big ? 'covers big' : 'covers') : html`<div class=${`lib strip covers ${big ? 'big' : ''}`} aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(() => html`<div class="li"><span class="th wait"></span></div>`)}</div>`}</section>`; })}
+      ${shown.length ? nothing : html`<p class="empty">${tr('Votre bibliothèque est encore vide. Ajoutez des titres dans vos services, ou cherchez ci-dessus.')}</p>`}
+      <div class="shelves others">${MUSIC_SHELVES.filter(({ kind }) => !shown.includes(kind)).map(({ kind, label, icon }) => html`<button class=${`shelf-tile k-${kind}`} @click=${() => this.openShelf(kind)}><span class="si">${mpIcon(icon, 20)}</span><b>${tr(label)}</b>${mpIcon('arrow', 13)}</button>`)}</div>`;
+  }
   private openShelf(kind: MusicLibraryKind) { this.musicShelf = kind; void this.loadMusicLibrary(kind); this.requestUpdate(); }
   /**
    * The Music Assistant player that plays what is picked on this one: itself, else the Music Assistant twin of the
@@ -1904,14 +1935,14 @@ export class MPNexusView extends LitElement {
     return own.find(player => this.playerLabel(player).trim().toLowerCase() === name) ?? own.find(player => this.hass?.entities?.[player]?.device_id && this.hass?.entities?.[player]?.device_id === this.hass?.entities?.[id]?.device_id) ?? own[0];
   }
   /** Music to play in one touch: covers in a grid or on one line, round faces for artists, rows for tracks. */
-  private musicList(id: string, items: MusicHubItem[], look: 'grid'|'strip'|'round'|'faces'|'rows' = 'grid') {
+  private musicList(id: string, items: MusicHubItem[], look: 'grid'|'strip'|'round'|'faces'|'rows'|'covers'|'covers big' = 'grid') {
     const badge = (item: MusicHubItem) => { const provider = providerOf(item.media_content_id), brand = provider ? serviceBrand(provider.replace(/_/g, ' ')) : undefined; return brand ? html`<span class=${`source-logo tiny ${brand.tone}`} title=${provider!}><img src=${brand.image} alt=""></span>` : nothing; };
     const round = look === 'round' || look === 'faces';
     const more = (item: MusicHubItem) => html`<div class="media-item-actions">${look === 'rows' ? html`<button aria-label=${tr('Lire ensuite')} title=${tr('Lire ensuite')} @click=${() => void this.musicItemAction(id, item, 'play_next')}>${mpIcon('next', 13)}</button>` : html`<span></span>`}<button aria-label=${tr('Ajouter à la file')} title=${tr('Ajouter à la file')} @click=${() => void this.musicItemAction(id, item, 'add')}>${mpIcon('plus', 13)}</button></div>`;
     if (look === 'rows') return html`<div class="tracks">${items.map(item => html`<div class="trk">
         <button class="trk-play" @click=${() => void this.musicItemAction(id, item, 'play_now')}><span class="th">${mpIcon('music', 18)}${this.mediaImage(item.thumbnail)}</span><span class="tt"><b>${item.title}</b><small>${badge(item)}<span>${[item.artist, item.album].filter(Boolean).join(' · ') || item.media_content_type}</span></small></span>${item.duration ? html`<time>${clockTime(item.duration)}</time>` : nothing}</button>
         ${more(item)}</div>`)}</div>`;
-    return html`<div class=${`lib music-hub ${look === 'faces' ? 'strip round' : look}`}>${items.map(item => html`<div class="li music-item">
+    return html`<div class=${`lib music-hub ${look === 'faces' ? 'strip round' : look.startsWith('covers') ? `strip ${look}` : look}`}>${items.map(item => html`<div class="li music-item">
         <button class="library-open" @click=${() => void this.musicItemAction(id, item, 'play_now')}><span class="th">${mpIcon(round ? 'user' : 'music', 20)}${this.mediaImage(item.thumbnail)}<i class="pl">${mpIcon('play', 14)}</i></span><b>${item.title}</b><small>${badge(item)}<span>${item.artist || item.album || ''}</span></small></button>
         ${more(item)}
       </div>`)}</div>`;
@@ -1942,7 +1973,8 @@ export class MPNexusView extends LitElement {
   /** Which rooms play together: the zone being listened to, a tick on each room that plays with it, and one volume for each. */
   // ——— Nexus Music: all the music, opened from a room without leaving the house ———
   private openMusic(id: string) {
-    this.musicFor = id; this.mediaTab = 'foryou'; this.musicShelf = undefined; this.mediaNotice = '';
+    // What was played since the last time comes first again; the covers already there stay meanwhile.
+    this.musicFor = id; this.mediaTab = 'foryou'; this.musicShelf = undefined; this.mediaNotice = ''; if (this.musicFrontState === 'ready') this.musicFrontState = '';
     this.selectPlayer(id);
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.nmusic .nclose')?.focus());
   }

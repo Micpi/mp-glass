@@ -290,8 +290,11 @@ for (const [width, height] of [[1600, 900], [390, 844]] as const) {
     await expect(inside.getByRole('button', { name: 'Lecture', exact: true })).toBeVisible(); await expect(inside.locator('.song')).toContainText('Nuits d’été');
     await press('Nexus Music');
     const music = nexus(page).getByRole('dialog', { name: 'Nexus Music' });
-    await expect(music.locator('.track')).toContainText('Nuits d’été'); await expect(music.locator('.shelf-tile')).toHaveCount(6);
-    await music.locator('.shelf-tile', { hasText: 'Albums' }).click(); await expect(music.locator('.lib.grid .li')).toHaveCount(8);
+    await expect(music.locator('.track')).toContainText('Nuits d’été'); await expect(music.locator('.front')).toHaveCount(4); await expect(music.locator('.front').first().locator('.li')).toHaveCount(8);
+    // The covers come first, the services last.
+    const tops = await music.locator('.front, .svc-rows').evaluateAll(list => list.map(el => el.getBoundingClientRect().top)); expect(tops).toHaveLength(5); expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+    await music.locator('.front', { hasText: 'Slow Tide' }).locator('.library-open').nth(1).click(); await expect.poll(() => page.evaluate(() => (window as unknown as { demo: { calls: object[] } }).demo.calls.at(-1))).toMatchObject({ music: 'play_now', data: { media: 'library://album/1' } });
+    await music.getByRole('region', { name: 'Albums' }).getByRole('button', { name: 'Voir tout' }).click(); await expect(music.locator('.lib.grid .li')).toHaveCount(8);
     await music.getByRole('tab', { name: 'Pièces et groupes' }).click(); await expect(music.locator('.shelf-head')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     // Closing comes back to the same room.

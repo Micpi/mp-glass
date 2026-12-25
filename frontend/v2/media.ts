@@ -234,6 +234,11 @@ export interface MusicHubItem extends BrowseItem {
 export interface MusicBridgeStatus { configured: boolean; connected: boolean; player_count?: number; error?: string }
 
 export const musicStatus = (hass: Hass) => hass.callWS<MusicBridgeStatus>({ type: 'mp_glass/music/status' });
+/** The first covers of a shelf, what was played last first; by name when the server cannot sort them so. */
+export async function musicFront(hass: Hass, kind: MusicLibraryKind, limit = 18) {
+  const ask = async (extra: object) => (await hass.callWS<{ items: MusicHubItem[] }>({ type: 'mp_glass/music/library', kind, offset: 0, limit, ...extra })).items;
+  return ask({ order: 'recent' }).catch(() => ask({}));
+}
 export async function musicLibrary(hass: Hass, kind: MusicLibraryKind, offset = 0) {
   return (await hass.callWS<{ items: MusicHubItem[] }>({ type: 'mp_glass/music/library', kind, offset, limit: 60 })).items;
 }

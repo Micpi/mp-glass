@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.78.0 — Nexus Music, les pochettes d’abord
+
+- **Grandes pochettes.** Nexus Music s’ouvre sur les albums en grand, puis les playlists, les artistes et les radios, une ligne chacun. Toucher une pochette lance la lecture ; « Voir tout » ouvre l’étagère entière.
+- **Écoutés en dernier.** Chaque ligne commence par ce qui a été écouté le plus récemment, si Music Assistant sait le dire ; sinon, l’ordre alphabétique.
+- **Le reste ensuite.** Morceaux, podcasts, sources, puis les services connectés tout en bas. Un service à activer ou à reconnecter reste signalé en premier quand la musique n’est pas prête.
+- **Téléphone.** Le lecteur tient en haut de l’écran, pochette à gauche, et les albums se voient sans faire défiler.
+- **Limites.** Les pochettes demandent Music Assistant. La page Multimédia ne change pas. Redémarrer Home Assistant après la mise à jour, sans quoi l’ordre d’écoute n’est pas disponible.
+- **Validation.** Regardé sur la maison de démonstration, sur ordinateur et téléphone. Pas encore vu avec une vraie bibliothèque Music Assistant.
+
 ## 0.77.0 — Des pièces vivantes
 
 - **Lumière nuancée.** Chaque lampe de l’hologramme a un cœur clair, une flaque de lumière, puis un reste qui s’éteint vers les murs, au lieu d’un aplat. Les murs de verre reçoivent aussi la lumière, plus forte près des ampoules.

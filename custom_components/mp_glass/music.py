@@ -88,19 +88,23 @@ async def websocket_music_status(hass, connection, msg):
         connection.send_result(msg["id"], await runtime.status())
 
 
+LIBRARY_ORDERS = {"name": "sort_name", "recent": "last_played_desc"}
+
+
 @websocket_api.websocket_command({
     vol.Required("type"): "mp_glass/music/library",
     vol.Required("kind"): vol.In(tuple(LIBRARY_COMMANDS)),
     vol.Optional("offset", default=0): vol.All(int, vol.Range(min=0, max=10000)),
     vol.Optional("limit", default=60): vol.All(int, vol.Range(min=1, max=200)),
     vol.Optional("favorite"): bool,
+    vol.Optional("order", default="name"): vol.In(("name", "recent")),
 })
 @websocket_api.async_response
 async def websocket_music_library(hass, connection, msg):
     if not (runtime := _runtime(hass, connection, msg)):
         return
     try:
-        data = {**runtime.scope(), "media_type": MEDIA_TYPES[msg["kind"]], "offset": msg["offset"], "limit": msg["limit"], "order_by": "sort_name"}
+        data = {**runtime.scope(), "media_type": MEDIA_TYPES[msg["kind"]], "offset": msg["offset"], "limit": msg["limit"], "order_by": LIBRARY_ORDERS[msg.get("order", "name")]}
         if "favorite" in msg:
             data["favorite"] = msg["favorite"]
         answer = await runtime.service("get_library", data, _context(connection, msg))

@@ -13,6 +13,8 @@ export const MEDIA = {
   'Volume du groupe': ['Group volume', 'Громкость группы'],
   'Effacer la recherche': ['Clear the search', 'Очистить поиск'],
   'Ma musique': ['My music', 'Моя музыка'],
+  'Rien en lecture': ['Nothing playing', 'Ничего не играет'],
+  'Fermer Nexus Music': ['Close Nexus Music', 'Закрыть Nexus Music'],
   'Autres résultats': ['Other results', 'Другие результаты'],
   'Ajout au groupe…': ['Joining the group…', 'Добавление в группу…'],
   'Retrait du groupe…': ['Leaving the group…', 'Выход из группы…'],

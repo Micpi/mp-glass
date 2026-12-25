@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.76.0 — La lumière se répand, les volets et la musique se commandent dans la pièce
+
+- **Allumage.** Dans l’hologramme, une lampe qu’on allume brille à son ampoule, puis sa lumière court jusqu’aux murs, avec un front lumineux ; les murs prennent sa teinte quand elle les atteint. Elle s’éteint en douceur. Chaque lampe a son propre départ, d’où que vienne la commande. Rien ne bouge à l’ouverture de la page, ni en mouvement réduit.
+- **Volets.** La carte de la pièce montre une fenêtre dont les lames suivent la position, le curseur, et trois commandes : « Ouvrir », « Arrêter », « Fermer ». Elles agissent sur tous les volets de la pièce, jamais sur un garage ou un portail. « Volet par volet » reste là.
+- **Médias.** Pochette, titre et artiste, précédent, lecture ou pause, suivant, volume. Toucher le volume coupe ou rétablit le son. Avec plusieurs lecteurs, on choisit celui qu’on commande ; un lecteur éteint reste visible et s’allume d’ici s’il le permet.
+- **Nexus Music.** Un écran entier pour la musique, ouvert depuis une pièce ou le menu, sans quitter la maison : ce qui joue sur ce lecteur, la suite, la recherche, les étagères, les services connectés, et les pièces qui jouent ensemble. Il reprend tout ce que savait faire la page Multimédia, qui reste en place.
+- **Limites.** L’effet demande au moins une lampe reliée à la pièce dans le plan. La recherche et les étagères demandent Music Assistant ; sans lui, Nexus Music propose de l’activer ou montre la bibliothèque du lecteur.
+- **Validation.** Vérifié sur la maison de démonstration, sur ordinateur et téléphone. Pas encore vu sur une maison réelle.
+
 ## 0.75.0 — Entrer dans une pièce, comme dans la démonstration
 
 - **Mouvement.** En touchant une pièce de l’hologramme, la maison pivote en s’approchant, avec un départ et une arrivée en douceur, et les autres pièces s’estompent au lieu de disparaître. En sortant, elle revient du côté d’où elle était regardée. Le cadrage glisse sans saut, aussi quand l’écran change en route.

@@ -324,6 +324,10 @@ export class MPNexusView extends LitElement {
   private musicLibraryRequest = 0;
   private musicQueueData?: { player: string; queue_id?: string; current_index?: number; items: MusicHubItem[] };
   private musicQueueAt = 0;
+  /** The player Nexus Music was opened on; empty while it is closed. */
+  private musicFor = '';
+  /** Pictures of the room that arrived since the page opened. */
+  private artwork = 0;
   /** The household music engine, as an administrator sees it; members never ask. */
   private engine?: EngineStatus | 'loading' | 'error';
   private engineConnection?: object;
@@ -627,14 +631,14 @@ export class MPNexusView extends LitElement {
     if (this.sub?.type === 'history' || this.sub?.type === 'access') this.loadLogbook(); else if (this.logbookAsked) { this.logbookAsked = false; this.logbook = undefined; }
     if (this.sub?.type === 'users' || this.sub?.type === 'guest') this.loadGuests(); else if (this.guestsAsked) { this.guestsAsked = false; this.guests = undefined; }
     if (this.hass && !this.accessAsked && !this.hass.user?.is_admin) { this.accessAsked = true; myAccess(this.hass).then(a => { this.access = a; }).catch(() => undefined); }
-    if (this.kind !== 'media') return;
+    if (this.kind !== 'media' && !this.musicFor) return;
     this.loadEngine();
     const id = this.currentPlayer;
     if (!id) return;
     const favoriteKey = this.mediaFavoriteStorageKey();
     if (favoriteKey !== this.mediaFavoritesKey) { this.mediaFavoritesKey = favoriteKey; this.mediaFavorites = readMediaFavorites(favoriteKey); }
     this.loadMusicBridge();
-    if (this.mediaTab === 'play') { this.loadQueue(id); this.loadMusicQueue(id); }
+    if (this.mediaTab === 'play' || this.musicFor) { this.loadQueue(id); this.loadMusicQueue(id); }
     if (this.mediaTab === 'foryou' && this.browsing?.player !== id && canMedia(this.state(id), 'browse_media')) void this.browseInto(id);
   }
 
@@ -657,6 +661,7 @@ export class MPNexusView extends LitElement {
     if (e.key !== 'Escape' || this.detail || e.composedPath().some(node => node instanceof HTMLDialogElement && node.open)) return;
     if (this.languageOpen) this.languageOpen = false;
     else if (this.overlay) this.closeOverlay();
+    else if (this.musicFor) this.closeMusic();
     else if (this.full) this.full = false;
     else if (this.sub) this.sub = undefined;
     else if (this.onStage && this.room && this.roomAll === this.room) { this.roomAll = ''; this.requestUpdate(); }
@@ -1336,8 +1341,7 @@ export class MPNexusView extends LitElement {
   private mediaImage(value: unknown, eager = false) {
     const url = displayMediaImage(value);
     if (!url) return nothing;
-    // Home Assistant proxies and MP Nexus' own artwork route both want the session token, which an <img> cannot send.
-    const protectedPath = (url.startsWith('/api/media_player_proxy/') && !new URL(url, location.origin).searchParams.has('token') || url.startsWith('/api/mp_glass/music/artwork/')) && !!this.hass?.fetchWithAuth;
+    const protectedPath = this.protectedArt(url);
     const cached = protectedPath ? this.protectedImages.get(url) : undefined;
     return html`<img class="media-image" src=${protectedPath ? cached ?? nothing : url} data-auth-src=${protectedPath && !cached ? url : nothing} alt="" loading=${eager ? 'eager' : 'lazy'} decoding="async" @error=${(e: Event) => { (e.currentTarget as HTMLImageElement).hidden = true; }} @load=${(e: Event) => { (e.currentTarget as HTMLImageElement).hidden = false; }}>`;
   }
@@ -1528,7 +1532,7 @@ export class MPNexusView extends LitElement {
   // ——— Multimédia ———
   private get players() {
     const musicAssistant = Object.keys(this.hass?.states ?? {}).filter(id => id.startsWith('media_player.') && this.isMusicAssistantPlayer(id));
-    return [...new Set([...this.media, ...this.visible(musicAssistant)])].filter(id => this.state(id));
+    return [...new Set([...this.media, ...this.visible(musicAssistant), ...this.musicFor ? [this.musicFor] : []])].filter(id => this.state(id));
   }
   private get currentPlayer() {
     const players = this.players, states = this.hass?.states ?? {};
@@ -1936,6 +1940,42 @@ export class MPNexusView extends LitElement {
     this.requestUpdate();
   }
   /** Which rooms play together: the zone being listened to, a tick on each room that plays with it, and one volume for each. */
+  // ——— Nexus Music: all the music, opened from a room without leaving the house ———
+  private openMusic(id: string) {
+    this.musicFor = id; this.mediaTab = 'foryou'; this.musicShelf = undefined; this.mediaNotice = '';
+    this.selectPlayer(id);
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.nmusic .nclose')?.focus());
+  }
+  private closeMusic() {
+    this.musicFor = ''; this.mediaTab = mediaTab;
+    this.browseRequest++; this.mediaSearchRequest++; this.browsing = undefined; this.mediaResults = undefined; this.mediaSearching = false; this.mediaSearch = '';
+    this.requestUpdate();
+  }
+  private musicPage() {
+    const id = this.currentPlayer, state = id ? this.state(id) : undefined;
+    if (!id) return nothing;
+    const zones = this.zones, art = mediaOn(state) && !this.tvArtwork(state) ? state?.attributes.entity_picture : undefined, rooms = this.mediaTab === 'rooms';
+    const face = (tab: 'foryou'|'rooms', label: string) => html`<button role="tab" aria-selected=${tab === 'rooms' ? rooms : !rooms} @click=${() => { this.mediaTab = tab; this.requestUpdate(); }}>${label}</button>`;
+    return html`<section class="nmusic" role="dialog" aria-modal="true" aria-label="Nexus Music">
+      <div class="nback" aria-hidden="true">${art ? this.mediaImage(art, true) : nothing}</div>
+      <header class="nhead"><div><h2 class="serif">Nexus Music</h2><p>${this.zoneLabel(zoneOf(zones, id) ?? { leader: id, members: [id] })}</p></div><button class="nclose" aria-label=${tr('Fermer Nexus Music')} title=${tr('Fermer')} @click=${() => this.closeMusic()}>${mpIcon('close', 24)}</button></header>
+      <div class="nbody"><div class="nplay">${this.playing(id)}</div>
+        <div class="nshelf">${this.players.length > 1 ? html`<div class="ntabs" role="tablist" aria-label="Nexus Music">${face('foryou', tr('Pour vous'))}${face('rooms', tr('Pièces et groupes'))}</div>` : nothing}
+          ${this.mediaNotice ? html`<p class="note" role="status">${this.mediaNotice}</p>` : nothing}
+          ${rooms ? html`${zones.length > 1 ? this.zoneBar(zones, id) : nothing}${this.speakers(id)}` : this.forYou(id)}</div></div>
+    </section>`;
+  }
+  /** The picture a player shows, ready for an image outside this page; a protected one arrives a moment later. */
+  private artOf = (id: string): string | undefined => {
+    const state = this.state(id), url = displayMediaImage(state?.attributes.entity_picture);
+    if (!url || !this.protectedArt(url)) return url;
+    const cached = this.protectedImages.get(url);
+    if (!cached && !this.artAsked.has(url)) { this.artAsked.add(url); void this.loadProtectedImage(url).then(found => { if (found) { this.artwork++; this.requestUpdate(); } }); }
+    return cached;
+  };
+  private artAsked = new Set<string>();
+  /** Home Assistant proxies and MP Nexus' own artwork route both want the session token, which an <img> cannot send. */
+  private protectedArt(url: string) { return (url.startsWith('/api/media_player_proxy/') && !new URL(url, location.origin).searchParams.has('token') || url.startsWith('/api/mp_glass/music/artwork/')) && !!this.hass?.fetchWithAuth; }
   private speakers(id: string) {
     const states = this.hass?.states ?? {}, zones = this.zones, zone = zoneOf(zones, id) ?? { leader: id, members: [id] };
     const leader = zone.leader, lead = states[leader], canGroup = canMedia(lead, 'grouping');
@@ -2101,7 +2141,7 @@ export class MPNexusView extends LitElement {
     const domain = this.hass?.entities?.[id]?.platform === 'mass' ? 'mass' : 'music_assistant';
     hass.callWS<{ response?: Record<string, { next_item?: { name?: string; media_item?: { name?: string; artists?: { name?: string }[]; image?: unknown; metadata?: { images?: { path?: string }[] } } } }> }>({ type: 'call_service', domain, service: 'get_queue', target: { entity_id: id }, return_response: true })
       .then(answer => {
-        if (request !== this.queueRequest || this.currentPlayer !== id || this.mediaTab !== 'play') return;
+        if (request !== this.queueRequest || this.currentPlayer !== id || this.mediaTab !== 'play' && !this.musicFor) return;
         const next = answer.response?.[id]?.next_item;
         const image = next?.media_item?.image, path = typeof image === 'string' ? image : (image as { path?: string } | undefined)?.path ?? next?.media_item?.metadata?.images?.[0]?.path;
         this.queue = next ? { player: id, next: { title: next.media_item?.name ?? next.name ?? '', artist: next.media_item?.artists?.map(a => a.name).filter(Boolean).join(', ') ?? '', image: typeof path === 'string' && /^(https?:|\/)/.test(path) ? path : '' } } : undefined;
@@ -4032,6 +4072,8 @@ export class MPNexusView extends LitElement {
     const missing = past ? 0 : [...new Set(rooms.flatMap(roomEntityIds))].filter(id => /^(light|cover|climate|lock)\./.test(id) && !available(states[id])).length;
     return { small: words && `${words[0]!.toLocaleUpperCase(locale())}${words.slice(1)}.`, missing };
   }
+  /** Music opens on any player of a room, for whoever may see it. */
+  private playersOf(room: SpatialRoom) { return this.visible(roomEntityIds(room).filter(id => id.startsWith('media_player.'))); }
   private stageHome(weather?: HAState) {
     const replay = typeof this.replay === 'object' ? this.replay : undefined, hass = replay && this.hass ? { ...this.hass, states: replayStates(replay.rows, replay.at) } : undefined;
     const phone = this.layout === 'phone', placed = this.room && !replay ? this.find(this.room) : undefined, sub = this.sub ? this.subPanel() : undefined;
@@ -4058,6 +4100,7 @@ export class MPNexusView extends LitElement {
       <div class="plan3d hero stage-plan" ?inert=${!!replay} @plan-drawn=${() => insider()?.follow()}>${this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
       ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} style=${`--edge:${this.roomEdge}px;--edge-right:${Math.max(96, this.roomEdge)}px;--top:${this.clientHeight < 780 ? 128 : 154}px`} .who=${this.whoIn(placed.room, plan())}
         .label=${(id: string) => this.name(id, placed.room.name)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)} .spots=${() => plan()?.spots(placed.room.id)}
+        .art=${this.artOf} .artwork=${this.artwork} .players=${this.playersOf(placed.room)} @room-music=${(e: CustomEvent<string>) => this.openMusic(e.detail)}
         @room-detail=${(e: CustomEvent<string>) => { if (e.detail.startsWith('climate.')) this.openThermostat(e.detail); else this.detail = e.detail; }}
         @room-size=${(e: CustomEvent<number>) => { if (Math.abs(e.detail - this.roomHeight) > 3) { this.roomHeight = e.detail; this.requestUpdate(); } }}></mp-nexus-room>` : nothing}
       <header class="shead">${this.appearance.showClock === false && !replay ? nothing : html`<div class="serif hclock">${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at)}</div>`}
@@ -4068,6 +4111,7 @@ export class MPNexusView extends LitElement {
         ${inside && this.roomPlace === 'sheet' ? nothing : html`${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
         ${this.stageMenu === 'menu' ? html`<div class="smenu glass" role="group" aria-label=${tr('Menu')}><nav aria-label=${tr('Navigation')}>${this.tabs.filter(tab => tab !== this.tab).map(tab => this.navLink(tab))}</nav>
           ${this.layout !== 'desk' && more.length ? html`<div class="smore">${more.map(m => mode(m))}</div>` : nothing}
+          ${this.currentPlayer ? html`<button @click=${() => { close(); this.openMusic(this.currentPlayer!); }}>${mpIcon('music', 18)}<span>Nexus Music</span></button>` : nothing}
           <button @click=${() => { close(); this.sub = undefined; this.room = ''; this.nowOpen = !this.nowOpen; this.requestUpdate(); }}>${mpIcon('sparkle', 18)}<span>${tr('En ce moment')}</span></button>
           <button @click=${() => { close(); this.sub = { type: 'shortcuts', id: '' }; }}>${mpIcon('star', 18)}<span>${tr('Choisir mes raccourcis')}</span></button>
           ${shortcuts.length ? html`<div class="tgrid">${shortcuts.map(id => this.tile(id))}</div>` : nothing}</div>` : nothing}
@@ -4137,6 +4181,7 @@ export class MPNexusView extends LitElement {
         ${this.layout !== 'desk' ? this.navigationBar() : nothing}</div>`}
       ${!big && placed && !this.full && style && (stage ? typeof this.replay !== 'object' && this.roomAll === placed.room.id : style !== 'immersion') ? html`<div class="scrim" @click=${() => { this.room = ''; }}></div><section class="sheet panel">${this.roomCard(placed, 'sheet')}</section>` : nothing}
       ${this.full && this.plan ? this.fullPlan(background) : nothing}
+      ${this.musicFor && !this.saving ? this.musicPage() : nothing}
       ${this.overlay && !(this.saving && this.overlay === 'voice') ? this.overlayPanel() : nothing}
       ${this.scenesOpen && this.hass ? html`<mp-nexus-scenes .hass=${this.hass} @mp-scenes-close=${() => { this.scenesOpen = false; }}></mp-nexus-scenes>` : nothing}
       ${this.saving ? this.screensaver(background) : nothing}

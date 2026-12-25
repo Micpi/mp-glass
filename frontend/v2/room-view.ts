@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, svg } from 'lit';
+import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import type { HAState } from '../../shared/models';
 import { available, brightnessPercent, MPCapabilityEngine } from '../../shared/capabilities';
@@ -6,6 +6,8 @@ import { canCover, canMedia, coverClosed, coverPosition, finite, groupCover, med
 import { isSaunaRoom } from '../../shared/sauna';
 import type { SpatialRoom } from '../../shared/spatial';
 import { tr, locale } from '../i18n';
+import { entityIcon } from '../entities';
+import { mpIcon, type MPIconName } from '../icons';
 import { defineElement } from '../registry';
 
 /** Where on the page the things a room is set by stand, in pixels. */
@@ -19,7 +21,7 @@ interface Fill { key: string; label: string; text: string; value: string; tone: 
 
 /** A room of the hologram seen from inside: its name, and a few settings joined by fine lines to what they move. */
 export class MPNexusRoom extends LitElement {
-  static properties = { room: { attribute: false }, states: { attribute: false }, unit: {}, who: { attribute: false }, place: { reflect: true }, label: { attribute: false }, send: { attribute: false }, spots: { attribute: false }, lamps: { state: true }, shades: { state: true }, drafts: { state: true } };
+  static properties = { room: { attribute: false }, states: { attribute: false }, unit: {}, who: { attribute: false }, place: { reflect: true }, label: { attribute: false }, send: { attribute: false }, spots: { attribute: false }, art: { attribute: false }, artwork: { attribute: false }, players: { attribute: false }, player: { state: true }, lamps: { state: true }, shades: { state: true }, drafts: { state: true } };
   static styles = css`
     :host{position:absolute;inset:0;pointer-events:none;color:#f7fbff;font-size:16px}
     button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}:focus-visible{outline:2px solid var(--accent,#70b9ff);outline-offset:3px;border-radius:12px}
@@ -27,7 +29,7 @@ export class MPNexusRoom extends LitElement {
     .col{position:absolute;width:var(--col,258px);display:grid;gap:36px;align-content:start}.col>*{pointer-events:auto;animation:in .5s .25s cubic-bezier(.2,.8,.2,1) both}@keyframes in{from{opacity:0;transform:translateY(10px)}}
     :host([place=sides]) .one{left:var(--edge,24px);top:calc(var(--top,154px) + 26px)}:host([place=sides]) .two{right:var(--edge-right,96px);top:calc(var(--top,154px) + 58px)}
     :host([place=sides])::before{content:"";position:absolute;left:calc(var(--edge,24px) - 190px);top:90px;width:640px;height:640px;background:radial-gradient(closest-side,rgba(3,12,22,.6),rgba(3,12,22,.3) 60%,transparent)}
-    :host([place=sides]) .col{max-height:calc(100% - var(--top,154px) - 190px);overflow-y:auto;scrollbar-width:none}
+    :host([place=sides]) .col{max-height:calc(100% - var(--top,154px) - 190px);overflow-y:auto;scrollbar-width:none}:host([place=sides]) .one{max-height:calc(100% - var(--top,154px) - 40px);gap:28px}
     h2{margin:0;font:400 36px/1.05 var(--mp-serif,Georgia,serif);text-shadow:0 1px 14px rgba(0,8,18,.8)}
     .who{margin:6px 0 0;color:#dbe7f2;font-size:15px;text-shadow:0 1px 8px rgba(0,8,18,.9)}
     h3{margin:0 0 7px;font-size:15px;font-weight:600;display:flex;justify-content:space-between;gap:10px;text-shadow:0 1px 8px rgba(0,8,18,.9)}h3 span{font-weight:400;color:#dbe7f2;text-align:right}
@@ -39,6 +41,21 @@ export class MPNexusRoom extends LitElement {
     .more{justify-self:start;display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:15px;text-shadow:0 1px 8px rgba(0,8,18,.9);text-decoration:underline;text-decoration-color:rgba(213,234,255,.35);text-underline-offset:5px}
     @media(max-height:779px){.col{gap:24px}}
     .lamps{display:grid;gap:6px}
+    .acts{display:flex;justify-content:space-between;gap:8px;margin:0 -6px}
+    .act{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;padding:0 6px;font-size:15px;text-shadow:0 1px 8px rgba(0,8,18,.9);transition:color .2s,transform .12s}
+    .act svg{filter:drop-shadow(0 1px 5px rgba(0,8,18,.9))}.act:active{transform:scale(.94)}.act:disabled{opacity:.35;cursor:default}
+    @media(hover:hover){.act:hover:not(:disabled),.more:hover{color:rgb(var(--c,143,208,255))}}
+    .shut{display:grid;grid-template-columns:minmax(0,1fr) 58px;gap:12px;align-items:center}
+    .pane{display:block;width:58px;height:58px;overflow:visible}.pane .slats{transition:transform .6s cubic-bezier(.3,.7,.3,1)}
+    .song{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;align-items:center;text-align:left;width:100%;text-shadow:0 1px 8px rgba(0,8,18,.9)}
+    .cover{position:relative;width:76px;height:76px;border-radius:14px;overflow:hidden;display:grid;place-items:center;color:#e9deff;background:linear-gradient(140deg,rgba(195,166,255,.42),rgba(60,48,110,.5));box-shadow:0 0 0 1px rgba(213,234,255,.2),0 8px 26px rgba(0,8,18,.5)}.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .cover.on{box-shadow:0 0 0 1px rgba(195,166,255,.6),0 0 26px rgba(195,166,255,.45)}
+    .song b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;line-height:1.25}.song small{display:block;margin-top:4px;color:#dbe7f2;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .deck{display:flex;align-items:center;justify-content:space-between}.deck .act{min-width:52px}.deck .main{min-width:60px;min-height:52px}
+    h3 .more,.who-plays .more{min-height:44px;margin:-12px 0;font-weight:400}.who-plays .more{margin:0 0 0 auto}.play{display:grid;gap:7px}
+    :host(:not([place=sides])) .play{grid-template-columns:minmax(0,1fr) auto;align-items:center}:host(:not([place=sides])) .song{grid-template-columns:56px minmax(0,1fr);gap:11px}:host(:not([place=sides])) .cover{width:56px;height:56px;border-radius:12px}:host(:not([place=sides])) .deck .act{min-width:44px;padding:0}:host([place=left]) .play{grid-template-columns:minmax(0,1fr)}
+    @media(max-height:779px){:host([place=sides]) .col.one{gap:16px}.song{grid-template-columns:60px minmax(0,1fr)}.cover{width:60px;height:60px}}
+    .who-plays{display:flex;flex-wrap:wrap;gap:0 16px}.who-plays button{min-height:44px;font-size:15px;color:#c3d3e2;text-shadow:0 1px 8px rgba(0,8,18,.9)}.who-plays button[aria-pressed=true]{color:#fff;text-decoration:underline;text-decoration-color:rgb(195,166,255);text-decoration-thickness:2px;text-underline-offset:7px}
     :host(:not([place=sides])) .under{position:absolute;display:grid;gap:12px;pointer-events:auto;overflow-y:auto;scrollbar-width:none}
     :host([place=sheet]) .under{left:50%;transform:translateX(-50%);width:min(620px,calc(100% - 36px));bottom:calc(16px + env(safe-area-inset-bottom,0px));max-height:52%}
     :host([place=left]) .under{left:20px;top:14px;bottom:14px;width:290px;align-content:start}
@@ -57,6 +74,13 @@ export class MPNexusRoom extends LitElement {
   label: (id: string) => string = id => id;
   send: (domain: string, service: string, data: Record<string, unknown>) => void = () => undefined;
   spots?: () => RoomSpots | undefined;
+  /** The picture of what a player plays, when there is one to show. */
+  art: (id: string) => string | undefined = () => undefined;
+  /** Changes with the pictures: they arrive after the room is drawn. */
+  artwork = 0;
+  /** The players of the room Nexus Music can open. */
+  players: readonly string[] = [];
+  private player = '';
   private lamps = false;
   private shades = false;
   private drafts: ReadonlyMap<string, number> = new Map();
@@ -65,7 +89,7 @@ export class MPNexusRoom extends LitElement {
 
   connectedCallback() { super.connectedCallback(); this.size = new ResizeObserver(() => { this.follow(); this.dispatchEvent(new CustomEvent('room-size', { detail: this.renderRoot.querySelector<HTMLElement>('.under')?.offsetHeight ?? 0 })); }); }
   disconnectedCallback() { super.disconnectedCallback(); this.size?.disconnect(); }
-  protected willUpdate(changed: Map<string, unknown>) { if (changed.has('room') && (changed.get('room') as SpatialRoom | undefined)?.id !== this.room?.id) { this.lamps = this.shades = false; this.drafts = new Map(); this.held = undefined; } }
+  protected willUpdate(changed: Map<string, unknown>) { if (changed.has('room') && (changed.get('room') as SpatialRoom | undefined)?.id !== this.room?.id) { this.lamps = this.shades = false; this.player = ''; this.drafts = new Map(); this.held = undefined; } }
   protected updated() { this.size?.disconnect(); for (const el of this.renderRoot.querySelectorAll('.under,.col')) this.size?.observe(el); this.follow(); }
 
   /** Draws the lines again after the house moved. */
@@ -135,9 +159,42 @@ export class MPNexusRoom extends LitElement {
     const text = !known.length ? tr('Indisponible') : moving.length ? tr(this.states[moving[0]!]!.state === 'opening' ? 'S’ouvre' : 'Se ferme') : at < 3 ? tr('Fermés') : at > 97 ? tr('Ouverts') : tr('Entrouverts');
     return { key: 'cover', label: tr('Ouverture des volets'), text, value: !known.length || at < 3 ? '' : this.percent(at), tone: SHADE, at, min: 0, max: 100, step: 5, off: !known.length, set: placed.length ? set : undefined, tap: () => { if (moving.length) ask('stop_cover', moving); else ask(at > 50 ? 'close_cover' : 'open_cover', known); } };
   }
+  /** The covers of the room: how far they are open, drawn on a window, and the three gestures of a wall switch. */
+  private coverCard() {
+    const ids = this.covers, known = ids.filter(id => available(this.states[id])), fill = this.coversFill();
+    const act = (service: 'open_cover'|'close_cover'|'stop_cover', to?: number) => {
+      const can = known.filter(id => canCover(this.states[id], service)), placed = to === undefined ? [] : known.filter(id => !can.includes(id) && canCover(this.states[id], 'set_cover_position'));
+      const target = (list: string[]) => list.length === 1 ? list[0] : list;
+      return can.length || placed.length ? () => { if (can.length) this.send('cover', service, { entity_id: target(can) }); if (placed.length) this.send('cover', 'set_cover_position', { entity_id: target(placed), position: to }); } : undefined;
+    };
+    const button = (icon: MPIconName, label: string, run?: () => void) => html`<button class="act" ?disabled=${!run} @click=${run}>${mpIcon(icon, 18)}${label}</button>`;
+    const stop = act('stop_cover');
+    return html`<div class="shut">${this.bar(fill)}${this.pane(fill.at)}</div>
+      <div class="acts" style=${`--c:${SHADE}`} role="group" aria-label=${tr('Volets')}>${button('up', tr('Ouvrir'), act('open_cover', 100))}${stop ? button('stop', tr('Arrêter'), stop) : nothing}${button('down', tr('Fermer#cover'), act('close_cover', 0))}</div>`;
+  }
+  /** A window whose slats stand where the covers do. */
+  private pane(open: number) {
+    return html`<svg class="pane" viewBox="0 0 58 58" aria-hidden="true"><defs><clipPath id="glass"><rect x="3" y="3" width="52" height="52" rx="8"/></clipPath><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0ff" stop-opacity=".5"/><stop offset="1" stop-color="#ffd9a0" stop-opacity=".4"/></linearGradient></defs>
+      <g clip-path="url(#glass)"><rect x="3" y="3" width="52" height="52" fill="url(#sky)"/><path d="M29 3v52" stroke="#e8f6ff" stroke-opacity=".5"/><g class="slats" style=${`transform:translateY(${(-52 * open / 100).toFixed(1)}px)`}><rect x="3" y="3" width="52" height="52" fill="#0d2438" fill-opacity=".94"/>${[0, 1, 2, 3, 4, 5, 6, 7].map(i => svg`<path d="M4 ${9.2 + i * 6.5}h50" stroke="#a9d8ff" stroke-width="1.3" stroke-opacity=".75"/>`)}</g></g>
+      <rect x="3" y="3" width="52" height="52" rx="8" fill="none" stroke="#d5eaff" stroke-opacity=".6"/></svg>`;
+  }
+  /** What plays in the room, its commands, its volume, and the way to all the music. */
+  private soundCard(ids: string[], wide: boolean) {
+    const id = ids.includes(this.player) ? this.player : ids.find(p => mediaPlaying(this.states[p])) ?? ids.find(p => mediaOn(this.states[p])) ?? ids[0]!, s = this.states[id]!, a = s.attributes, on = mediaOn(s), playing = mediaPlaying(s);
+    const name = this.label(id), title = String((on && a.media_title) || '') || (on && nowPlaying(s)) || name, by = on ? String(a.media_artist ?? a.media_series_title ?? a.app_name ?? a.source ?? '') : '', picture = on ? this.art(id) : undefined;
+    // A player that was just commanded keeps the card, even paused while another one plays.
+    const media = (service: string) => () => { this.player = id; this.send('media_player', service, { entity_id: id }); };
+    const button = (icon: MPIconName, label: string, run: (() => void) | undefined, size = 26, main = false) => html`<button class=${`act ${main ? 'main' : ''}`} aria-label=${label} title=${label} ?disabled=${!run} @click=${run}>${mpIcon(icon, size)}</button>`;
+    const lead = !on && canMedia(s, 'turn_on') ? button('power', tr('Allumer'), media('turn_on'), 30, true) : button(playing ? 'pause' : 'play', playing ? tr('Pause') : tr('Lecture'), canMedia(s, playing ? 'pause' : 'play') ? media(playing ? 'media_pause' : 'media_play') : undefined, 34, true);
+    const music = this.players.includes(id) ? html`<button class="more" style=${`--c:${SOUND}`} @click=${() => this.dispatchEvent(new CustomEvent('room-music', { detail: id }))}>${mpIcon('music', 17)}Nexus Music</button>` : nothing;
+    return html`${wide ? html`<h3>${tr('Médias')}${music}</h3>` : nothing}${ids.length > 1 || !wide ? html`<div class="who-plays" role="group" aria-label=${tr('Lecteurs')}>${ids.length > 1 ? ids.map(p => html`<button aria-pressed=${p === id} @click=${() => { this.player = p; }}>${this.label(p)}</button>`) : nothing}${wide ? nothing : music}</div>` : nothing}
+      <div class="play"><button class="song" aria-label=${tr('Détails de {name}', { name })} @click=${() => this.open(id)}><span class="cover ${playing ? 'on' : ''}">${mpIcon(entityIcon(id, s), 30)}${picture ? html`<img src=${picture} alt="" @error=${(e: Event) => { (e.target as HTMLElement).hidden = true; }}>` : nothing}</span><span><b>${title}</b><small>${by || (title === name ? available(s) ? on ? tr('Rien en lecture') : tr('Éteint') : tr('Indisponible') : name)}</small></span></button>
+      <div class="deck" style=${`--c:${SOUND}`} role="group" aria-label=${name}>${button('previous', tr('Précédent'), on && canMedia(s, 'previous_track') ? media('media_previous_track') : undefined)}${lead}${button('next', tr('Suivant'), on && canMedia(s, 'next_track') ? media('media_next_track') : undefined)}</div></div>
+      ${on && canMedia(s, 'volume_set') && mediaVolume(s) !== undefined ? this.bar(this.soundFill(id), true) : nothing}`;
+  }
   private soundFill(id: string): Fill {
-    const s = this.states[id]!, volume = mediaVolume(s), at = this.drafts.get(id) ?? volume ?? 0, set = canMedia(s, 'volume_set') && volume !== undefined, name = this.label(id), can = canMedia(s, 'play') || canMedia(s, 'pause');
-    return { key: id, label: tr('Volume {name}', { name }), text: nowPlaying(s) || name, value: set ? this.percent(at) : mediaPlaying(s) ? tr('En lecture') : '', tone: SOUND, at: set ? at : 0, min: 0, max: 100, step: 5, set: set ? value => { this.send('media_player', 'volume_set', { entity_id: id, volume_level: value / 100 }); this.keep(new Map([[id, value]])); } : undefined, tap: can ? () => this.send('media_player', mediaPlaying(s) ? 'media_pause' : 'media_play', { entity_id: id }) : () => this.open(id) };
+    const s = this.states[id]!, at = this.drafts.get(id) ?? mediaVolume(s) ?? 0, muted = s.attributes.is_volume_muted === true;
+    return { key: id, label: tr('Volume {name}', { name: this.label(id) }), text: muted ? tr('Son coupé') : tr('Volume'), value: this.percent(at), tone: SOUND, at, min: 0, max: 100, step: 5, set: value => { this.send('media_player', 'volume_set', { entity_id: id, volume_level: value / 100 }); this.keep(new Map([[id, value]])); }, tap: canMedia(s, 'volume_mute') ? () => this.send('media_player', 'volume_mute', { entity_id: id, is_volume_muted: !muted }) : undefined };
   }
   private get covers() { return roomEntityIds(this.room!).filter(id => id.startsWith('cover.') && groupCover(this.states[id]) && this.states[id]); }
   private open(id: string) { this.dispatchEvent(new CustomEvent('room-detail', { detail: id })); }
@@ -170,7 +227,7 @@ export class MPNexusRoom extends LitElement {
 
   protected render() {
     const room = this.room; if (!room) return nothing;
-    const ids = roomEntityIds(room), sauna = isSaunaRoom(room, this.states), light = this.lightFills(), climates = sauna ? [] : ids.filter(id => id.startsWith('climate.') && this.states[id]), covers = this.covers, players = ids.filter(id => id.startsWith('media_player.') && mediaOn(this.states[id])).slice(0, 2);
+    const ids = roomEntityIds(room), sauna = isSaunaRoom(room, this.states), light = this.lightFills(), climates = sauna ? [] : ids.filter(id => id.startsWith('climate.') && this.states[id]), covers = this.covers, players = ids.filter(id => id.startsWith('media_player.') && this.states[id]);
     const reading = sauna ? undefined : roomTemperature(room, this.states, this.unit), wide = this.place === 'sides';
     const humid = ids.map(id => this.states[id]).find(s => s?.attributes.device_class === 'humidity' && available(s)), dry = finite(humid?.state);
     // The air of the room stands over its thermostat; without one, or on a phone where nothing stands over it, under the name.
@@ -179,11 +236,11 @@ export class MPNexusRoom extends LitElement {
     const lights = light.total ? html`<div class="set ${light.total > 1 ? 'pair' : ''}" data-from="light">${wide ? html`<h3>${tr('Lumière')}<span>${tr('{on} sur {total}', { on: light.on, total: light.total })}</span></h3>` : nothing}${this.bar(light.room)}
       ${light.total > 1 ? html`<button class="more" aria-expanded=${this.lamps} @click=${() => { this.lamps = !this.lamps; }}>${tr('Lampe par lampe')}</button>${this.lamps ? html`<div class="lamps">${repeat(light.each, f => f.key, f => this.bar(f, true))}</div>` : nothing}` : nothing}</div>` : nothing;
     const heat = climates.length ? html`<div class="set" data-from="heat">${wide ? html`<h3>${tr('Température')}<span>${air ? `${air} ${tr('dans la pièce')}` : ''}</span></h3>` : nothing}${climates.map(id => this.bar(this.heatFill(id)))}</div>` : nothing;
-    const shade = covers.length ? html`<div class="set ${covers.length > 1 ? 'pair' : ''}" data-from="cover">${wide ? html`<h3>${tr('Volets')}</h3>` : nothing}${this.bar(this.coversFill())}
+    const shade = covers.length ? html`<div class="set" data-from="cover">${wide ? html`<h3>${tr('Volets')}</h3>` : nothing}${this.coverCard()}
       ${covers.length > 1 ? html`<button class="more" aria-expanded=${this.shades} @click=${() => { this.shades = !this.shades; }}>${tr('Volet par volet')}</button>${this.shades ? html`<div class="lamps">${repeat(covers, id => id, id => this.bar(this.coverFill(id), true))}</div>` : nothing}` : nothing}</div>` : nothing;
-    const sound = players.length ? html`<div class="set">${wide ? html`<h3>${tr('Médias')}</h3>` : nothing}${players.map(id => this.bar(this.soundFill(id)))}</div>` : nothing;
+    const sound: TemplateResult | typeof nothing = players.length ? html`<div class="set">${this.soundCard(players, wide)}</div>` : nothing;
     const wires = wide ? html`<svg class="wires" aria-hidden="true">${['light', 'heat', 'cover'].map(to => svg`<g data-to=${to} style="display:none"><path></path><circle r="3.5"></circle></g>`)}</svg>` : nothing;
-    return wide ? html`${wires}<section class="col one" aria-label=${room.name} @animationend=${() => this.follow()}>${title}${lights}</section><div class="col two" @animationend=${() => this.follow()}>${shade}${heat}${sound}</div>`
+    return wide ? html`${wires}<section class="col one" aria-label=${room.name} @animationend=${() => this.follow()}>${title}${lights}${sound}</section><div class="col two" @animationend=${() => this.follow()}>${shade}${heat}</div>`
       : html`<section class="under" aria-label=${room.name}>${title}${lights}${heat}${shade}${sound}</section>`;
   }
 }

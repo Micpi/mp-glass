@@ -91,7 +91,7 @@ const twoLamps = (page: Page, refuse = false) => nexus(page).evaluate((element, 
       calls.push({ domain, service, data });
       if (refuse) throw new Error('refused');
       const states = { ...view.hass.states };
-      for (const id of [data.entity_id].flat() as string[]) states[id] = { ...states[id]!, state: service === 'turn_on' ? 'on' : 'off', attributes: { ...states[id]!.attributes, ...(data.brightness_pct ? { brightness: Math.round(Number(data.brightness_pct) * 2.55) } : {}) } };
+      for (const id of [data.entity_id].flat() as string[]) states[id] = { ...states[id]!, state: service === 'media_pause' ? 'paused' : service === 'turn_on' ? 'on' : 'off', attributes: { ...states[id]!.attributes, ...(data.brightness_pct ? { brightness: Math.round(Number(data.brightness_pct) * 2.55) } : {}) } };
       view.hass = { ...view.hass, states };
     } };
 }, refuse);
@@ -234,6 +234,53 @@ test('the covers of a room move together or one by one, and the house turns to a
   await expect.poll(async () => { const now = await scene(); return !now.busy && Math.abs(now.turn - before.turn) + Math.abs(now.tilt - before.tilt); }).toBeLessThan(.01);
   expect(errors).toEqual([]);
 });
+
+test('a lamp that lights runs out to the walls, and a room already lit is shown at once', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 }); await choose(page); await page.goto('/?spatial&v2');
+  await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+  type Light = { strength: number; lamps: { level: number; spread: number }[] };
+  const light = () => viewer(page).evaluate(el => (el as unknown as { scene: { rooms: Map<string, { light?: Light }> } }).scene.rooms.get('living')?.light);
+  const turn = (state: string) => nexus(page).evaluate((el, state) => { const view = el as unknown as { hass: { states: Record<string, { attributes: object }> } }, id = 'light.circuit_0'; view.hass = { ...view.hass, states: { ...view.hass.states, [id]: { ...view.hass.states[id]!, state, attributes: { ...view.hass.states[id]!.attributes, brightness: 200 } } } } as never; }, state);
+  await expect.poll(async () => (await light())?.lamps.length).toBe(1); expect((await light())!.lamps[0]!.spread).toBe(1);
+  await turn('off'); await expect.poll(async () => (await light())!.lamps[0]!.level).toBe(0); expect((await light())!.strength).toBe(0);
+  // The light is caught on its way, then it fills the room.
+  const seen = await viewer(page).evaluate(async (el, id) => {
+    const scene = (el as unknown as { scene: { rooms: Map<string, { light?: Light }> } }).scene, view = document.querySelector('mp-nexus-view-v2') as unknown as { hass: { states: Record<string, object> } }, spreads: number[] = [];
+    view.hass = { ...view.hass, states: { ...view.hass.states, [id]: { ...view.hass.states[id], state: 'on' } } };
+    for (let i = 0; i < 400 && spreads.at(-1) !== 1 || spreads.length < 3; i++) { await new Promise(requestAnimationFrame); const s = scene.rooms.get('living')!.light!.lamps[0]!; if (s.level > 0) spreads.push(s.spread); }
+    return spreads;
+  }, 'light.circuit_0');
+  expect(seen[0]).toBeLessThan(.5); expect(seen.at(-1)).toBe(1); expect([...seen].sort((a, b) => a - b)).toEqual(seen);
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await turn('off'); await expect.poll(async () => (await light())!.strength).toBe(0); await turn('on');
+  await expect.poll(async () => (await light())!.strength).toBeGreaterThan(0); expect((await light())!.lamps[0]!.spread).toBe(1);
+});
+
+for (const [width, height] of [[1600, 900], [390, 844]] as const) {
+  test(`covers and music are commanded from the room, and Nexus Music opens on it at ${width} × ${height}`, async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2&music=ready');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible(); await twoLamps(page);
+    await viewer(page).locator('.room-marker[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());
+    const inside = nexus(page).locator('mp-nexus-room'), last = async () => { const c = (await sent(page)).at(-1); return c && [c.domain, c.service, c.data]; }, both = { entity_id: ['cover.salon', 'cover.salon_rideau'] };
+    const press = (name: string) => inside.getByRole('button', { name, exact: true }).click();
+    await press('Ouvrir'); await expect.poll(last).toEqual(['cover', 'open_cover', both]);
+    await press('Arrêter'); await expect.poll(last).toEqual(['cover', 'stop_cover', both]);
+    await press('Fermer'); await expect.poll(last).toEqual(['cover', 'close_cover', both]);
+    await expect(inside.locator('.song')).toContainText('Nuits d’été');
+    await press('Pause'); await expect.poll(last).toEqual(['media_player', 'media_pause', { entity_id: 'media_player.salon_sonos' }]);
+    // Paused, it keeps the card although the television still plays.
+    await expect(inside.getByRole('button', { name: 'Lecture', exact: true })).toBeVisible(); await expect(inside.locator('.song')).toContainText('Nuits d’été');
+    await press('Nexus Music');
+    const music = nexus(page).getByRole('dialog', { name: 'Nexus Music' });
+    await expect(music.locator('.track')).toContainText('Nuits d’été'); await expect(music.locator('.shelf-tile')).toHaveCount(6);
+    await music.locator('.shelf-tile', { hasText: 'Albums' }).click(); await expect(music.locator('.lib.grid .li')).toHaveCount(8);
+    await music.getByRole('tab', { name: 'Pièces et groupes' }).click(); await expect(music.locator('.shelf-head')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // Closing comes back to the same room.
+    await page.keyboard.press('Escape'); await expect(music).toHaveCount(0); await expect(inside.getByRole('heading', { name: 'Salon' })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
 
 for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844], [844, 390]] as const) {
   test(`a room is set from inside at ${width} × ${height}`, async ({ page }) => {

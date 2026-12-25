@@ -61,7 +61,7 @@ export interface SceneLevel { floor:SpatialFloor; segments:WallSegment[]; openin
 export interface OpeningState { open:boolean; covers:Record<string,number|undefined> }
 export interface MediaState { on:boolean; playing:boolean }
 export interface LaundryState { running:boolean }
-interface RoomParts { floor:string; surface:T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>; glow:T.Mesh<T.ShapeGeometry,T.ShaderMaterial>; anchor:T.Vector3; radius:number; outline:SpatialFloor['rooms'][number]; ceiling:number; bulbs:T.Sprite[] }
+interface RoomParts { floor:string; surface:T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>; glow:T.Mesh<T.ShapeGeometry,T.ShaderMaterial>; anchor:T.Vector3; radius:number; outline:SpatialFloor['rooms'][number]; ceiling:number; bulbs:T.Sprite[]; light?:RoomLight }
 /** A device tracked near a receiver, and the room it stands in; `slot` of `count` devices sharing that room. */
 export interface SceneBeacon { key:string; room:string; slot:number; count:number; color:string; opacity?:number }
 interface BeaconParts { look:string; opacity:number; room:string; root:T.Group; tip:T.Vector3; from:T.Vector3; to:T.Vector3; began:number; height:number; wave:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> }
@@ -90,6 +90,10 @@ const WHEEL_GAP=300;
 const UP=new T.Vector3(0,1,0);
 /** Light of the hologram: it only adds to the photo behind the plan, never veils it. */
 const WHITE=new T.Color('#fff');
+/** The time the light of a lamp takes to reach the walls, in seconds. */
+const SPREAD=1.05;
+/** The light of a room as it is drawn, on its way to what is asked. */
+interface RoomLight {color:string;strength:number;on:number;lamps:{level:number;on:number;spread:number}[]}
 const LIGHT={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;
 
 /** How long the ring of a scene takes to cross the house, then how long a room it reached stays lit. */
@@ -261,6 +265,7 @@ export class SpatialScene {
     const ease=(from:number,to:number,near:number)=>{if(Math.abs(to-from)<=near)return to;const next=from+(to-from)*k;if(Math.abs(to-next)<=near)return to;moving=true;return next;};
     if(this.shown){this.shown={margin:ease(this.shown.margin,this.margin,.5),top:ease(this.shown.top,this.band.top,.5),bottom:ease(this.shown.bottom,this.band.bottom,.5)};this.shift();}
     for(const [id,value] of this.fades)this.fades.set(id,ease(value,this.faded(id),.01));
+    if(this.paint(dt))moving=true;
     if(moving)this.glideFrame=requestAnimationFrame(this.glideStep);
     // The flight draws the picture itself.
     if(!this.tween)this.render();
@@ -435,7 +440,7 @@ export class SpatialScene {
   private clear() {
     cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;
     this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
-    this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.fixtureKey='';
+    this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
   }
   /** Soft light pool under the house so it does not float over the background. */
   /** A white spot fading to nothing, tinted by each material that uses it. */
@@ -802,7 +807,7 @@ export class SpatialScene {
       const glow=new T.Mesh(surface.geometry.clone(),new T.ShaderMaterial({
         transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
         defines:{POINT_COUNT:room.polygon.length,...(this.hologram?{HOLOGRAM:1,MAX_LAMPS}:{})},
-        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0},wave:{value:0},waveTint:{value:new T.Color('#ffd9a0')},lampCount:{value:0},lamps:{value:Array.from({length:MAX_LAMPS},()=>new T.Vector2())},levels:{value:new Array<number>(MAX_LAMPS).fill(0)}}:{})},
+        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{reach:{value:1},spreads:{value:new Array<number>(MAX_LAMPS).fill(1)},flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0},wave:{value:0},waveTint:{value:new T.Color('#ffd9a0')},lampCount:{value:0},lamps:{value:Array.from({length:MAX_LAMPS},()=>new T.Vector2())},levels:{value:new Array<number>(MAX_LAMPS).fill(0)}}:{})},
         vertexShader:'varying vec2 spot; void main(){spot=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader:`
           varying vec2 spot;
@@ -821,6 +826,8 @@ export class SpatialScene {
           uniform int lampCount;
           uniform vec2 lamps[MAX_LAMPS];
           uniform float levels[MAX_LAMPS];
+          uniform float spreads[MAX_LAMPS];
+          uniform float reach;
           #endif
           void main(){
             float wallDistance=1000.;
@@ -839,10 +846,15 @@ export class SpatialScene {
             float alpha=(.58*diffusion+.36*core)*edgeFade*strength;
             vec3 lightColor=mix(tint,vec3(1.),.08*core);
             #ifdef HOLOGRAM
+            float front=0.;
             if(lampCount>0){
               // Each lamp lights around itself, up to the walls.
               float sum=0.;
-              for(int i=0;i<MAX_LAMPS;i++){if(i>=lampCount)break;float d=length(spot-lamps[i]);sum+=(.62*exp(-d*d*.34)+.7*exp(-d*d*2.6))*levels[i];}
+              for(int i=0;i<MAX_LAMPS;i++){if(i>=lampCount)break;float d=length(spot-lamps[i]),far=spreads[i]*reach,edge=(d-far+.25)/.2;
+                sum+=(.62*exp(-d*d*.34)+.7*exp(-d*d*2.6))*levels[i]*(1.-smoothstep(far-1.3,far,d));
+                // The bright line of the light on its way to the walls.
+                front=max(front,levels[i]*(1.-spreads[i])*exp(-edge*edge));
+              }
               alpha=(1.-exp(-sum*1.3))*mix(.3,1.,smoothstep(0.,.28,wallDistance))*min(1.,strength*1.5);
               lightColor=mix(tint*tint,tint,.45);
             }
@@ -853,7 +865,7 @@ export class SpatialScene {
             float air=along*smoothstep(0.,.3,wallDistance)*exp(-wallDistance*1.5)*(.42*breath+.34*bands);
             // A scene passing through: the room lights up as a whole, a little more along its walls.
             float passing=wave*(.16+.34*exp(-wallDistance*2.2));
-            gl_FragColor=vec4(lightColor*alpha+mix(flowTint*flowTint,flowTint,.45)*air+waveTint*passing,1.);
+            gl_FragColor=vec4(lightColor*alpha+tint*front*min(1.,strength*1.5)*1.1+mix(flowTint*flowTint,flowTint,.45)*air+waveTint*passing,1.);
             #else
             gl_FragColor=vec4(lightColor,alpha);
             #endif
@@ -918,53 +930,80 @@ export class SpatialScene {
     this.styled=key;
     const trace=this.filling&&this.hologram&&!!selected,inner=trace?selected:'';
     if(inner!==this.inner){this.inner=inner;for(const id of ['',...this.rooms.keys()])if(!this.fades.has(id))this.fades.set(id,0);this.glide();}
-    for(const [id,{floor,surface,glow}] of this.rooms){
-      const state=ambient.get(id),on=!!state?.strength,picked=id===selected,muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
-      surface.material.color.set(on?state!.color:picked?this.colors.selected:this.colors.room);
-      surface.material.opacity=on?(picked?.16:muted?.07:.1):picked?this.filling?.2:.3:muted?this.filling?.04:.1:this.filling?.11:.18;
-      glow.material.uniforms.tint!.value.set(state?.color??'#ffd080');
-      glow.material.uniforms.strength!.value=(state?.strength??0)*(muted?.65:1);
-      const {flow,flowTint}=glow.material.uniforms;
-      if(flow){flow.value=(state?.flow??0)*(muted?.65:1);if(state?.flowColor)flowTint!.value.set(state.flowColor);}
-      this.dress(glow);
-    }
-    this.hangLamps(selected,ambient,level);
+    this.look={selected,ambient,level};
+    if(this.paint(0))this.glide();
     this.scheduleFlow();
-    for(const {floor,rooms,mesh,lines,exterior} of this.wallParts){
-      const picked=rooms.includes(selected),muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
-      mesh.material.opacity=this.walls?(picked?.16:muted?.04:exterior?.1:.06):(picked?.55:muted?.15:exterior?.35:.2);
-      lines.color.setHex(picked?0xf1fbff:exterior?0xb5e2ff:0x94d5ff);
-      // In the hologram the walls of a lit room take some of its light.
-      const lit=this.hologram&&(!picked||trace)?(picked?[selected]:rooms).map(id=>ambient.get(id)).find(state=>state?.strength):undefined;
-      if(lit)lines.color.lerp(new T.Color(lit.color),.4);
-      lines.opacity=picked?1:muted?.35:exterior?.95:.6;
-    }
     for(const {room,frame} of this.openingParts.values()){
       const floor=this.rooms.get(room)?.floor,muted=!trace&&(!!selected&&room!==selected||!!level&&floor!==level);
       frame.opacity=muted?.4:.95;
     }
     return true;
   }
-  /** One point of light under the ceiling for each lamp of a room, bright as the lamp is, a mere spark while it is off. */
-  private hangLamps(selected:string,ambient:ReadonlyMap<string,RoomAmbient>,level:string){
-    if(!this.hologram)return;
-    const trace=this.filling&&!!selected;
+  private look?:{selected:string;ambient:ReadonlyMap<string,RoomAmbient>;level:string};
+  /** Draws the light asked for, `dt` seconds further on its way: a lamp lit starts at its bulb and runs out to the walls. True while it moves. */
+  private paint(dt:number):boolean{
+    if(!this.look)return false;
+    const {selected,ambient,level}=this.look,trace=this.filling&&this.hologram&&!!selected;let moving=false;
+    const ease=(from:number,to:number)=>{if(from===to)return to;const next=to+(from-to)*Math.exp(-dt*(to>from?9:5));if(Math.abs(to-next)<.004)return to;moving=true;return next;};
     for(const [id,parts] of this.rooms){
-      const state=ambient.get(id),lamps=(state?.lamps??[]).slice(0,MAX_LAMPS),uniforms=parts.glow.material.uniforms,muted=!trace&&(!!selected&&id!==selected||!!level&&parts.floor!==level);
-      uniforms.lampCount!.value=lamps.length;
-      if(parts.bulbs.length!==lamps.length){
-        for(const bulb of parts.bulbs){bulb.material.dispose();bulb.removeFromParent();}
-        const spots=lampSpots(parts.outline,lamps.length,[parts.anchor.x,parts.anchor.z]);
-        parts.bulbs=spots.map(([x,z])=>{const bulb=new T.Sprite(new T.SpriteMaterial({map:this.haloTexture()??null,...LIGHT}));bulb.position.set(x,parts.ceiling,z);bulb.renderOrder=6;this.group.add(bulb);this.fading(bulb,[id]);return bulb;});
-        spots.forEach(([x,z],i)=>(uniforms.lamps!.value as T.Vector2[])[i]!.set(x,-z));
+      const {floor,surface,glow}=parts,state=ambient.get(id),picked=id===selected,muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
+      const goal=state?.strength??0,goals=this.hologram?(state?.lamps??[]).slice(0,MAX_LAMPS):[],before=parts.light;
+      let light:RoomLight;
+      // Only a lamp seen dark a moment ago runs out: the first look, another layer or a quiet page show the light as it is.
+      if(!before||!goals.length||before.lamps.length!==goals.length||this.still)light={color:state?.color??'#ffd080',strength:goal,on:goal?1:0,lamps:goals.map(lamp=>({level:lamp,on:lamp?1:0,spread:1}))};
+      else{
+        light=before;if(goal)light.color=state!.color;
+        light.strength=ease(light.strength,goal);light.on=ease(light.on,goal?1:0);
+        light.lamps.forEach((lamp,i)=>{
+          const to=goals[i]!;
+          if(to>.01&&lamp.level<.01)lamp.spread=0;
+          lamp.level=ease(lamp.level,to);lamp.on=ease(lamp.on,to?1:0);
+          if(lamp.spread<1){lamp.spread=Math.min(1,lamp.spread+dt/SPREAD);if(lamp.spread<1)moving=true;}
+        });
       }
-      const most=Math.max(.01,...lamps);
-      lamps.forEach((lamp,i)=>{
-        (uniforms.levels!.value as number[])[i]=lamp/most;
-        const bulb=parts.bulbs[i]!;
-        bulb.material.color.set(state!.strength?state!.color:'#ffd9a0').lerp(WHITE,lamp?.45:0);bulb.material.opacity=(lamp?.55+.45*lamp:.1)*(muted?.4:1);bulb.scale.setScalar(lamp?.42+.5*lamp:.2);
-      });
+      parts.light=light;
+      surface.material.color.set(picked?this.colors.selected:this.colors.room).lerp(new T.Color(light.color),light.on);
+      surface.material.opacity=T.MathUtils.lerp(picked?this.filling?.2:.3:muted?this.filling?.04:.1:this.filling?.11:.18,picked?.16:muted?.07:.1,light.on);
+      const {tint,strength,flow,flowTint}=glow.material.uniforms;
+      tint!.value.set(light.color);strength!.value=light.strength*(muted?.65:1);
+      if(flow){flow.value=(state?.flow??0)*(muted?.65:1);if(state?.flowColor)flowTint!.value.set(state.flowColor);}
+      this.dress(glow);
+      if(this.hologram)this.hangLamps(id,parts,light,muted);
     }
+    for(const {floor,rooms,mesh,lines,exterior} of this.wallParts){
+      const picked=rooms.includes(selected),muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
+      mesh.material.opacity=this.walls?(picked?.16:muted?.04:exterior?.1:.06):(picked?.55:muted?.15:exterior?.35:.2);
+      mesh.material.color.setHex(exterior?0x7cc4ff:0x6abaff);
+      lines.color.setHex(picked?0xf1fbff:exterior?0xb5e2ff:0x94d5ff);
+      // In the hologram the walls of a lit room take some of its light, once it reaches them.
+      let lit:RoomLight|undefined,most=0;
+      if(this.hologram&&(!picked||trace))for(const id of picked?[selected]:rooms){const light=this.rooms.get(id)?.light;if(!light)continue;const share=light.on*(light.lamps.length?Math.min(1,Math.max(...light.lamps.map(lamp=>lamp.on*lamp.spread))*1.4):1);if(share>most){most=share;lit=light;}}
+      if(lit){const warm=new T.Color(lit.color);lines.color.lerp(warm,.5*most);if(lit.lamps.length)mesh.material.color.lerp(warm,.45*most);}
+      lines.opacity=picked?1:muted?.35:exterior?.95:.6;
+    }
+    return moving;
+  }
+  /** One point of light under the ceiling for each lamp of a room, bright as the lamp is, a mere spark while it is off. */
+  private hangLamps(id:string,parts:RoomParts,light:RoomLight,muted:boolean){
+    const {lamps}=light,uniforms=parts.glow.material.uniforms;
+    uniforms.lampCount!.value=lamps.length;
+    if(parts.bulbs.length!==lamps.length){
+      for(const bulb of parts.bulbs){bulb.material.dispose();bulb.removeFromParent();}
+      const spots=lampSpots(parts.outline,lamps.length,[parts.anchor.x,parts.anchor.z]);
+      parts.bulbs=spots.map(([x,z])=>{const bulb=new T.Sprite(new T.SpriteMaterial({map:this.haloTexture()??null,...LIGHT}));bulb.position.set(x,parts.ceiling,z);bulb.renderOrder=6;this.group.add(bulb);this.fading(bulb,[id]);return bulb;});
+      spots.forEach(([x,z],i)=>(uniforms.lamps!.value as T.Vector2[])[i]!.set(x,-z));
+      uniforms.reach!.value=1.3+Math.max(0,...spots.flatMap(([x,z])=>parts.outline.polygon.map(p=>Math.hypot(p[0]-x,p[1]-z))));
+    }
+    const most=Math.max(.01,...lamps.map(lamp=>lamp.level)),color=new T.Color(light.color);
+    lamps.forEach((lamp,i)=>{
+      (uniforms.levels!.value as number[])[i]=lamp.level/most;
+      (uniforms.spreads!.value as number[])[i]=1-(1-lamp.spread)**2.2;
+      const bulb=parts.bulbs[i]!,{on}=lamp;
+      bulb.material.color.set('#ffd9a0').lerp(color,light.on).lerp(WHITE,.45*on);
+      bulb.material.opacity=T.MathUtils.lerp(.1,.55+.45*lamp.level,on)*(muted?.4:1);
+      // The bulb flares as it lights, then settles.
+      bulb.scale.setScalar(.2+.22*on+.5*lamp.level+.5*on*(1-lamp.spread)**2);
+    });
   }
   /** A room without light, heat nor a scene passing has nothing to draw over its floor. */
   private dress(glow:RoomParts['glow']){const {strength,flow,wave}=glow.material.uniforms;glow.visible=!!(strength?.value||flow?.value||wave?.value);}

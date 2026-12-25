@@ -227,7 +227,7 @@ export const nexusStyles = css`
   .plan3d.banner{overflow:hidden}
   .cover.spin{animation:breathe 6s ease-in-out infinite}
   @keyframes breathe{50%{transform:scale(1.015);box-shadow:0 26px 60px rgba(0,0,0,.5),0 0 40px color-mix(in srgb,var(--accent) 22%,transparent)}}
-  .track{text-align:center;min-width:0}.track .serif{font-size:26px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.track .muted{margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .track{position:relative;text-align:center;min-width:0}.track .serif{font-size:26px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.track .muted{margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .playing-source{align-self:center;display:flex;align-items:center;gap:7px;max-width:100%;color:var(--t2);font-size:12px}.playing-source span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .seek .bar.can{cursor:pointer;height:6px}
   .times{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--t2);font-variant-numeric:tabular-nums}
@@ -520,6 +520,18 @@ export const nexusStyles = css`
   .sdim{position:absolute;inset:0;z-index:3;background:#000;opacity:.85;pointer-events:none}
 
   /* A room opened from the plan: a card beside it, a sheet over a phone, a card over the full-screen plan. */
+  .nmusic{position:absolute;inset:0;z-index:11;display:flex;flex-direction:column;overflow:hidden;background:#061523}@keyframes nmusic{from{opacity:0;transform:scale(1.02)}}
+  .nback{position:absolute;inset:0;background:radial-gradient(70% 90% at 12% 20%,rgba(122,92,214,.5),transparent 70%),radial-gradient(60% 80% at 92% 88%,rgba(38,118,190,.42),transparent 70%)}.nback .media-image{inset:-12%;width:124%;height:124%;filter:blur(64px) saturate(1.35) brightness(.5)}.nback::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(4,14,26,.25),rgba(4,14,26,.72))}
+  .nhead{position:relative;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:calc(22px + env(safe-area-inset-top,0px)) 34px 12px}.nhead h2{margin:0;font-size:36px;font-weight:400;line-height:1.05}.nhead p{margin:5px 0 0;color:#dbe7f2;font-size:15px}
+  .nhead{width:min(1360px,100%);box-sizing:border-box;margin:0 auto}.nplay .track .serif{color:#fff}.nplay .player-actions .out{display:none}
+  .nmusic .shelf-tile,.nmusic .src,.nmusic .pill,.nmusic .live,.nmusic .svc-row,.nmusic .vol .ib{border-color:transparent;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}.nmusic .src[aria-pressed=true]{text-decoration:underline;text-underline-offset:6px}
+  .nclose{width:48px;height:48px;display:grid;place-items:center;flex:none}
+  .nbody{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(290px,400px) minmax(0,1fr);gap:56px;width:min(1360px,100%);margin:0 auto;padding:0 34px;box-sizing:border-box}
+  .nplay,.nshelf{min-height:0;overflow-y:auto;scrollbar-width:none;padding:12px 4px calc(30px + env(safe-area-inset-bottom,0px));box-sizing:border-box}.nplay{container-type:size}.nshelf{display:flex;flex-direction:column;gap:14px}.nshelf>*{flex:none}
+  .ntabs{display:flex;gap:28px}.ntabs button{min-height:44px;font-size:17px;color:#b9cbdc}.ntabs button[aria-selected=true]{color:#fff;text-decoration:underline;text-decoration-color:#c3a6ff;text-decoration-thickness:2px;text-underline-offset:9px}
+  :host([layout=phone]) .nbody,:host([layout=portrait]) .nbody{display:block;overflow-y:auto;scrollbar-width:none}:host([layout=phone]) :is(.nplay,.nshelf),:host([layout=portrait]) :is(.nplay,.nshelf){overflow:visible;container-type:normal}:host([layout=phone]) .nplay,:host([layout=portrait]) .nplay{padding-bottom:0}
+  :host([layout=phone]) .nbody{padding:0 18px}:host([layout=phone]) .nhead{padding-inline:18px}:host([layout=phone]) .nhead h2{font-size:28px}
+  @media(prefers-reduced-motion:no-preference){.nmusic{animation:nmusic .4s cubic-bezier(.2,.8,.2,1)}}
   .scrim{position:absolute;inset:0;z-index:9;background:rgba(2,8,16,.45)}
   .sheet{position:absolute;left:0;right:0;bottom:0;z-index:10;max-height:min(70%,520px);border-radius:28px 28px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom));background:linear-gradient(145deg,rgba(18,52,79,.97),color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 159.68%),100%),transparent));animation:rise .22s ease-out}
   .sheet .grab{width:40px;height:5px;border-radius:calc(var(--mp-radius,22px) * 9 / 22);background:rgba(255,255,255,.3);margin:10px auto 0;flex:0 0 auto}

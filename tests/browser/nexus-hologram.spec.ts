@@ -1,4 +1,8 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect as base, type Page } from '@playwright/test';
+
+// The hologram is drawn without a graphics card here: on a busy computer its first image alone can take seven seconds.
+const expect = base.configure({ timeout: 15_000 });
+test.describe.configure({ timeout: 90_000 });
 
 const nexus = (page: Page) => page.locator('mp-nexus-view-v2').first();
 const viewer = (page: Page) => nexus(page).locator('.plan3d mp-spatial-viewer').first();
@@ -40,7 +44,7 @@ for (const [width, height] of [[3440, 1300], [1440, 900], [820, 1180], [390, 844
     await page.setViewportSize({ width, height });
     await choose(page);
     await page.goto('/?spatial&v2');
-    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible({ timeout: 15_000 });
     const { mask, glass, stage } = await viewer(page).locator('.mist').evaluate(el => {
       const box = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, height: r.height }; };
       return { mask: getComputedStyle(el).maskImage, glass: box(el), stage: box(el.parentElement!) };
@@ -192,6 +196,20 @@ test('the photo is lit for the hour, the sun stands on its way, and shines in on
   await page.goto('/plus?spatial&v2'); await nexus(page).getByRole('button', { name: /^Personnaliser/ }).click();
   await nexus(page).getByRole('group', { name: 'Nord du plan' }).getByRole('button', { name: 'En bas' }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance') ?? '{}').planNorth)).toBe(180);
+  expect(errors).toEqual([]);
+});
+
+test('the sun is taken by hand to see another hour, without a command, and goes back', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.clock.setSystemTime(new Date('2026-06-20T08:00:00Z')); await page.setViewportSize({ width: 1600, height: 900 }); await choose(page); await page.goto('/?spatial&v2');
+  const sun = viewer(page).getByRole('slider', { name: 'Position du soleil' }), clock = nexus(page).locator('.hclock'), back = nexus(page).getByRole('button', { name: 'Revenir à maintenant' });
+  await expect(sun).toBeVisible(); await page.waitForTimeout(800); const now = await clock.textContent(), hour = Number(await sun.getAttribute('aria-valuenow'));
+  const box = (await sun.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 90, y - 30, { steps: 5 }); await page.mouse.move(x + 260, y - 50, { steps: 8 }); await page.mouse.up();
+  await expect(back).toBeVisible(); await expect(clock).not.toHaveText(now!); expect(Number(await sun.getAttribute('aria-valuenow'))).not.toBeCloseTo(hour, 0);
+  await back.click(); await expect(back).toHaveCount(0); await expect(clock).toHaveText(now!);
+  await sun.press('ArrowRight'); await expect(back).toBeVisible(); await expect(back).toHaveCount(0, { timeout: 20_000 });
   expect(errors).toEqual([]);
 });
 

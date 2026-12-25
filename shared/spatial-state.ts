@@ -7,7 +7,7 @@ import { isLaundryEntity, laundryIsRunning } from './laundry';
 /** What the plan shows in its rooms: lights on, temperature, doors, windows and shutters open, televisions and speakers playing. */
 export type PlanMode='lights'|'climate'|'openings'|'media'|'laundry';
 /** `flow`: heat (above 0) or cool air (below 0) being delivered now, in the colour `flowColor`; only the hologram shows it. */
-export interface RoomAmbient { color:string; strength:number; flow?:number; flowColor?:string }
+export interface RoomAmbient { color:string; strength:number; flow?:number; flowColor?:string; /** Each lamp of the room in the hologram, from 0 (off) to 1. */ lamps?:number[] }
 export const finite=(value:unknown):number|undefined=>typeof value==='number'&&Number.isFinite(value)?value:typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value))?Number(value):undefined;
 export const coverFeatures={open_cover:1,close_cover:2,set_cover_position:4,stop_cover:8,set_cover_tilt_position:128} as const;
 export type CoverAction=keyof typeof coverFeatures;
@@ -183,10 +183,14 @@ export function hologramAmbient(room:SpatialRoom,states:Record<string,HAState>,m
     const t=roomTemperature(room,states,unit),flow=roomFlow(room,states);
     return {...ambient,...(t?{color:temperatureTint(t.celsius,palette)}:{}),...(flow?{flow:flow*palette.glow,flowColor:flow>0?palette.hot:palette.cold}:{})};
   }
-  if(mode==='lights'&&ambient.strength){
+  if(mode==='lights'){
+    // A group stands for lamps already there: it is no lamp of its own.
+    const ids=(room.entityIds??[]).filter(id=>id.startsWith('light.')),single=ids.filter(id=>{const m=states[id]?.attributes.entity_id;return !(Array.isArray(m)&&m.some(x=>ids.includes(String(x))));});
+    const each=single.map(id=>states[id]?.state==='on'?(brightnessPercent(states[id]!.attributes.brightness)??100)/100:0);
+    if(!ambient.strength)return each.length?{...ambient,lamps:each}:ambient;
     const lamps=(room.entityIds??[]).filter(id=>id.startsWith('light.')&&available(states[id])).map(id=>states[id]!);
     const level=lamps.reduce((sum,s)=>sum+(s.state==='on'?(brightnessPercent(s.attributes.brightness)??100)/100:0),0)/Math.max(1,lamps.length);
-    return {...ambient,strength:(.2+.6*level)*palette.glow};
+    return {...ambient,strength:(.2+.6*level)*palette.glow,lamps:each};
   }
   return ambient;
 }

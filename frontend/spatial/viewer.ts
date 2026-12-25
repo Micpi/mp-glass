@@ -115,7 +115,7 @@ const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
 export class MPSpatialViewer extends LitElement {
-  static properties = { plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
+  static properties = { sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -127,16 +127,25 @@ export class MPSpatialViewer extends LitElement {
     :host([stacked]) .stage{height:var(--mp-stage-height,max(clamp(360px,min(62cqw,72vh),620px),min(calc(var(--floors,3) * 60px + 150px),80vh)))}
     /* The hologram's glass: as large as the plan, it fades out before the edge of the stage, so no border ever shows. */
     .mist{position:absolute;top:0;left:50%;height:100%;aspect-ratio:1.5;max-width:100%;transform:translateX(-50%);pointer-events:none;background:color-mix(in srgb,color-mix(in srgb,var(--mp-tint,#12344f) 45%,#030c16) clamp(25%,calc(var(--mp-opacity,.62) * 85%),80%),transparent);backdrop-filter:blur(var(--mp-blur,22px));-webkit-backdrop-filter:blur(var(--mp-blur,22px));--fade:radial-gradient(closest-side,#000 40%,rgba(0,0,0,.92) 52%,rgba(0,0,0,.7) 66%,rgba(0,0,0,.4) 79%,rgba(0,0,0,.13) 91%,transparent);-webkit-mask-image:var(--fade);mask-image:var(--fade)}
-    .sun{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 40% 36%,#fffbe8,#ffd36b 60%,#ffab3d);opacity:var(--clear,1);box-shadow:0 0 0 1px rgba(255,240,200,.6),0 0 24px 6px rgba(255,196,92,.55),0 0 70px 22px rgba(255,190,90,.25)}
-    .sun.moon{background:radial-gradient(circle at 36% 34%,#fff,#c9d8f0 60%,#8ea6cf);box-shadow:0 0 0 1px rgba(220,232,255,.5),0 0 20px 3px rgba(150,180,240,.4)}.sun[hidden]{display:none}
+    .sun{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;padding:0;border:0;border-radius:50%;background:none;color:#fff3d6;pointer-events:none;--glow:255,214,140}
+    .sun i{position:absolute;inset:20px;border-radius:50%;background:radial-gradient(circle at 40% 36%,#fffbe8,#ffd36b 60%,#ffab3d);opacity:var(--clear,1);box-shadow:0 0 0 1px rgba(255,240,200,.6),0 0 22px 5px rgba(var(--glow),.6)}
+    .sun::before{content:"";position:absolute;inset:-68px;border-radius:50%;pointer-events:none;opacity:var(--shine,1);background:radial-gradient(closest-side,rgba(var(--glow),.75) 12%,rgba(var(--glow),.42) 24%,rgba(var(--glow),.17) 46%,rgba(var(--glow),.05) 70%,transparent)}
+    .sun.low{--glow:255,158,84}.sun.moon{--glow:140,168,226}.sun.moon::before{opacity:.45}
+    .sun.moon i{background:radial-gradient(circle at 36% 34%,#fff,#c9d8f0 60%,#8ea6cf);box-shadow:0 0 0 1px rgba(220,232,255,.5),0 0 20px 3px rgba(150,180,240,.4)}
+    button.sun{pointer-events:auto;cursor:grab;touch-action:none}button.sun:active{cursor:grabbing}button.sun:focus-visible{outline:2px solid var(--mp-accent,#69b7ff);outline-offset:-8px}
+    button.sun::after{content:"";position:absolute;inset:11px;border-radius:50%;border:1px solid rgba(255,232,180,.75);opacity:.5;transition:inset .3s,opacity .3s}button.sun:is(:hover,:active)::after{inset:5px;opacity:1}
+    .sun span{position:absolute;left:50%;top:56px;transform:translateX(-50%);white-space:nowrap;font-size:14px;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85);opacity:0;transition:opacity .3s;pointer-events:none}.sun[data-up] span{top:-14px}.sun:is(:hover,:focus-visible,[data-hint]) span{opacity:1}.sun[hidden]{display:none}
     /* Alone on the page: bare names on the house, and no tool but the floors. */
     :host([bare][stage]) :is(.rail,.floor-tag,.hint){display:none}
     :host([bare][stage]) .stage{overflow:visible}
-    :host([bare][stage]) .mist{top:calc(var(--stage-top,0px) - 7vh);height:calc(100% - var(--stage-top,0px) - var(--stage-bottom,0px) + 14vh);aspect-ratio:auto;width:min(150vh,128vw);max-width:none;opacity:.86}
+    :host([bare][stage]) .mist{top:calc(var(--stage-top,0px) - 7vh);height:calc(100% - var(--stage-top,0px) - var(--stage-bottom,0px) + 14vh);aspect-ratio:auto;width:min(150vh,128vw);max-width:none;background:color-mix(in srgb,color-mix(in srgb,var(--mp-tint,#12344f) 34%,#030c16) clamp(38%,calc(var(--mp-opacity,.62) * 108%),86%),transparent)}
     :host([bare][stage]) .floors{top:auto;bottom:calc(var(--stage-bottom,0px) - 50px);left:50%;transform:translateX(-50%)}
     :host([bare][stage]) .legend{top:calc(var(--stage-top,0px) - 30px);bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;font-size:13px;text-shadow:0 1px 8px rgba(0,8,18,.9)}
     :host([bare][stage]) .labels :is(.room-marker,button:not(.beacon,[aria-pressed=true],[data-floor])){background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.8)}
     :host([bare][stage]) .labels button{font-size:14px}
+    :host([bare][stage]) .labels .reading.temp{font-size:17px;font-weight:600;color:#fff;text-shadow:0 0 10px var(--tone),0 1px 6px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.9)}:host([bare][stage]) .labels button[aria-pressed=true] .reading.temp{background:none}
+    /* A person is a face and a name over their ring of light, without a box. */
+    :host([bare][stage]) .labels button.beacon{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host([bare][stage]) .labels button.beacon .face{background:color-mix(in srgb,var(--tone) 30%,#06182a);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 55%,transparent)}
     :host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}
     :host([bare][stage][inside]) :is(.floors,.legend){display:none}
     :host([bare][stage]) .floors{padding:0;gap:4px;background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -382,6 +391,8 @@ export class MPSpatialViewer extends LitElement {
   hologram = false;
   /** Alone on the page: pixels the page keeps for its own controls on each side. The tools of the plan give way to the page's. */
   sun?: PlanSun;
+  /** The hour the sun is shown at, once it can be moved: from 0 to 24, how it reads, and whether to say it moves. */
+  sunHour?: { hour:number; text:string; hint:boolean };
   stage?: {top:number;right:number;bottom:number;left:number};
   /** Without animated effects, as the person chose. */
   calm = false;
@@ -673,6 +684,18 @@ export class MPSpatialViewer extends LitElement {
     this.hand=hand;this.scene?.setHand(hand);
     try{localStorage.setItem('mp-glass.plan-hand',hand?'1':'0');}catch{/* Storage blocked: for this page only. */}
   }
+  /** The sun on its way over the house. Alone on the page it can be taken by hand, to see the light of another hour. */
+  private sunHandle(sun: PlanSun){
+    const kind=`sun ${sun.now.elevation<-.8?'moon':sun.now.elevation<9?'low':''}`,style=`--clear:${(.45+.55*sun.clear).toFixed(2)};--shine:${(.2+.8*sun.clear).toFixed(2)}`;
+    if(!this.stage||!this.sunHour)return html`<i class=${kind} style=${style}><i></i></i>`;
+    const {hour,hint,text}=this.sunHour,tell=(value:number,done=false)=>this.dispatchEvent(new CustomEvent('sun-hour',{detail:{hour:value,done}}));
+    return html`<button class=${kind} style=${style} role="slider" aria-label=${tr('Position du soleil')} aria-valuemin="0" aria-valuemax="24" aria-valuenow=${hour.toFixed(2)} aria-valuetext=${text} ?data-hint=${hint}
+      @pointerdown=${(e:PointerEvent)=>{const el=e.currentTarget as HTMLElement,box=el.getBoundingClientRect();el.setPointerCapture(e.pointerId);this.sunHeld=[box.left+box.width/2-e.clientX,box.top+box.height/2-e.clientY];}}
+      @pointermove=${(e:PointerEvent)=>{if(!this.sunHeld)return;const frame=this.renderRoot.querySelector('.stage')!.getBoundingClientRect(),at=this.scene?.sunNear(e.clientX+this.sunHeld[0]-frame.left,e.clientY+this.sunHeld[1]-frame.top);if(at!==undefined)tell(at/4);}}
+      @pointerup=${()=>{this.sunHeld=undefined;tell(hour,true);}} @pointercancel=${()=>{this.sunHeld=undefined;tell(hour,true);}}
+      @keydown=${(e:KeyboardEvent)=>{const d=e.key==='ArrowRight'||e.key==='ArrowUp'?.25:e.key==='ArrowLeft'||e.key==='ArrowDown'?-.25:0;if(!d)return;e.preventDefault();tell((hour+d+24)%24,true);}}><i></i><span>${tr('Déplace le soleil')}</span></button>`;
+  }
+  private sunHeld?:[number,number];
   /** Touching the plan selects a room, or on the whole house opens the floor touched. */
   private touch(room: string, floor: string) {
     if(this.stacked) void this.openFloor(floor); else this.select(room);
@@ -699,6 +722,7 @@ export class MPSpatialViewer extends LitElement {
       // Around the whole house it always shows, at the edge of the page if need be; beside a room only where it is.
       const out=at.x<0||at.x>frame.width||at.y<0||at.y>frame.height;
       sunEl.style.transform=`translate(${Math.min(frame.width-34,Math.max(34,at.x)).toFixed(1)}px,${Math.min(frame.height-34,Math.max(34,at.y)).toFixed(1)}px)`;
+      sunEl.toggleAttribute('data-up',at.y>frame.height*.72);
       sunEl.toggleAttribute('hidden',out&&(!!this.selected||!at.near));
     }
     if(this.stage)this.dispatchEvent(new CustomEvent('plan-drawn',{bubbles:true,composed:true}));
@@ -1123,7 +1147,7 @@ export class MPSpatialViewer extends LitElement {
       <div class="stage-col">
       <div class="stage">
         ${this.hologram&&this.bare&&!this.quiet?html`<div class="mist"></div>`:nothing}
-        <div class="canvas"></div>${this.sun?html`<i class="sun ${this.sun.now.elevation<-.8?'moon':''}" style=${`--clear:${(.45+.55*this.sun.clear).toFixed(2)}`}></i>`:nothing}
+        <div class="canvas"></div>${this.sun?this.sunHandle(this.sun):nothing}
         ${this.equipmentPopup()}
         <div class="labels">${stacked?plan.floors.map(f=>this.levelLabel(f,mode)):floor.rooms.map(r=>this.planLabel(r,lit.has(r.id)&&mode==='lights',mode))}${this.placedDevices.map(d=>this.beaconBubble(d))}</div>
         ${this.preview||modes.length<2?nothing:html`<div class=${`modes glass ${modes.length>2?'many':''}`} role="group" aria-label=${tr('Ambiance du plan')}>${modes.map(m=>html`<button aria-pressed=${m.mode===mode} title=${tr(m.label)} @click=${()=>{this.mode=m.mode;this.engaged=true;}}>${mpIcon(m.icon,14)}<span class="label">${tr(m.label)}</span></button>`)}</div>

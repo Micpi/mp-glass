@@ -1,4 +1,8 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect as base, type Page } from '@playwright/test';
+
+// The hologram is drawn without a graphics card here: on a busy computer its first image alone can take seven seconds.
+const expect = base.configure({ timeout: 15_000 });
+test.describe.configure({ timeout: 90_000 });
 
 type State = { entity_id: string; state: string; attributes: Record<string, unknown> };
 type View = HTMLElement & { hass: { states: Record<string, State>; callWS: (m: Record<string, unknown>) => Promise<unknown> } };

@@ -3,7 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 import { furnitureParts } from '../../shared/furniture';
 import type { CoverStyle, RoomAmbient } from '../../shared/spatial-state';
-import { sunArc, sunBeam, sunSpot, type PlanSun } from './sunlight';
+import { lampSpots, MAX_LAMPS } from './lamps';
+import { compass, sunArc, sunBeam, sunSpot, type PlanSun } from './sunlight';
 
 /**
  * A wall following `points` on the floor, `thickness` thick and `height` tall, built as one piece so that a curved wall
@@ -60,7 +61,7 @@ export interface SceneLevel { floor:SpatialFloor; segments:WallSegment[]; openin
 export interface OpeningState { open:boolean; covers:Record<string,number|undefined> }
 export interface MediaState { on:boolean; playing:boolean }
 export interface LaundryState { running:boolean }
-interface RoomParts { floor:string; surface:T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>; glow:T.Mesh<T.ShapeGeometry,T.ShaderMaterial>; anchor:T.Vector3; radius:number }
+interface RoomParts { floor:string; surface:T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>; glow:T.Mesh<T.ShapeGeometry,T.ShaderMaterial>; anchor:T.Vector3; radius:number; outline:SpatialFloor['rooms'][number]; ceiling:number; bulbs:T.Sprite[] }
 /** A device tracked near a receiver, and the room it stands in; `slot` of `count` devices sharing that room. */
 export interface SceneBeacon { key:string; room:string; slot:number; count:number; color:string; opacity?:number }
 interface BeaconParts { look:string; opacity:number; room:string; root:T.Group; tip:T.Vector3; from:T.Vector3; to:T.Vector3; began:number; height:number; wave:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> }
@@ -88,6 +89,7 @@ const FOV=38,TOP_FOV=5,FILL_FOV=26;
 const WHEEL_GAP=300;
 const UP=new T.Vector3(0,1,0);
 /** Light of the hologram: it only adds to the photo behind the plan, never veils it. */
+const WHITE=new T.Color('#fff');
 const LIGHT={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;
 
 /** How long the ring of a scene takes to cross the house, then how long a room it reached stays lit. */
@@ -389,7 +391,7 @@ export class SpatialScene {
     const size=box.getSize(new T.Vector3());
     // Nothing frames the hologram: its light ends before the edge of the picture, which would show as a cut.
     const [spread,margin]=this.hologram?[1.3,0]:[1.9,2];
-    const plane=new T.Mesh(new T.PlaneGeometry(size.x*spread+margin,size.z*spread+margin),new T.MeshBasicMaterial({map:halo,color:this.colors.house,transparent:true,opacity:.3,depthWrite:false}));this.houseHalo=plane.material;
+    const plane=new T.Mesh(new T.PlaneGeometry(size.x*spread+margin,size.z*spread+margin),new T.MeshBasicMaterial({map:halo,color:this.colors.house,transparent:true,opacity:this.filling?.14:.3,depthWrite:false}));this.houseHalo=plane.material;
     plane.rotation.x=-Math.PI/2;plane.position.set(this.center.x,elevation-.02,this.center.z);plane.renderOrder=-1;this.group.add(plane);
   }
   /**
@@ -735,8 +737,8 @@ export class SpatialScene {
       // Fade at every wall, including concave corners, within the exact floor polygon.
       const glow=new T.Mesh(surface.geometry.clone(),new T.ShaderMaterial({
         transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-        defines:{POINT_COUNT:room.polygon.length,...(this.hologram?{HOLOGRAM:1}:{})},
-        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0},wave:{value:0},waveTint:{value:new T.Color('#ffd9a0')}}:{})},
+        defines:{POINT_COUNT:room.polygon.length,...(this.hologram?{HOLOGRAM:1,MAX_LAMPS}:{})},
+        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0},wave:{value:0},waveTint:{value:new T.Color('#ffd9a0')},lampCount:{value:0},lamps:{value:Array.from({length:MAX_LAMPS},()=>new T.Vector2())},levels:{value:new Array<number>(MAX_LAMPS).fill(0)}}:{})},
         vertexShader:'varying vec2 spot; void main(){spot=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader:`
           varying vec2 spot;
@@ -752,6 +754,9 @@ export class SpatialScene {
           uniform float clock;
           uniform float wave;
           uniform vec3 waveTint;
+          uniform int lampCount;
+          uniform vec2 lamps[MAX_LAMPS];
+          uniform float levels[MAX_LAMPS];
           #endif
           void main(){
             float wallDistance=1000.;
@@ -770,6 +775,13 @@ export class SpatialScene {
             float alpha=(.58*diffusion+.36*core)*edgeFade*strength;
             vec3 lightColor=mix(tint,vec3(1.),.08*core);
             #ifdef HOLOGRAM
+            if(lampCount>0){
+              // Each lamp lights around itself, up to the walls.
+              float sum=0.;
+              for(int i=0;i<MAX_LAMPS;i++){if(i>=lampCount)break;float d=length(spot-lamps[i]);sum+=(.62*exp(-d*d*.34)+.7*exp(-d*d*2.6))*levels[i];}
+              alpha=(1.-exp(-sum*1.3))*mix(.3,1.,smoothstep(0.,.28,wallDistance))*min(1.,strength*1.5);
+              lightColor=mix(tint*tint,tint,.45);
+            }
             // Heat and cool air come in along the walls, in slow bands that thin out towards the middle.
             float along=abs(flow);
             float bands=pow(.5+.5*sin(wallDistance*6.2-clock*1.6),3.);
@@ -786,7 +798,7 @@ export class SpatialScene {
       }));
       if(this.hologram)glow.material.setValues(LIGHT);
       glow.rotation.x=-Math.PI/2;glow.position.y=floor.elevation+.008;glow.renderOrder=1;group.add(glow);
-      this.rooms.set(room.id,{floor:floor.id,surface,glow,anchor:new T.Vector3(center.x,floor.elevation+.2,center.y),radius:Math.max(size.length()/2,1)});
+      this.rooms.set(room.id,{floor:floor.id,surface,glow,anchor:new T.Vector3(center.x,floor.elevation+.2,center.y),radius:Math.max(size.length()/2,1),outline:room,ceiling:floor.elevation+(this.walls?floor.height*.9:.35),bulbs:[]});
       this.surfaces.push(surface);this.solids.push(surface);
     }
     // Each wall once (a shared partition is not drawn twice), a pane of glass lit along its top and at its foot. No box outline:
@@ -841,16 +853,18 @@ export class SpatialScene {
     for(const [id,{floor,surface,glow}] of this.rooms){
       const state=ambient.get(id),on=!!state?.strength,picked=id===selected,muted=!!selected&&!picked||!!level&&floor!==level;
       surface.material.color.set(on?state!.color:picked?this.colors.selected:this.colors.room);
-      surface.material.opacity=on?(picked?.16:muted?.07:.1):picked?.3:muted?this.filling?.04:.1:.18;
+      surface.material.opacity=on?(picked?.16:muted?.07:.1):picked?this.filling?.2:.3:muted?this.filling?.04:.1:this.filling?.11:.18;
       glow.material.uniforms.tint!.value.set(state?.color??'#ffd080');
-      glow.material.uniforms.strength!.value=(state?.strength??0)*(muted?.65:1);
+      glow.material.uniforms.strength!.value=(state?.strength??0)*(muted?selected&&this.filling&&this.hologram?.18:.65:1);
       const {flow,flowTint}=glow.material.uniforms;
       if(flow){flow.value=(state?.flow??0)*(muted?.65:1);if(state?.flowColor)flowTint!.value.set(state.flowColor);}
+      this.dress(glow);
     }
+    this.hangLamps(selected,ambient,level);
     // Inside a room of the full-page hologram the rest of the house is only a trace.
     const trace=this.filling&&this.hologram&&!!selected;
     for(const {room,object} of this.contents)object.visible=!trace||room===selected;
-    for(const beam of this.sunlit.children)if(beam.userData.room)beam.visible=!trace||beam.userData.room===selected;
+    for(const beam of this.sunlit.children)if(beam.userData.room)beam.visible=!trace||beam.userData.room===selected;else if(beam.userData.letter)beam.visible=!trace;
     this.scheduleFlow();
     for(const {floor,rooms,mesh,lines,exterior} of this.wallParts){
       const picked=rooms.includes(selected),muted=!!selected&&!picked||!!level&&floor!==level;
@@ -867,6 +881,29 @@ export class SpatialScene {
     }
     return true;
   }
+  /** One point of light under the ceiling for each lamp of a room, bright as the lamp is, a mere spark while it is off. */
+  private hangLamps(selected:string,ambient:ReadonlyMap<string,RoomAmbient>,level:string){
+    if(!this.hologram)return;
+    const trace=this.filling&&!!selected;
+    for(const [id,parts] of this.rooms){
+      const state=ambient.get(id),lamps=(state?.lamps??[]).slice(0,MAX_LAMPS),uniforms=parts.glow.material.uniforms,muted=!!selected&&id!==selected||!!level&&parts.floor!==level;
+      uniforms.lampCount!.value=lamps.length;
+      if(parts.bulbs.length!==lamps.length){
+        for(const bulb of parts.bulbs){bulb.material.dispose();bulb.removeFromParent();}
+        const spots=lampSpots(parts.outline,lamps.length,[parts.anchor.x,parts.anchor.z]);
+        parts.bulbs=spots.map(([x,z])=>{const bulb=new T.Sprite(new T.SpriteMaterial({map:this.haloTexture()??null,...LIGHT}));bulb.position.set(x,parts.ceiling,z);bulb.renderOrder=6;this.group.add(bulb);return bulb;});
+        spots.forEach(([x,z],i)=>(uniforms.lamps!.value as T.Vector2[])[i]!.set(x,-z));
+      }
+      const most=Math.max(.01,...lamps);
+      lamps.forEach((lamp,i)=>{
+        (uniforms.levels!.value as number[])[i]=lamp/most;
+        const bulb=parts.bulbs[i]!;bulb.visible=!trace||id===selected;
+        bulb.material.color.set(state!.strength?state!.color:'#ffd9a0').lerp(WHITE,lamp?.45:0);bulb.material.opacity=(lamp?.55+.45*lamp:.1)*(muted?.4:1);bulb.scale.setScalar(lamp?.42+.5*lamp:.2);
+      });
+    }
+  }
+  /** A room without light, heat nor a scene passing has nothing to draw over its floor. */
+  private dress(glow:RoomParts['glow']){const {strength,flow,wave}=glow.material.uniforms;glow.visible=!!(strength?.value||flow?.value||wave?.value);}
   setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;this.scheduleFlow();}}
   /** The air moves only while a room of the hologram is heated or cooled, some twenty times a second. */
   private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&[...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value);}
@@ -906,14 +943,14 @@ export class SpatialScene {
     if(passed>=WAVE_MS+WAVE_GLOW){this.endWave();this.renderer.render(this.scene,this.camera);return;}
     wave.ring.scale.setScalar(Math.max(.01,t*wave.reach));wave.ring.material.opacity=.75*(1-t);
     // The rooms may have been drawn again since the scene ran: they are looked up each time.
-    for(const [id,at] of wave.rooms){const u=(passed-at)/WAVE_GLOW,uniform=this.rooms.get(id)?.glow.material.uniforms.wave;if(uniform)uniform.value=u<=0||u>=1?0:u<.2?u/.2:(1-(u-.2)/.8)**2;}
+    for(const [id,at] of wave.rooms){const u=(passed-at)/WAVE_GLOW,glow=this.rooms.get(id)?.glow,uniform=glow?.material.uniforms.wave;if(glow&&uniform){uniform.value=u<=0||u>=1?0:u<.2?u/.2:(1-(u-.2)/.8)**2;this.dress(glow);}}
     this.renderer.render(this.scene,this.camera);
     this.waveFrame=requestAnimationFrame(this.moveWave);
   };
   private endWave(){
     cancelAnimationFrame(this.waveFrame);this.waveFrame=0;
     if(!this.wave)return;
-    for(const id of this.wave.rooms.keys()){const uniform=this.rooms.get(id)?.glow.material.uniforms.wave;if(uniform)uniform.value=0;}
+    for(const id of this.wave.rooms.keys()){const glow=this.rooms.get(id)?.glow,uniform=glow?.material.uniforms.wave;if(glow&&uniform){uniform.value=0;this.dress(glow);}}
     this.scene.remove(this.wave.ring);this.wave.ring.geometry.dispose();this.wave.ring.material.dispose();this.wave=undefined;
   }
   /** New colours for the room picked, the rooms at rest and the halo under the house; the rooms take them at the next highlight. */
@@ -966,7 +1003,8 @@ export class SpatialScene {
     if(!floor||!room||!anchor||this.stacked)return undefined;
     const {clientWidth:w,clientHeight:h}=this.host,height=this.walls?floor.height:.1,at=(x:number,y:number,z:number)=>{const p=new T.Vector3(x,floor.elevation+y,z).project(this.camera);return {x:(p.x+1)*w/2,y:(1-p.y)*h/2};};
     const corners=room.polygon.map(([x,z])=>at(anchor.x+(x-anchor.x)*.5,.05,anchor.z+(z-anchor.z)*.5)),opening=[...this.openingParts.values()].find(o=>o.room===id&&o.covers.size);
-    return {light:at(anchor.x,height*.8,anchor.z),heat:corners.reduce((a,b)=>b.x+b.y*.4>a.x+a.y*.4?b:a),
+    const bulbs=this.rooms.get(id)?.bulbs??[],bulb=(bulbs.find(b=>b.material.opacity>.5)??bulbs[0])?.position;
+    return {light:bulb?at(bulb.x,bulb.y-floor.elevation,bulb.z):at(anchor.x,height*.8,anchor.z),heat:corners.reduce((a,b)=>b.x+b.y*.4>a.x+a.y*.4?b:a),
       ...(opening?{cover:at(opening.opening.center[0],this.walls?opening.bottom+(opening.top-opening.bottom)*.6:.05,opening.opening.center[1])}:{})};
   }
   /** Comes as near as the outline of the house allows within the bands kept free, and puts it in their middle. */
@@ -992,13 +1030,14 @@ export class SpatialScene {
   private lightSun(){
     // Around a whole stack of floors the dome of the sun would cross them.
     const sun=this.hologram&&!this.stacked?this.sun:undefined;
-    const key=sun?JSON.stringify([sun.now.elevation.toFixed(1),sun.now.azimuth.toFixed(1),sun.path[0]?.azimuth.toFixed(1),sun.path[48]?.elevation.toFixed(1),sun.clear.toFixed(2),sun.north,this.walls,[...this.openingStates]]):'none';
+    const key=sun?JSON.stringify([sun.now.elevation.toFixed(1),sun.now.azimuth.toFixed(1),sun.path[0]?.azimuth.toFixed(1),sun.path[48]?.elevation.toFixed(1),sun.clear.toFixed(2),sun.north,this.walls,sun.letters,[...this.openingStates]]):'none';
     if(key===this.sunKey)return;
     this.sunKey=key;
-    for(const child of [...this.sunlit.children] as (T.Mesh|T.Line)[]){child.geometry.dispose();(child.material as T.Material).dispose();this.sunlit.remove(child);}
+    for(const child of [...this.sunlit.children] as (T.Mesh|T.Line|T.Sprite)[]){if(child instanceof T.Sprite)child.material.map?.dispose();else child.geometry.dispose();(child.material as T.Material).dispose();this.sunlit.remove(child);}
     if(!this.sunlit.parent)this.scene.add(this.sunlit);
     if(!sun)return;
     const arc=sunArc(sun,this.center,this.platform.radius,this.platform.ground);if(arc)this.sunlit.add(arc);
+    for(const letter of compass(sun,this.center,this.platform.radius,this.platform.ground)){letter.visible=!this.framed;this.sunlit.add(letter);}
     if(this.stacked||!this.walls)return;
     for(const {floor,openings} of this.shownLevels)for(const o of openings??[]){
       const room=floor.rooms.find(r=>r.id===o.room);if(o.kind==='door'||!room)continue;
@@ -1012,6 +1051,16 @@ export class SpatialScene {
     if(!this.sun||!this.hologram||this.stacked||!this.platform.radius)return undefined;
     const p=sunSpot(this.sun.now,this.sun.north,this.center,this.platform.radius,this.platform.ground).project(this.camera);
     return {x:(p.x+1)*this.host.clientWidth/2,y:(1-p.y)*this.host.clientHeight/2,near:this.settled};
+  }
+  /** The quarter of an hour of the day, from 0 to 96, whose sun stands nearest to a point of the stage, looked for beside the one shown. */
+  sunNear(x:number,y:number){
+    const path=this.sun?.path;if(!path||path.length<2||!this.platform.radius||!this.sun)return undefined;
+    const n=path.length-1,now=this.sun.now,far=(s:{elevation:number;azimuth:number})=>Math.abs(s.elevation-now.elevation)+Math.abs(((s.azimuth-now.azimuth+540)%360)-180);
+    let from=0;path.forEach((s,i)=>{if(far(s)<far(path[from]!))from=i;});
+    const at=(k:number)=>{const p=sunSpot(path[((k%n)+n)%n]!,this.sun!.north,this.center,this.platform.radius,this.platform.ground).project(this.camera);return [(p.x+1)*this.host.clientWidth/2,(1-p.y)*this.host.clientHeight/2] as const;};
+    let best=Infinity,found=from;
+    for(let k=from-10;k<from+10;k++){const [ax,ay]=at(k),[bx,by]=at(k+1),vx=bx-ax,vy=by-ay,t=Math.min(1,Math.max(0,((x-ax)*vx+(y-ay)*vy)/Math.max(1e-6,vx*vx+vy*vy))),d=Math.hypot(ax+vx*t-x,ay+vy*t-y);if(d<best){best=d;found=k+t;}}
+    return ((found%n)+n)%n;
   }
   reset(){this.framed='';this.stopTween();this.lens(this.filling?FILL_FOV:FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add((this.filling?new T.Vector3(.62,.9,1.13):new T.Vector3(.95,1.05,1.3)).normalize().multiplyScalar(this.fit()));this.controls.update();this.settled=true;this.fillStage();this.render();}
   /** Seen from above, as a plan: the narrow lens keeps each wall over its own footprint. */

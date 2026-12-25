@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { SpatialRoom } from '../../shared/spatial';
 
 /** What the plan is told of the sun: its place now, its way over the day, what the clouds leave of it, and where north is. */
-export interface PlanSun { now:{elevation:number;azimuth:number}; path:{elevation:number;azimuth:number}[]; clear:number; north?:number }
+export interface PlanSun { now:{elevation:number;azimuth:number}; path:{elevation:number;azimuth:number}[]; clear:number; north?:number; /** North, east, south, west, as the language writes them. */ letters?:string }
 const RAD=Math.PI/180;
 /** From the house to the sun. `north` turns clockwise on the plan seen from above; unset, the south stands at its back, and only the way of the sun is drawn. */
 export function sunVector(sun:{elevation:number;azimuth:number},north=180){
@@ -18,6 +18,16 @@ export function sunArc(sun:PlanSun,center:T.Vector3,radius:number,ground:number)
   if(points.length<2)return undefined;
   const line=new T.Line(new T.BufferGeometry().setFromPoints(points),new T.LineDashedMaterial({color:0xffd98a,transparent:true,opacity:.5,dashSize:radius*.019,gapSize:radius*.014,depthWrite:false}));
   line.computeLineDistances();return line;
+}
+/** The four directions around the disc of the house, once north is known. */
+export function compass(sun:PlanSun,center:T.Vector3,radius:number,ground:number){
+  if(sun.north===undefined||!sun.letters)return [];
+  return [...sun.letters].slice(0,4).flatMap((letter,i)=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const g=canvas.getContext('2d');if(!g)return [];
+    g.font='600 40px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#cfeaff';g.fillText(letter,32,34);
+    const sprite=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:.8,depthWrite:false,sizeAttenuation:false})),v=sunVector({elevation:0,azimuth:i*90},sun.north);
+    sprite.scale.setScalar(.026);sprite.position.set(center.x+v.x*radius*1.12,ground+.1,center.z+v.z*radius*1.12);sprite.userData.letter=letter;return [sprite];
+  });
 }
 /** Light only adds to what is behind it, so it never veils the photo. */
 const additive={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;

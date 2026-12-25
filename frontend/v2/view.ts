@@ -559,6 +559,7 @@ export class MPNexusView extends LitElement {
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    clearTimeout(this.sunBack); this.sunAsked = undefined;
     this.announcementSpeech?.stop(); this.announcementSpeech = undefined; this.announcements.reset();
     void this.tabletVolume.set(false);
     this.endVoice();
@@ -752,11 +753,11 @@ export class MPNexusView extends LitElement {
     if (this.kind === 'lights') this.renderRoot.querySelector(`[data-room="${CSS.escape(roomId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   private planDeselect = () => { this.roomAll = ''; if (this.kind !== 'area') this.room = ''; };
-  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; stage?: { top: number; right: number; bottom: number; left: number }; sun?: PlanSun; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
+  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; stage?: { top: number; right: number; bottom: number; left: number }; sun?: PlanSun; sunHour?: { hour: number; text: string; hint: boolean }; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
     const plan = this.plan;
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} .hass=${opts.hass ?? this.hass} .areaHref=${this.areaHref}
-      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .sun=${opts.sun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
+      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .sun=${opts.sun} .sunHour=${opts.sunHour} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
       @plan-expand=${() => { this.full = true; }}></mp-spatial-viewer>`);
   }
   /** The plan as a banner on a phone, a button to open it on the whole screen. */
@@ -3980,9 +3981,22 @@ export class MPNexusView extends LitElement {
     if (this.sunCache?.day !== day) this.sunCache = { day, path: sunPath(at, latitude, longitude) };
     const clear = this.appearance.photoWeather === false ? 1 : 1 - Math.min(1, skyAir(weather).cover * 1.08), north = this.appearance.planNorth;
     const key = [day, now.elevation.toFixed(1), now.azimuth.toFixed(1), clear.toFixed(2), north].join('|');
-    if (key !== this.planSunKey) { this.planSunKey = key; this.planSunKept = { now, path: this.sunCache.path, clear, north }; }
+    if (key !== this.planSunKey) { this.planSunKey = key; this.planSunKept = { now, path: this.sunCache.path, clear, north, letters: tr('NESO') }; }
     return this.planSunKept;
   }
+  /** The hour whose light is shown while the sun is moved by hand; the house itself stays as it is now. */
+  private sunAsked?: number;
+  private sunBack = 0;
+  private sunKnown = (() => { try { return localStorage.getItem('mp-nexus.sun-moved') === '1'; } catch { return true; } })();
+  private moveSun = (e: CustomEvent<{ hour: number; done: boolean }>) => {
+    clearTimeout(this.sunBack);
+    this.sunAsked = new Date().setHours(0, 0, 0, 0) + Math.min(23.99, Math.max(0, e.detail.hour)) * 3_600_000;
+    if (!this.sunKnown) { this.sunKnown = true; try { localStorage.setItem('mp-nexus.sun-moved', '1'); } catch { /* For this page only. */ } }
+    // Let go, the sun stays a moment, then goes back to its real place.
+    if (e.detail.done) this.sunBack = window.setTimeout(this.releaseSun, 8000);
+    this.requestUpdate();
+  };
+  private releaseSun = () => { clearTimeout(this.sunBack); this.sunAsked = undefined; this.requestUpdate(); };
   private openStage(which: '' | 'menu' | 'scenes') { this.stageMenu = this.stageMenu === which ? '' : which; this.requestUpdate(); }
   /** What the page keeps around the house; the same object as long as nothing moves, so that the plan is not framed again. */
   private get roomPlace(): RoomPlace { return this.layout === 'desk' && this.clientHeight >= 620 ? 'sides' : this.clientHeight < 620 ? 'left' : 'sheet'; }
@@ -4016,7 +4030,7 @@ export class MPNexusView extends LitElement {
     const replay = typeof this.replay === 'object' ? this.replay : undefined, hass = replay && this.hass ? { ...this.hass, states: replayStates(replay.rows, replay.at) } : undefined;
     const phone = this.layout === 'phone', placed = this.room && !replay ? this.find(this.room) : undefined, sub = this.sub ? this.subPanel() : undefined;
     const side = phone ? undefined : sub ?? (placed && this.roomAll === placed.room.id ? html`<section class="side panel card glass">${this.roomCard(placed, 'side')}</section>` : !placed && this.nowOpen && !replay ? this.now() : undefined), inside = !!placed && !side && this.roomAll !== placed.room.id;
-    const { small, missing } = this.houseWords(hass?.states ?? this.hass?.states ?? {}, !!replay), count = unseen(this.alerts, this.prefs).length, at = replay ? new Date(replay.at) : new Date();
+    const { small, missing } = this.houseWords(hass?.states ?? this.hass?.states ?? {}, !!replay), count = unseen(this.alerts, this.prefs).length, asked = replay ? undefined : this.sunAsked, at = new Date(replay?.at ?? asked ?? Date.now());
     const timer = this.timerSnap.timers[0], asleep = this.prefs.quietNight && inQuietHours(), mood: OrbMood = this.overlay === 'voice' ? 'listen' : this.alerts.some(a => a.level === 'alarm') ? 'alert' : asleep ? 'sleep' : 'calm';
     const still = this.appearance.motion === false, close = () => { this.stageMenu = ''; this.requestUpdate(); };
     const tool = (icon: MPIconName, label: string, action: () => void, extra: { badge?: number; expanded?: boolean; name?: string; show?: boolean } = {}) => html`<button class="stool" aria-label=${extra.name ?? label} aria-expanded=${extra.expanded ?? nothing} ?data-show=${extra.show} @click=${action}><span class="txt">${label}</span>${mpIcon(icon, 23)}${extra.badge ? html`<i class="bdg">${extra.badge > 9 ? '9+' : extra.badge}</i>` : nothing}</button>`;
@@ -4033,14 +4047,14 @@ export class MPNexusView extends LitElement {
     const every = this.ofDomain('scene', s => s.state !== 'unavailable'), sources = new Set(every.map(s => s.attributes.mp_nexus_source).filter(Boolean)), scenes = this.appearance.showScenes === false ? [] : every.filter(s => !sources.has(s.entity_id));
     const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
     return html`<main class="shome" ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
-      <div class="plan3d hero stage-plan" ?inert=${!!replay} @plan-drawn=${() => insider()?.follow()}>${this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather) })}</div>
+      <div class="plan3d hero stage-plan" ?inert=${!!replay} @plan-drawn=${() => insider()?.follow()}>${this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
       ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} style=${`--edge:${this.roomEdge}px;--edge-right:${Math.max(96, this.roomEdge)}px`}
         .label=${(id: string) => this.name(id, placed.room.name)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)} .spots=${() => plan()?.spots(placed.room.id)}
         @room-leave=${() => { this.room = ''; }} @room-all=${() => { this.roomAll = placed.room.id; this.requestUpdate(); }} @room-detail=${(e: CustomEvent<string>) => { if (e.detail.startsWith('climate.')) this.openThermostat(e.detail); else this.detail = e.detail; }}
         @room-size=${(e: CustomEvent<number>) => { if (Math.abs(e.detail - this.roomHeight) > 3) { this.roomHeight = e.detail; this.requestUpdate(); } }}></mp-nexus-room>` : nothing}
       <header class="shead">${this.appearance.showClock === false && !replay ? nothing : html`<div class="serif hclock">${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at)}</div>`}
-        <p class="spulse">${replay ? html`<b>${new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(at)}</b><small>${tr('Lecture seule · seuls les états enregistrés sont affichés.')}</small>`
-          : trouble ? html`<b role="status">${trouble}</b>` : count ? html`<button @click=${() => this.openOverlay('alerts')}><b>${tr('{n} point à surveiller|{n} points à surveiller', { n: count })}</b></button>` : html`<b>${missing ? tr('{n} appareil ne répond pas|{n} appareils ne répondent pas', { n: missing }) : tr('Tout va bien.')}</b>`}${small ? html`<small>${small}</small>` : nothing}</p>
+        <p class="spulse">${asked !== undefined ? html`<b>${tr('La lumière à cette heure')}</b><small><button @click=${this.releaseSun}>${tr('Revenir à maintenant')}</button></small>` : replay ? html`<b>${new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(at)}</b><small>${tr('Lecture seule · seuls les états enregistrés sont affichés.')}</small>`
+          : trouble ? html`<b role="status">${trouble}</b>` : count ? html`<button @click=${() => this.openOverlay('alerts')}><b>${tr('{n} point à surveiller|{n} points à surveiller', { n: count })}</b></button>` : html`<b>${missing ? tr('{n} appareil ne répond pas|{n} appareils ne répondent pas', { n: missing }) : tr('Tout va bien.')}</b>`}${small && asked === undefined ? html`<small>${small}</small>` : nothing}</p>
         ${replay ? nothing : html`${this.houseButtons()}${this.comfortSuggestion()}`}</header>
       <div class="stools">
         ${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
@@ -4091,8 +4105,9 @@ export class MPNexusView extends LitElement {
     const a = this.appearance;
     // The home page of the hologram plays its history on the page itself: photo, night and weather follow.
     const replay = this.onStage && typeof this.replay === 'object' ? this.replay : undefined, dusk = replay ? duskAt(replay.rows['sun.sun'], replay.at) : undefined;
-    const night = dusk === undefined ? isNight(this.hass?.states) : dusk > .5, background = this.photo(night);
-    const sun = this.onStage && a.photoWeather !== false && !this.saving && !this.full ? this.sunNow(replay?.at ?? Date.now()) : undefined, photoName = activeWallpaper(a, night) ?? (a.backgroundUrl ? undefined : DEFAULT_WALLPAPER);
+    const asked = this.onStage && !this.saving && !this.full && !replay ? this.sunAsked : undefined, askedSun = asked === undefined ? undefined : this.sunNow(asked);
+    const night = askedSun ? askedSun.elevation < -.83 : dusk === undefined ? isNight(this.hass?.states) : dusk > .5, background = this.photo(night);
+    const sun = this.onStage && a.photoWeather !== false && !this.saving && !this.full ? this.sunNow(replay?.at ?? asked ?? Date.now()) : undefined, photoName = activeWallpaper(a, night) ?? (a.backgroundUrl ? undefined : DEFAULT_WALLPAPER);
     const weather = replay ? Object.entries(replay.rows).filter(([id]) => id.startsWith('weather.')).map(([id, rows]) => replayStates({ [id]: rows }, replay.at)[id])[0] : this.weatherNow;
     const big = this.layout !== 'phone', placed = this.room ? this.find(this.room) : undefined;
     const sub = this.sub ? this.subPanel() : undefined, stage = this.onStage && !(sub && !big);

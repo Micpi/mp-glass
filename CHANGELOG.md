@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.74.0 — Le soleil se prend à la main, et chaque lampe brille
+
+- **Soleil à déplacer.** Sur l’accueil de l’hologramme, le soleil a retrouvé son halo et se prend à la main : la photo, le ciel et la lumière qui entre par les fenêtres suivent l’heure choisie. L’heure affichée change aussi, rien n’est commandé dans la maison. Il revient à sa place huit secondes après avoir été lâché, ou avec « Revenir à maintenant ». Les flèches du clavier le déplacent d’un quart d’heure.
+- **Lampe par lampe dans la maison.** Chaque lampe d’une pièce est un point de lumière sous le plafond, à sa propre intensité, qui éclaire le sol autour d’elle ; éteinte, elle reste une étincelle. Le trait du réglage de la lumière part d’une lampe.
+- **Boussole.** Les quatre directions entourent la maison dès que « Nord du plan » est réglé dans Personnaliser.
+- **Maison mieux détachée.** Le verre derrière la maison est plus profond et les sols moins pâles.
+- **Températures lisibles.** En vue Climat, la température de chaque pièce est plus grande et en blanc.
+- **Personnes et appareils repérés.** Leur bulle devient un visage et un nom, sans cadre.
+- **Limites.** Le plan ne connaît pas l’emplacement des lampes : elles sont réparties dans la pièce, huit au plus. La lumière du soleil n’entre que par les fenêtres dessinées dans le plan, une fois le nord réglé. Avec plusieurs niveaux affichés ensemble, ni soleil ni boussole.
+- **Validation.** Comparé côte à côte avec la démonstration, sur ordinateur et téléphone, de jour et au couchant. Pas encore vu sur une maison réelle.
+
 ## 0.73.1 — Une photo de fond profonde, sans voile laiteux
 
 - **Brouillard au loin.** Par temps de brouillard, un voile gris couvrait toute la photo, premier plan compris. La brume se pose maintenant à l’horizon, sur la mer et les reliefs ; la maison, les rochers et les plantes gardent leurs noirs et leurs couleurs.

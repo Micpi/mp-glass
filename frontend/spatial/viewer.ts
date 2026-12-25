@@ -146,7 +146,8 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .labels .reading.temp{font-size:17px;font-weight:600;color:#fff;text-shadow:0 0 10px var(--tone),0 1px 6px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.9)}:host([bare][stage]) .labels button[aria-pressed=true] .reading.temp{background:none}
     /* A person is a face and a name over their ring of light, without a box. */
     :host([bare][stage]) .labels button.beacon{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host([bare][stage]) .labels button.beacon .face{background:color-mix(in srgb,var(--tone) 30%,#06182a);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 55%,transparent)}
-    :host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}
+    :host([bare][stage]) .labels .room-marker{transition:opacity .35s}:host([bare][stage][inside]) .labels .room-marker{opacity:.2;pointer-events:none}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=true]){opacity:0}
+    :host([bare][stage][inside]) .sun span{display:none}
     :host([bare][stage][inside]) :is(.floors,.legend){display:none}
     :host([bare][stage]) .floors{padding:0;gap:4px;background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
     :host([bare][stage]) .floors button{min-height:44px;font-size:14px;color:#dbe7f2;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.8)}
@@ -909,6 +910,11 @@ export class MPSpatialViewer extends LitElement {
   recentre(){this.topView=false;this.recenter();}
   /** Where the settings of a room act on the stage, in pixels. */
   spots(room:string){return this.scene?.spots(room);}
+  /** Who the tracked devices place in a room, by name; nothing while names are hidden on this screen. */
+  whoIn(room:string){
+    if(this.presenceLook.masked||!this.presenceLook.showNames)return [];
+    return [...new Set(this.placedDevices.filter(d=>d.room.id===room&&!d.stale&&d.person).map(d=>String(this.hass?.states[d.person!]?.attributes.friendly_name??'')).filter(Boolean))];
+  }
   seenFromAbove(){this.toggleTop();return this.topView;}
   private toggleTop=()=>{ this.topView=!this.topView; this.frame(); };
   /** Hold Recentrer down (or right-click it) to make the view on screen the one it brings back. */

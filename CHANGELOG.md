@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.75.0 — Entrer dans une pièce, comme dans la démonstration
+
+- **Mouvement.** En touchant une pièce de l’hologramme, la maison pivote en s’approchant, avec un départ et une arrivée en douceur, et les autres pièces s’estompent au lieu de disparaître. En sortant, elle revient du côté d’où elle était regardée. Le cadrage glisse sans saut, aussi quand l’écran change en route.
+- **Menu de la pièce.** Il se tient près de la pièce : son nom, puis un seul réglage par sujet. « Température » annonce celle de la pièce au-dessus de celle demandée.
+- **Volets ensemble.** Un seul curseur règle tous les volets de la pièce ; « Volet par volet » les ouvre un à un, comme « Lampe par lampe ». Les portes de garage et portails n’en font jamais partie.
+- **Qui est là.** Sous le nom de la pièce : la personne dont le téléphone y est repéré, ou ce que dit un détecteur de présence de la pièce. Sans l’un ni l’autre, la température ou l’humidité, jamais « Personne ici » au hasard.
+- **Sortir et tout voir.** « Toute la maison » et « Tous les équipements » ont rejoint les boutons de droite. Échap sort aussi de la pièce.
+- **Mouvement réduit.** Sans animation quand l’appareil ou Personnaliser le demande.
+- **Validation.** Filmé image par image à côté de la démonstration, à l’aller et au retour, sur ordinateur et téléphone, plus tablette et téléphone couché. Pas encore vu sur une maison réelle.
+
 ## 0.74.0 — Le soleil se prend à la main, et chaque lampe brille
 
 - **Soleil à déplacer.** Sur l’accueil de l’hologramme, le soleil a retrouvé son halo et se prend à la main : la photo, le ciel et la lumière qui entre par les fenêtres suivent l’heure choisie. L’heure affichée change aussi, rien n’est commandé dans la maison. Il revient à sa place huit secondes après avoir été lâché, ou avec « Revenir à maintenant ». Les flèches du clavier le déplacent d’un quart d’heure.

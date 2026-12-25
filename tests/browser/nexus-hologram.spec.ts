@@ -173,7 +173,7 @@ for (const [width, height] of [[1647, 847], [390, 844]] as const) {
     const inside = nexus(page).locator('mp-nexus-room');
     await expect(inside.getByRole('heading', { name: 'Salon' })).toBeVisible();
     await expect(nexus(page).locator('.panel')).toHaveCount(0);
-    await inside.getByRole('button', { name: 'Tous les équipements' }).click();
+    await nexus(page).locator('.stools').getByRole('button', { name: 'Tous les équipements' }).click();
     await expect(nexus(page).locator('.panel .title')).toHaveText('Salon');
     await nexus(page).locator('.panel').getByRole('button', { name: 'Fermer' }).click();
     await expect(nexus(page).locator('.panel')).toHaveCount(0); await expect(inside).toHaveCount(1);
@@ -213,6 +213,28 @@ test('the sun is taken by hand to see another hour, without a command, and goes 
   expect(errors).toEqual([]);
 });
 
+test('the covers of a room move together or one by one, and the house turns to a room then back', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width: 1600, height: 900 }); await choose(page); await page.goto('/?spatial&v2');
+  await expect(viewer(page).locator('[data-room="living"]')).toBeVisible(); await twoLamps(page);
+  type Scene = { controls: { getAzimuthalAngle: () => number; getPolarAngle: () => number }; tween: number; glideFrame: number };
+  const scene = () => viewer(page).evaluate(el => { const s = (el as unknown as { scene: Scene }).scene; return { turn: s.controls.getAzimuthalAngle(), tilt: s.controls.getPolarAngle(), busy: !!s.tween || !!s.glideFrame }; });
+  await expect.poll(async () => (await scene()).busy).toBe(false); const before = await scene();
+  await viewer(page).locator('.room-marker[data-room="living"] > button').first().click();
+  const inside = nexus(page).locator('mp-nexus-room'), covers = inside.getByRole('slider', { name: 'Ouverture des volets' });
+  await expect(covers).toBeVisible(); await expect.poll(async () => (await scene()).busy).toBe(false);
+  const within = await scene(); expect(Math.abs(within.turn - before.turn)).toBeGreaterThan(.02); expect(within.tilt).toBeCloseTo(.88, 1);
+  await covers.press('ArrowRight');
+  await expect.poll(async () => (await sent(page)).at(-1)).toMatchObject({ domain: 'cover', service: 'set_cover_position' });
+  const both = (await sent(page)).at(-1)!.data.entity_id as string[]; expect(both).toHaveLength(2);
+  await inside.getByRole('button', { name: 'Volet par volet' }).click();
+  await inside.locator('.lamps').getByRole('slider').first().press('ArrowLeft');
+  await expect.poll(async () => typeof (await sent(page)).at(-1)!.data.entity_id).toBe('string');
+  await page.keyboard.press('Escape'); await expect(inside).toHaveCount(0);
+  await expect.poll(async () => { const now = await scene(); return !now.busy && Math.abs(now.turn - before.turn) + Math.abs(now.tilt - before.tilt); }).toBeLessThan(.01);
+  expect(errors).toEqual([]);
+});
+
 for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844], [844, 390]] as const) {
   test(`a room is set from inside at ${width} × ${height}`, async ({ page }) => {
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
@@ -247,7 +269,7 @@ for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844]
     await expect.poll(async () => (await sent(page)).at(-1)).toMatchObject({ service: 'turn_on', data: { entity_id: 'light.circuit_2' } });
     await light.click();
     await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ domain: 'light', service: 'turn_off', data: { entity_id: ['light.circuit_1', 'light.circuit_2'] } });
-    await inside.getByRole('button', { name: 'Toute la maison' }).click();
+    await nexus(page).locator('.stools').getByRole('button', { name: 'Toute la maison' }).click();
     await expect(inside).toHaveCount(0); await expect(nexus(page).locator('.sbar')).toBeVisible();
     expect(errors).toEqual([]);
   });

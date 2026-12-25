@@ -61,6 +61,7 @@ export const nexusStyles = css`
   :host([layout=phone]) .sscenes{padding:36px 26px;gap:0 20px}:host([layout=phone]) .sscenes button{font-size:16px}
   .shome:is([data-inside=sheet],[data-inside=left]) .sbar{display:none}.shome[data-inside=left] .shead{display:none}
   .shome[data-inside] .shead>:not(.hclock,.spulse){display:none}mp-nexus-room{z-index:3}.shome[data-inside=sheet] .spulse{display:none}
+  @media(max-height:779px){.shome[data-inside=sides] .spulse small{display:none}}
   :host([layout=phone]) .sorb{width:84px;height:84px}:host([layout=phone]) .sorb mp-nexus-orb{inset:-18px}:host([layout=phone]) .sscenes{bottom:calc(var(--foot) + var(--dock) + 98px)}
   :host([layout=phone]) .sday{left:10px;right:10px;padding:14px 14px 8px 10px}
   @media(prefers-reduced-motion:reduce){.sscenes button{animation:none}}

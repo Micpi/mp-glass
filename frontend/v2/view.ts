@@ -3998,13 +3998,19 @@ export class MPNexusView extends LitElement {
   };
   private releaseSun = () => { clearTimeout(this.sunBack); this.sunAsked = undefined; this.requestUpdate(); };
   private openStage(which: '' | 'menu' | 'scenes') { this.stageMenu = this.stageMenu === which ? '' : which; this.requestUpdate(); }
+  /** Who is in a room, only when something tells it: a tracked phone, or a presence sensor of that room. */
+  private whoIn(room: SpatialRoom, plan?: MPSpatialViewer | null) {
+    const names = plan?.whoIn(room.id) ?? [], sensors = roomEntityIds(room).map(id => this.hass?.states[id]).filter(s => !!s && s.entity_id.startsWith('binary_sensor.') && ['occupancy', 'presence'].includes(String(s.attributes.device_class)) && available(s));
+    if (names.length) return tr(names.length > 1 ? '{names} sont ici' : '{names} est ici', { names: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names) });
+    return !sensors.length ? '' : tr(sensors.some(s => s!.state === 'on') ? 'Quelqu’un est ici' : 'Personne ici');
+  }
   /** What the page keeps around the house; the same object as long as nothing moves, so that the plan is not framed again. */
   private get roomPlace(): RoomPlace { return this.layout === 'desk' && this.clientHeight >= 620 ? 'sides' : this.clientHeight < 620 ? 'left' : 'sheet'; }
   /** How far the settings of a room stand from the edges: near the house on a very wide screen. */
-  private get roomEdge() { return Math.round(Math.max(24, this.clientWidth / 2 - Math.max(620, this.clientHeight * .85))); }
+  private get roomEdge() { const w = this.clientWidth; return Math.round(Math.max(24, w / 2 - Math.min(Math.max(562, (this.clientHeight - 266) * .74), w / 2 - (w <= 1280 ? 78 : 165)) + 28)); }
   private stageRoom(history: boolean, side: boolean, inside = false) {
     const phone = this.layout === 'phone', low = this.clientHeight < 620, dock = (history ? phone ? 142 : 138 : 0) + ((this.plan?.floors.length ?? 0) > 1 ? 50 : 0);
-    const next = inside ? this.roomPlace === 'sides' ? { top: 110, right: Math.max(96, this.roomEdge) + 300, bottom: 170, left: this.roomEdge + 300 } : this.roomPlace === 'left' ? { top: 30, right: 80, bottom: 24, left: 330 } : { top: phone ? 84 : 110, right: phone ? 60 : 80, bottom: (this.roomHeight || 260) + 40, left: 24 }
+    const next = inside ? this.roomPlace === 'sides' ? { top: 110, right: Math.max(96, this.roomEdge) + 268, bottom: 150, left: this.roomEdge + 268 } : this.roomPlace === 'left' ? { top: 30, right: 80, bottom: 24, left: 330 } : { top: phone ? 84 : 110, right: phone ? 60 : 80, bottom: (this.roomHeight || 260) + 40, left: 24 }
       : phone && !low ? { top: 196, right: 8, bottom: 122 + dock, left: 8 }
       : { top: low ? 40 : this.layout === 'portrait' ? 190 : 84, right: this.layout === 'desk' ? 170 : 72, bottom: (low ? 104 : 150) + dock, left: side && !phone ? 430 : this.layout === 'desk' ? 90 : 24 };
     if (JSON.stringify(next) !== JSON.stringify(this.stageKept)) this.stageKept = next;
@@ -4043,21 +4049,23 @@ export class MPNexusView extends LitElement {
     const history = html`<button class="smode" style=${seat(right.length + beside.length)} aria-pressed=${!!replay} aria-label=${replay ? tr('Retour au direct') : tr('Revoir les dernières 24 h')} ?disabled=${this.replay === 'loading'} @click=${() => { close(); if (this.replay && this.replay !== 'error' && this.replay !== 'too-many') this.stopReplay(); else { this.room = ''; this.sub = undefined; void this.startReplay(); } }}>${mpIcon('clock', 24)}<span>${tr('Historique')}</span></button>`;
     const reach = phone ? 190 : Math.max(first + (right.length + beside.length) * step, first + left.length * step) + 60, y = (x: number) => -(x * x * curve), ticks = Array.from({ length: Math.floor(reach / 12) * 2 + 1 }, (_, i) => (i - Math.floor(reach / 12)) * 12).map(x => `M${x} ${(y(x) + 3).toFixed(1)}v${x % 60 ? 4 : 8}`).join('');
     const ring = html`<svg class="sring" aria-hidden="true" width=${reach * 2} height="80" viewBox=${`${-reach} -70 ${reach * 2} 80`}><path d=${`M${-reach} ${y(reach)}Q0 ${-y(reach)} ${reach} ${y(reach)}`}/><path class="tick" d=${ticks}/></svg>`;
+    // Inside a room, the way out and its whole list are named, where they do not cover its settings.
+    const named = this.roomPlace === 'sheet' || this.roomPlace === 'sides' && this.roomEdge > 236;
     const insider = () => this.renderRoot.querySelector<MPNexusRoom>('mp-nexus-room');
     const every = this.ofDomain('scene', s => s.state !== 'unavailable'), sources = new Set(every.map(s => s.attributes.mp_nexus_source).filter(Boolean)), scenes = this.appearance.showScenes === false ? [] : every.filter(s => !sources.has(s.entity_id));
     const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
     return html`<main class="shome" ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
       <div class="plan3d hero stage-plan" ?inert=${!!replay} @plan-drawn=${() => insider()?.follow()}>${this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
-      ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} style=${`--edge:${this.roomEdge}px;--edge-right:${Math.max(96, this.roomEdge)}px`}
+      ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} style=${`--edge:${this.roomEdge}px;--edge-right:${Math.max(96, this.roomEdge)}px;--top:${this.clientHeight < 780 ? 128 : 154}px`} .who=${this.whoIn(placed.room, plan())}
         .label=${(id: string) => this.name(id, placed.room.name)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)} .spots=${() => plan()?.spots(placed.room.id)}
-        @room-leave=${() => { this.room = ''; }} @room-all=${() => { this.roomAll = placed.room.id; this.requestUpdate(); }} @room-detail=${(e: CustomEvent<string>) => { if (e.detail.startsWith('climate.')) this.openThermostat(e.detail); else this.detail = e.detail; }}
+        @room-detail=${(e: CustomEvent<string>) => { if (e.detail.startsWith('climate.')) this.openThermostat(e.detail); else this.detail = e.detail; }}
         @room-size=${(e: CustomEvent<number>) => { if (Math.abs(e.detail - this.roomHeight) > 3) { this.roomHeight = e.detail; this.requestUpdate(); } }}></mp-nexus-room>` : nothing}
       <header class="shead">${this.appearance.showClock === false && !replay ? nothing : html`<div class="serif hclock">${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at)}</div>`}
         <p class="spulse">${asked !== undefined ? html`<b>${tr('La lumière à cette heure')}</b><small><button @click=${this.releaseSun}>${tr('Revenir à maintenant')}</button></small>` : replay ? html`<b>${new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(at)}</b><small>${tr('Lecture seule · seuls les états enregistrés sont affichés.')}</small>`
           : trouble ? html`<b role="status">${trouble}</b>` : count ? html`<button @click=${() => this.openOverlay('alerts')}><b>${tr('{n} point à surveiller|{n} points à surveiller', { n: count })}</b></button>` : html`<b>${missing ? tr('{n} appareil ne répond pas|{n} appareils ne répondent pas', { n: missing }) : tr('Tout va bien.')}</b>`}${small && asked === undefined ? html`<small>${small}</small>` : nothing}</p>
         ${replay ? nothing : html`${this.houseButtons()}${this.comfortSuggestion()}`}</header>
       <div class="stools">
-        ${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
+        ${inside && this.roomPlace === 'sheet' ? nothing : html`${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
         ${this.stageMenu === 'menu' ? html`<div class="smenu glass" role="group" aria-label=${tr('Menu')}><nav aria-label=${tr('Navigation')}>${this.tabs.filter(tab => tab !== this.tab).map(tab => this.navLink(tab))}</nav>
           ${this.layout !== 'desk' && more.length ? html`<div class="smore">${more.map(m => mode(m))}</div>` : nothing}
           <button @click=${() => { close(); this.sub = undefined; this.room = ''; this.nowOpen = !this.nowOpen; this.requestUpdate(); }}>${mpIcon('sparkle', 18)}<span>${tr('En ce moment')}</span></button>
@@ -4065,8 +4073,8 @@ export class MPNexusView extends LitElement {
           ${shortcuts.length ? html`<div class="tgrid">${shortcuts.map(id => this.tile(id))}</div>` : nothing}</div>` : nothing}
         ${tool('bell', tr('Alertes'), () => this.openOverlay('alerts'), { badge: count, name: count ? tr('Alertes : {n} à voir', { n: count }) : tr('Alertes') })}
         ${tool('search', tr('Rechercher'), () => this.openOverlay('search'))}
-        ${tool('plan', tr('Vue de dessus'), () => { this.room = ''; plan()?.seenFromAbove(); })}
-        ${tool('target', tr('Recentrer'), () => { this.room = ''; plan()?.recentre(); })}
+        ${tool('plan', tr('Vue de dessus'), () => { this.room = ''; plan()?.seenFromAbove(); })}`}
+        ${inside ? html`${tool('home', tr('Toute la maison'), () => { this.room = ''; }, { show: named })}${tool('sliders', tr('Tous les équipements'), () => { this.roomAll = placed.room.id; this.requestUpdate(); }, { show: named })}` : tool('target', tr('Recentrer'), () => { this.room = ''; plan()?.recentre(); })}
         ${timer ? tool(timer.kind === 'alarm' ? 'bell' : 'clock', timer.kind === 'alarm' && !timer.snoozed ? clockLabel(timer, locale()) : countdown(this.timerFeed?.left(timer) ?? 0), () => { this.overlay = 'timers'; }, { name: tr('Minuteurs et réveils') }) : nothing}</div>
       ${this.stageMenu ? html`<div class="sveil" @click=${close}></div>` : nothing}
       ${side ? html`<div class="sside">${side}</div>` : nothing}

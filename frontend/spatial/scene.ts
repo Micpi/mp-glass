@@ -108,7 +108,6 @@ export class SpatialScene {
   private rooms = new Map<string,RoomParts>();
   /** The room the stage frames instead of the whole house. */
   private framed='';
-  private contents:{room:string;object:T.Object3D}[]=[];
   private surfaces: T.Object3D[] = [];
   private solids: T.Object3D[] = [];
   private wallParts: WallParts[] = [];
@@ -183,6 +182,16 @@ export class SpatialScene {
   private platform = { radius:0, ground:0 };
   /** Pixels kept free above and below the house, under the controls at the top and bottom of the stage. */
   private band = { top: 0, bottom: 0 };
+  /** Where the picture stands on its way to the room kept free: it slides there instead of jumping. */
+  private shown?: { margin:number; top:number; bottom:number };
+  /** How far each room has faded while another one is looked at from inside, from 0 to 1, and all that surrounds the house under ''. */
+  private fades = new Map<string,number>();
+  private glideFrame = 0;
+  private glideAt = 0;
+  /** Where the camera is flying to; kept up to date when the stage changes on the way. */
+  private aim?: { target:T.Vector3; distance:number; theta:number; phi:number };
+  /** The side the house was seen from before entering a room. */
+  private home?: { theta:number; phi:number };
   /** Called once the camera flight ends, or when a gesture cuts it short. */
   private landing?: ()=>void;
   /**
@@ -214,7 +223,7 @@ export class SpatialScene {
     canvas.addEventListener('pointermove',this.hoverCursor);
     canvas.addEventListener('pointerleave',this.leave);
     this.scene.add(this.group);
-    this.observer=new ResizeObserver(()=>{const {width,height}=this.host.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);this.camera.aspect=width/height;this.shift();if(this.settled)this.fillStage();this.render();});
+    this.observer=new ResizeObserver(()=>{const {width,height}=this.host.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);this.camera.aspect=width/height;this.shift();this.reframe();this.render();});
     this.observer.observe(this.host);
   }
   /**
@@ -222,11 +231,11 @@ export class SpatialScene {
    * left between the band kept at the top and the one at the bottom; rays and projections follow.
    */
   private shift(){
-    const {clientWidth:w,clientHeight:h}=this.host,{top,bottom}=this.band;
-    if(!w||!h||(!this.margin&&!top&&!bottom)){this.camera.clearViewOffset();return;}
+    const {clientWidth:w,clientHeight:h}=this.host,{top,bottom,margin}=this.shown??{...this.band,margin:this.margin};
+    if(!w||!h||(!margin&&!top&&!bottom)){this.camera.clearViewOffset();return;}
     const k=Math.max(.4,(h-top-bottom)/h),full=[w*k,h*k] as const;
     // The middle of the picture, `full` pixels wide, falls on the middle of the room left: (w + margin) / 2 across, between the bands down.
-    this.camera.setViewOffset(full[0],full[1],full[0]/2-(w+this.margin)/2,full[1]/2-(top+(h-top-bottom)/2),w,h);
+    this.camera.setViewOffset(full[0],full[1],full[0]/2-(w+margin)/2,full[1]/2-(top+(h-top-bottom)/2),w,h);
   }
   /**
    * Keeps `left` pixels free on the left of the stage and `right` on its right, `top` above the house and `bottom` below it;
@@ -234,8 +243,48 @@ export class SpatialScene {
    */
   reserve(left:number,right=0,top=0,bottom=0){
     if(Math.abs(left-right-this.margin)<2&&Math.abs(top-this.band.top)<2&&Math.abs(bottom-this.band.bottom)<2)return false;
-    this.margin=left-right;this.taken=left+right;this.band={top,bottom};this.shift();if(this.settled)this.fillStage();this.render();
+    const slide=this.filling&&this.shown&&!this.still;
+    this.margin=left-right;this.taken=left+right;this.band={top,bottom};
+    if(slide){if(this.settled)this.flyToFrame(this.aim,900);this.glide();}
+    else{this.shown=this.filling?{margin:this.margin,top,bottom}:undefined;this.shift();this.reframe();}
+    this.render();
     return true;
+  }
+  private get still(){return !this.flowMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
+  /** Frames again what was framed, at once; a flight under way only changes its end. */
+  private reframe(){if(!this.settled)return;if(this.aim)Object.assign(this.aim,this.framing(this.aim));else this.fillStage();}
+  /** The picture slides into the room kept free, and the rooms fade in or out, together with the flight of the camera. */
+  private glide(){if(!this.glideFrame){this.glideAt=0;this.glideFrame=requestAnimationFrame(this.glideStep);}}
+  private glideStep=(now:number)=>{
+    this.glideFrame=0;
+    const dt=this.glideAt?Math.min(.05,(now-this.glideAt)/1000):.016,k=this.still?1:1-Math.exp(-dt*7);this.glideAt=now;let moving=false;
+    const ease=(from:number,to:number,near:number)=>{if(Math.abs(to-from)<=near)return to;const next=from+(to-from)*k;if(Math.abs(to-next)<=near)return to;moving=true;return next;};
+    if(this.shown){this.shown={margin:ease(this.shown.margin,this.margin,.5),top:ease(this.shown.top,this.band.top,.5),bottom:ease(this.shown.bottom,this.band.bottom,.5)};this.shift();}
+    for(const [id,value] of this.fades)this.fades.set(id,ease(value,this.faded(id),.01));
+    if(moving)this.glideFrame=requestAnimationFrame(this.glideStep);
+    // The flight draws the picture itself.
+    if(!this.tween)this.render();
+  };
+  /** Inside a room of the full-page hologram the rest of the house is only a trace. */
+  private faded(id:string){return this.inner&&id!==this.inner?1:0;}
+  private inner = '';
+  /** Draws an object fainter as every room it belongs to fades, without touching what its state gives it. */
+  private fading(object:T.Object3D,rooms:readonly string[],most=.86){
+    object.traverse(part=>{
+      const material=(part as T.Mesh).material as T.Material|undefined;if(!material||Array.isArray(material))return;
+      const uniforms=(material as T.ShaderMaterial).uniforms;let kept:number[]|undefined;
+      const seen=()=>rooms.length?1-most*Math.min(...rooms.map(id=>this.fades.get(id)??0)):1;
+      part.onBeforeRender=()=>{
+        const k=seen();kept=undefined;if(k>=1)return;
+        if(uniforms?.strength){kept=[Number(uniforms.strength.value),Number(uniforms.flow?.value??0)];uniforms.strength.value=kept[0]!*k;if(uniforms.flow)uniforms.flow.value=kept[1]!*k;(material as T.ShaderMaterial).uniformsNeedUpdate=true;}
+        else{kept=[material.opacity];material.opacity*=k;}
+      };
+      part.onAfterRender=()=>{
+        if(!kept)return;
+        if(uniforms?.strength){uniforms.strength.value=kept[0];if(uniforms.flow)uniforms.flow.value=kept[1];}else material.opacity=kept[0]!;
+        kept=undefined;
+      };
+    });
   }
   /** First object hit at (x, y), trying a few neighbouring points when `slop` is set. */
   private cast(x:number,y:number,slop:number,targets:T.Object3D[]) {return this.hit(x,y,slop,targets)?.object;}
@@ -338,7 +387,7 @@ export class SpatialScene {
     }
     this.dismissEquipment();this.equipment?.('');this.select(String(object.userData.roomId),String(object.userData.floorId));
   }
-  private stopTween=()=>{cancelAnimationFrame(this.tween);this.tween=0;const land=this.landing;this.landing=undefined;land?.();};
+  private stopTween=()=>{cancelAnimationFrame(this.tween);this.tween=0;this.aim=undefined;const land=this.landing;this.landing=undefined;land?.();};
   /** Moves the orbit target and distance while keeping the current viewing angle; `done` once there, or once interrupted. */
   private fly(target:T.Vector3,distance:number,done?:()=>void) {
     this.stopTween();this.landing=done;
@@ -351,6 +400,20 @@ export class SpatialScene {
       this.controls.update();
       if(t<1){this.tween=requestAnimationFrame(step);return;}
       this.tween=0;const land=this.landing;this.landing=undefined;land?.();
+    };
+    step(began);
+  }
+  /** Turns around the house while going to `aim`, slowly at first and at the end. */
+  private swing(aim:NonNullable<SpatialScene['aim']>,ms:number){
+    this.stopTween();this.aim=aim;
+    const from=this.controls.target.clone(),start=new T.Spherical().setFromVector3(this.camera.position.clone().sub(from)),began=performance.now(),duration=this.still?0:ms;
+    const step=(now:number)=>{
+      const t=duration?Math.min(1,Math.max(0,(now-began)/duration)):1,k=t<.5?4*t**3:1-(-2*t+2)**3/2,turn=Math.atan2(Math.sin(aim.theta-start.theta),Math.cos(aim.theta-start.theta));
+      this.controls.target.lerpVectors(from,aim.target,k);
+      this.camera.position.copy(this.controls.target).add(new T.Vector3().setFromSpherical(new T.Spherical(start.radius+(aim.distance-start.radius)*k,start.phi+(aim.phi-start.phi)*k,start.theta+turn*k)));
+      this.controls.update();
+      if(t<1){this.tween=requestAnimationFrame(step);return;}
+      this.tween=0;this.aim=undefined;this.render();
     };
     step(began);
   }
@@ -372,7 +435,7 @@ export class SpatialScene {
   private clear() {
     cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;
     this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
-    this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.contents=[];this.styled='';this.fixtureKey='';
+    this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.fixtureKey='';
   }
   /** Soft light pool under the house so it does not float over the background. */
   /** A white spot fading to nothing, tinted by each material that uses it. */
@@ -481,7 +544,8 @@ export class SpatialScene {
     }
   }
   /** Redraws a cover hiding `closed` of its opening: a shutter or a blind comes down from the top, curtains close in from both sides. */
-  private drawCover(parts:OpeningParts,cover:CoverParts,closed:number|undefined){
+  private drawCover(parts:OpeningParts,cover:CoverParts,closed:number|undefined){this.hangCover(parts,cover,closed);this.fading(cover.group,[parts.room]);}
+  private hangCover(parts:OpeningParts,cover:CoverParts,closed:number|undefined){
     const old=new Set(cover.group.children);this.surfaces=this.surfaces.filter(object=>!old.has(object));this.solids=this.solids.filter(object=>!old.has(object));
     const register=(mesh:T.Mesh)=>this.fixture(mesh,String(cover.group.userData.fixtureKey),String(cover.group.userData.roomId),String(cover.group.userData.floorId),cover.group.userData.entityId as string|undefined);
     for(const child of [...cover.group.children]){if(child instanceof T.Mesh||child instanceof T.LineSegments)child.geometry.dispose();cover.group.remove(child);}
@@ -712,7 +776,7 @@ export class SpatialScene {
     if(!stacked){
       // Fixtures share the plan's metre scale and floor elevation; compressing their height distorts every proportion.
       // What stands in a room is known by it, to be put away while another one is looked at from inside.
-      const within=(room:string,add:()=>void)=>{const from=group.children.length;add();this.contents.push(...group.children.slice(from).map(object=>({room,object})));};
+      const within=(room:string,add:()=>void)=>{const from=group.children.length;add();for(const object of group.children.slice(from))this.fading(object,[room]);};
       for(const opening of openings)within(opening.room,()=>this.addOpening(group,floor,opening));
       for(const item of media)within(item.room,()=>this.addMedia(group,floor,item));
       for(const item of laundry)within(item.room,()=>this.addLaundry(group,floor,item));
@@ -799,12 +863,13 @@ export class SpatialScene {
       if(this.hologram)glow.material.setValues(LIGHT);
       glow.rotation.x=-Math.PI/2;glow.position.y=floor.elevation+.008;glow.renderOrder=1;group.add(glow);
       this.rooms.set(room.id,{floor:floor.id,surface,glow,anchor:new T.Vector3(center.x,floor.elevation+.2,center.y),radius:Math.max(size.length()/2,1),outline:room,ceiling:floor.elevation+(this.walls?floor.height*.9:.35),bulbs:[]});
+      this.fading(surface,[room.id],.8);this.fading(glow,[room.id],.9);
       this.surfaces.push(surface);this.solids.push(surface);
     }
     // Each wall once (a shared partition is not drawn twice), a pane of glass lit along its top and at its foot. No box outline:
     // the pieces of a wall, and walls meeting at a corner, join without seams. A curved wall is one piece following its curve,
     // so it has no facets either. Exterior walls are thicker and brighter, and the corners of the house stand out with a vertical line.
-    const ends=new Map<string,{lines:T.LineBasicMaterial;at:[number,number];direction:number}[]>();
+    const ends=new Map<string,{lines:T.LineBasicMaterial;rooms:string[];at:[number,number];direction:number}[]>();
     for(const {a,b,rooms,path} of segments){
       const exterior=rooms.length===1,height=walls?floor.height:.035,thickness=exterior?.14:.07;
       const points=[a,...path??[],b],curved=points.length>2;
@@ -825,18 +890,19 @@ export class SpatialScene {
         mesh.add(new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(walls?[-x,y,0,x,y,0,-x,-y,0,x,-y,0]:[-x,y,0,x,y,0],3)),lines));
       }
       mesh.userData.floorId=floor.id;
-      group.add(mesh);this.wallParts.push({floor:floor.id,rooms,mesh,lines,exterior});this.solids.push(mesh);
+      group.add(mesh);this.fading(mesh,rooms);this.wallParts.push({floor:floor.id,rooms,mesh,lines,exterior});this.solids.push(mesh);
       if(exterior&&walls)for(const [end,near] of [[a,points[1]!],[b,points.at(-2)!]] as const){
         const key=`${Math.round(end[0]*1000)},${Math.round(end[1]*1000)}`;
         // Where the wall leaves this end, so that a smooth join between two pieces gets no line.
-        ends.set(key,[...ends.get(key)??[],{lines,at:[end[0],end[1]],direction:Math.atan2(near[1]-end[1],near[0]-end[0])}]);
+        ends.set(key,[...ends.get(key)??[],{lines,rooms,at:[end[0],end[1]],direction:Math.atan2(near[1]-end[1],near[0]-end[0])}]);
       }
     }
     for(const meeting of ends.values()){
       const corner=meeting.find(w=>meeting.some(o=>Math.abs(Math.sin(o.direction-w.direction))>.17));
       if(!corner)continue;
       const [x,z]=corner.at,y=floor.elevation;
-      group.add(new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([x,y,z,x,y+floor.height,z],3)),corner.lines));
+      const post=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([x,y,z,x,y+floor.height,z],3)),corner.lines);
+      this.fading(post,corner.rooms);group.add(post);
     }
   }
   /** A floor of a stack: where it stands, to fly into it and to label it. */
@@ -850,34 +916,32 @@ export class SpatialScene {
     const key=JSON.stringify([selected,level,[...ambient],this.colors]);
     if(key===this.styled)return false;
     this.styled=key;
+    const trace=this.filling&&this.hologram&&!!selected,inner=trace?selected:'';
+    if(inner!==this.inner){this.inner=inner;for(const id of ['',...this.rooms.keys()])if(!this.fades.has(id))this.fades.set(id,0);this.glide();}
     for(const [id,{floor,surface,glow}] of this.rooms){
-      const state=ambient.get(id),on=!!state?.strength,picked=id===selected,muted=!!selected&&!picked||!!level&&floor!==level;
+      const state=ambient.get(id),on=!!state?.strength,picked=id===selected,muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
       surface.material.color.set(on?state!.color:picked?this.colors.selected:this.colors.room);
       surface.material.opacity=on?(picked?.16:muted?.07:.1):picked?this.filling?.2:.3:muted?this.filling?.04:.1:this.filling?.11:.18;
       glow.material.uniforms.tint!.value.set(state?.color??'#ffd080');
-      glow.material.uniforms.strength!.value=(state?.strength??0)*(muted?selected&&this.filling&&this.hologram?.18:.65:1);
+      glow.material.uniforms.strength!.value=(state?.strength??0)*(muted?.65:1);
       const {flow,flowTint}=glow.material.uniforms;
       if(flow){flow.value=(state?.flow??0)*(muted?.65:1);if(state?.flowColor)flowTint!.value.set(state.flowColor);}
       this.dress(glow);
     }
     this.hangLamps(selected,ambient,level);
-    // Inside a room of the full-page hologram the rest of the house is only a trace.
-    const trace=this.filling&&this.hologram&&!!selected;
-    for(const {room,object} of this.contents)object.visible=!trace||room===selected;
-    for(const beam of this.sunlit.children)if(beam.userData.room)beam.visible=!trace||beam.userData.room===selected;else if(beam.userData.letter)beam.visible=!trace;
     this.scheduleFlow();
     for(const {floor,rooms,mesh,lines,exterior} of this.wallParts){
-      const picked=rooms.includes(selected),muted=!!selected&&!picked||!!level&&floor!==level;
+      const picked=rooms.includes(selected),muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
       mesh.material.opacity=this.walls?(picked?.16:muted?.04:exterior?.1:.06):(picked?.55:muted?.15:exterior?.35:.2);
       lines.color.setHex(picked?0xf1fbff:exterior?0xb5e2ff:0x94d5ff);
       // In the hologram the walls of a lit room take some of its light.
-      const lit=this.hologram&&!picked?rooms.map(id=>ambient.get(id)).find(state=>state?.strength):undefined;
+      const lit=this.hologram&&(!picked||trace)?(picked?[selected]:rooms).map(id=>ambient.get(id)).find(state=>state?.strength):undefined;
       if(lit)lines.color.lerp(new T.Color(lit.color),.4);
-      lines.opacity=picked?1:muted?trace?.14:.35:exterior?.95:.6;
+      lines.opacity=picked?1:muted?.35:exterior?.95:.6;
     }
     for(const {room,frame} of this.openingParts.values()){
-      const floor=this.rooms.get(room)?.floor,muted=!!selected&&room!==selected||!!level&&floor!==level;
-      frame.opacity=muted?trace?.16:.4:.95;
+      const floor=this.rooms.get(room)?.floor,muted=!trace&&(!!selected&&room!==selected||!!level&&floor!==level);
+      frame.opacity=muted?.4:.95;
     }
     return true;
   }
@@ -886,18 +950,18 @@ export class SpatialScene {
     if(!this.hologram)return;
     const trace=this.filling&&!!selected;
     for(const [id,parts] of this.rooms){
-      const state=ambient.get(id),lamps=(state?.lamps??[]).slice(0,MAX_LAMPS),uniforms=parts.glow.material.uniforms,muted=!!selected&&id!==selected||!!level&&parts.floor!==level;
+      const state=ambient.get(id),lamps=(state?.lamps??[]).slice(0,MAX_LAMPS),uniforms=parts.glow.material.uniforms,muted=!trace&&(!!selected&&id!==selected||!!level&&parts.floor!==level);
       uniforms.lampCount!.value=lamps.length;
       if(parts.bulbs.length!==lamps.length){
         for(const bulb of parts.bulbs){bulb.material.dispose();bulb.removeFromParent();}
         const spots=lampSpots(parts.outline,lamps.length,[parts.anchor.x,parts.anchor.z]);
-        parts.bulbs=spots.map(([x,z])=>{const bulb=new T.Sprite(new T.SpriteMaterial({map:this.haloTexture()??null,...LIGHT}));bulb.position.set(x,parts.ceiling,z);bulb.renderOrder=6;this.group.add(bulb);return bulb;});
+        parts.bulbs=spots.map(([x,z])=>{const bulb=new T.Sprite(new T.SpriteMaterial({map:this.haloTexture()??null,...LIGHT}));bulb.position.set(x,parts.ceiling,z);bulb.renderOrder=6;this.group.add(bulb);this.fading(bulb,[id]);return bulb;});
         spots.forEach(([x,z],i)=>(uniforms.lamps!.value as T.Vector2[])[i]!.set(x,-z));
       }
       const most=Math.max(.01,...lamps);
       lamps.forEach((lamp,i)=>{
         (uniforms.levels!.value as number[])[i]=lamp/most;
-        const bulb=parts.bulbs[i]!;bulb.visible=!trace||id===selected;
+        const bulb=parts.bulbs[i]!;
         bulb.material.color.set(state!.strength?state!.color:'#ffd9a0').lerp(WHITE,lamp?.45:0);bulb.material.opacity=(lamp?.55+.45*lamp:.1)*(muted?.4:1);bulb.scale.setScalar(lamp?.42+.5*lamp:.2);
       });
     }
@@ -962,7 +1026,14 @@ export class SpatialScene {
   /** Brings a room to the centre, closer when the camera is far away. */
   focus(id:string){
     const room=this.rooms.get(id);if(!room)return;
-    if(this.filling){this.framed=id;this.flyToFrame();return;}
+    if(this.filling){
+      const seen=new T.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+      // Seen from above there is no side to come back to: the usual one then.
+      if(!this.framed)this.home=seen.phi<.2?{theta:.5,phi:.96}:this.aim?{theta:this.aim.theta,phi:this.aim.phi}:{theta:seen.theta,phi:seen.phi};
+      if(this.camera.fov!==FILL_FOV)this.lens(FILL_FOV);
+      const away=room.anchor.clone().sub(this.center).divideScalar(Math.max(1,this.radius)),home=this.home??{theta:.5,phi:.96};
+      this.framed=id;this.flyToFrame({theta:home.theta+T.MathUtils.clamp(away.x*.3-away.z*.26,-.4,.4),phi:.88},1050);return;
+    }
     this.settled=false;
     const current=this.camera.position.distanceTo(this.controls.target);
     this.fly(room.anchor.clone().setY(room.anchor.y+.3),Math.min(current,Math.max(room.radius*3.6/Math.min(this.camera.aspect,1),3)*this.reach));
@@ -970,16 +1041,21 @@ export class SpatialScene {
   overview(){
     this.framed='';
     if(!this.filling){this.fly(this.center.clone(),this.fit());return;}
-    this.flyToFrame();
+    const home=this.home;this.home=undefined;this.flyToFrame(home,900);
   }
   /** Where the house, or the room picked, fills the stage from this side, reached in one flight. */
-  private flyToFrame(){
-    this.stopTween();
-    const from=this.camera.position.clone(),at=this.controls.target.clone();
-    this.fillStage();
+  private flyToFrame(side?:{theta:number;phi:number},ms=900){
+    const seen=new T.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    this.swing(this.framing(side??{theta:seen.theta,phi:seen.phi}),ms);this.settled=true;
+  }
+  /** The camera that frames the house, or the room picked, from a side; the one in use stays where it is. */
+  private framing({theta,phi}:{theta:number;phi:number}){
+    const from=this.camera.position.clone(),at=this.controls.target.clone(),turned=this.camera.quaternion.clone();
+    this.camera.position.copy(at).add(new T.Vector3().setFromSpherical(new T.Spherical(1,phi,theta)));
+    this.fillStage(false);
     const target=this.controls.target.clone(),distance=this.camera.position.distanceTo(target);
-    this.controls.target.copy(at);this.camera.position.copy(from);this.controls.update();
-    this.fly(target,distance);this.settled=true;
+    this.controls.target.copy(at);this.camera.position.copy(from);this.camera.quaternion.copy(turned);this.camera.updateMatrixWorld();
+    return {target,distance,theta,phi};
   }
   /** Flies onto one floor of a stack, framed as that floor alone is: the way into it. Resolves once there, or when a gesture cuts the flight short. */
   dive(id:string){
@@ -1008,7 +1084,7 @@ export class SpatialScene {
       ...(opening?{cover:at(opening.opening.center[0],this.walls?opening.bottom+(opening.top-opening.bottom)*.6:.05,opening.opening.center[1])}:{})};
   }
   /** Comes as near as the outline of the house allows within the bands kept free, and puts it in their middle. */
-  private fillStage(){
+  private fillStage(apply=true){
     const w=this.host.clientWidth,h=this.host.clientHeight,outline=this.cornersOf(this.framed)??this.outline;
     if(!this.filling||!outline.length||!w||!h)return;
     const k=Math.max(.4,(h-this.band.top-this.band.bottom)/h),wide=Math.max(.3,(w-this.taken)/(w*k)),slope=Math.tan(T.MathUtils.degToRad(this.camera.fov/2));
@@ -1023,7 +1099,9 @@ export class SpatialScene {
       target.addScaledVector(right,(x0+x1)/2*distance*slope*this.camera.aspect).addScaledVector(up,(y0+y1)/2*distance*slope);
       distance=T.MathUtils.clamp(distance*Math.max((x1-x0)/2/wide,(y1-y0)/2),this.controls.minDistance,this.controls.maxDistance);
     }
-    this.controls.target.copy(target);this.camera.position.copy(target).addScaledVector(away,distance);this.controls.update();
+    // A room keeps some of the house around it, more where the page has the space for it.
+    if(this.framed)distance*=(w-this.taken)>560&&h>=620?1.34:1.06;
+    this.controls.target.copy(target);this.camera.position.copy(target).addScaledVector(away,distance);if(apply)this.controls.update();
   }
   /** The sun over the hologram; undefined takes it away. Drawn again only when something it depends on moved. */
   setSun(sun?:PlanSun){this.sun=sun;this.lightSun();this.render();}
@@ -1036,14 +1114,14 @@ export class SpatialScene {
     for(const child of [...this.sunlit.children] as (T.Mesh|T.Line|T.Sprite)[]){if(child instanceof T.Sprite)child.material.map?.dispose();else child.geometry.dispose();(child.material as T.Material).dispose();this.sunlit.remove(child);}
     if(!this.sunlit.parent)this.scene.add(this.sunlit);
     if(!sun)return;
-    const arc=sunArc(sun,this.center,this.platform.radius,this.platform.ground);if(arc)this.sunlit.add(arc);
-    for(const letter of compass(sun,this.center,this.platform.radius,this.platform.ground)){letter.visible=!this.framed;this.sunlit.add(letter);}
+    const arc=sunArc(sun,this.center,this.platform.radius,this.platform.ground);if(arc){this.fading(arc,[''],.72);this.sunlit.add(arc);}
+    for(const letter of compass(sun,this.center,this.platform.radius,this.platform.ground)){this.fading(letter,[''],1);this.sunlit.add(letter);}
     if(this.stacked||!this.walls)return;
     for(const {floor,openings} of this.shownLevels)for(const o of openings??[]){
       const room=floor.rooms.find(r=>r.id===o.room);if(o.kind==='door'||!room)continue;
       // A cover whose position is unknown lets no light through, rather than light nobody sees.
       const covers=o.covers.map(c=>this.openingStates.get(o.key)?.covers[c.id]??1);
-      for(const beam of sunBeam(sun,{...o,closed:Math.max(0,...covers)},room,floor.elevation)){beam.userData.room=o.room;beam.visible=!this.framed||this.framed===o.room;this.sunlit.add(beam);}
+      for(const beam of sunBeam(sun,{...o,closed:Math.max(0,...covers)},room,floor.elevation)){beam.userData.room=o.room;this.fading(beam,[o.room],1);this.sunlit.add(beam);}
     }
   }
   /** The sun, or the moon, on the stage in pixels. */
@@ -1104,7 +1182,7 @@ export class SpatialScene {
     this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined,beacons);
   };
   dispose(){this.endWave();cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
-    this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.beaconFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
+    this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.beaconFrame);cancelAnimationFrame(this.glideFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
     const canvas=this.renderer.domElement;
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);
     this.host.removeEventListener('wheel',this.wheelGate,true);

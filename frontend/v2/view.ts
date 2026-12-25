@@ -50,6 +50,7 @@ import type { OrbMood } from './orb';
 import './orb';
 import './daylight';
 import './room-view';
+import './arc';
 import type { MPNexusRoom, RoomPlace } from './room-view';
 import { sunOver, sunPath, type Sun } from './sun';
 import { skyAir } from './sky';
@@ -4123,6 +4124,7 @@ export class MPNexusView extends LitElement {
     const history = html`<button class="smode" style=${seat(right.length + beside.length)} aria-pressed=${!!replay} aria-label=${replay ? tr('Retour au direct') : tr('Revoir les dernières 24 h')} ?disabled=${this.replay === 'loading'} @click=${() => { close(); if (this.replay && this.replay !== 'error' && this.replay !== 'too-many') this.stopReplay(); else { this.room = ''; this.sub = undefined; void this.startReplay(); } }}>${mpIcon('clock', 24)}<span>${tr('Historique')}</span></button>`;
     const reach = phone ? 190 : Math.max(first + (right.length + beside.length) * step, first + left.length * step) + 60, y = (x: number) => -(x * x * curve), ticks = Array.from({ length: Math.floor(reach / 12) * 2 + 1 }, (_, i) => (i - Math.floor(reach / 12)) * 12).map(x => `M${x} ${(y(x) + 3).toFixed(1)}v${x % 60 ? 4 : 8}`).join('');
     const ring = html`<svg class="sring" aria-hidden="true" width=${reach * 2} height="80" viewBox=${`${-reach} -70 ${reach * 2} 80`}><path d=${`M${-reach} ${y(reach)}Q0 ${-y(reach)} ${reach} ${y(reach)}`}/><path class="tick" d=${ticks}/></svg>`;
+    const orb = (slot = '') => html`<button class="sorb" slot=${slot || nothing} aria-label=${this.appearance.showScenes === false ? tr('Parler à Nexus') : tr('Nexus : parler ou choisir une scène')} aria-expanded=${this.stageMenu === 'scenes'} @click=${() => { if (this.appearance.showScenes === false) this.openVoice(); else this.openStage('scenes'); }}><mp-nexus-orb .mood=${mood} .still=${still}></mp-nexus-orb></button>`;
     // Inside a room, the way out and its whole list are named, where they do not cover its settings.
     const named = this.roomPlace === 'sheet' || this.roomPlace === 'sides' && this.roomEdge > 236;
     const insider = () => this.renderRoot.querySelector<MPNexusRoom>('mp-nexus-room');
@@ -4142,7 +4144,6 @@ export class MPNexusView extends LitElement {
       <div class="stools">
         ${inside && this.roomPlace === 'sheet' ? nothing : html`${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
         ${this.stageMenu === 'menu' ? html`<div class="smenu glass" role="group" aria-label=${tr('Menu')}><nav aria-label=${tr('Navigation')}>${this.tabs.filter(tab => tab !== this.tab).map(tab => this.navLink(tab))}</nav>
-          ${this.layout !== 'desk' && more.length ? html`<div class="smore">${more.map(m => mode(m))}</div>` : nothing}
           ${this.currentPlayer ? html`<button @click=${() => { close(); this.openMusic(this.currentPlayer!); }}>${mpIcon('music', 18)}<span>Nexus Music</span></button>` : nothing}
           <button @click=${() => { close(); this.sub = undefined; this.room = ''; this.nowOpen = !this.nowOpen; this.requestUpdate(); }}>${mpIcon('sparkle', 18)}<span>${tr('En ce moment')}</span></button>
           <button @click=${() => { close(); this.sub = { type: 'shortcuts', id: '' }; }}>${mpIcon('star', 18)}<span>${tr('Choisir mes raccourcis')}</span></button>
@@ -4156,9 +4157,10 @@ export class MPNexusView extends LitElement {
       ${side ? html`<div class="sside">${side}</div>` : nothing}
       ${phone && this.nowOpen && !placed && !replay ? html`<div class="scrim" @click=${() => { this.nowOpen = false; this.requestUpdate(); }}></div>${this.now('sheet')}` : nothing}
       ${this.stageMenu === 'scenes' ? html`<div class="sscenes" role="group" aria-label=${tr('Scènes')}><button class="talk" @click=${() => { close(); this.openVoice(); }}>${mpIcon('mic', 17)}${tr('Parler à Nexus')}</button>${scenes.map(s => html`<button @click=${() => { close(); this.call('scene', 'turn_on', { entity_id: s.entity_id }); }}>${mpIcon(sceneIcon(s), 17)}${String(s.attributes.friendly_name ?? s.entity_id)}</button>`)}<button @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sliders', 17)}${tr('Gérer les scènes')}</button></div>` : nothing}
-      <div class="sbar" role="group" aria-label=${tr('Ambiance du plan')}>${ring}<div>${left.map((m, i) => mode(m, left.length - 1 - i))}</div>
-        <button class="sorb" aria-label=${this.appearance.showScenes === false ? tr('Parler à Nexus') : tr('Nexus : parler ou choisir une scène')} aria-expanded=${this.stageMenu === 'scenes'} @click=${() => { if (this.appearance.showScenes === false) this.openVoice(); else this.openStage('scenes'); }}><mp-nexus-orb .mood=${mood} .still=${still}></mp-nexus-orb></button>
-        <div>${right.map((m, i) => mode(m, i))}${beside.map((m, i) => mode(m, right.length + i))}${history}</div></div>
+      <div class="sbar" role="group" aria-label=${tr('Ambiance du plan')}>${this.layout === 'desk' ? html`${ring}<div>${left.map((m, i) => mode(m, left.length - 1 - i))}</div>
+        ${orb()}
+        <div>${right.map((m, i) => mode(m, i))}${beside.map((m, i) => mode(m, right.length + i))}${history}</div>`
+        : html`<mp-nexus-arc .step=${step} .gap=${first - step / 2} .curve=${curve} .still=${still} .shown=${replay ? offered.length : [...main, ...more].indexOf(this.shownLayer)}>${[...main, ...more].map(m => mode(m))}${history}${orb('orb')}</mp-nexus-arc>`}</div>
       ${replay ? html`<footer class="sday glass"><mp-nexus-day .day=${replay.day} .at=${replay.at} .names=${this.replayName} @mp-day-at=${(e: CustomEvent<number>) => { replay.at = e.detail; this.requestUpdate(); }}></mp-nexus-day></footer>` : nothing}
     </main>`;
   }

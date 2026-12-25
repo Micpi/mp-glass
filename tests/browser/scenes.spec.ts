@@ -20,6 +20,8 @@ const device = (page: Page) => page.evaluate(() => (window as unknown as { demo:
 
 for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 900 }]] as const) {
   test(`creates, tries, restores, edits and deletes a persistent scene inside Nexus on ${name}`, async ({ page }, testInfo) => {
+    // A whole life of a scene: fifteen seconds alone, twice that beside the other tests.
+    test.setTimeout(90_000);
     await page.setViewportSize(viewport);
     await open(page);
     await draft(page);

@@ -39,7 +39,7 @@ export const nexusStyles = css`
   .stool .bdg{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;display:grid;place-items:center;background:#ffd45c;color:#0a2338;font:700 11px/1 system-ui,sans-serif}
   .smenu{width:248px;max-height:min(70vh,560px);overflow:auto;padding:8px;border-radius:18px;display:grid;gap:2px}
   .smenu nav{display:grid;gap:2px}.smenu :is(nav a,nav button),.smenu>button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;width:100%;text-align:left}
-  .smenu :is(nav a,nav button):hover,.smenu>button:hover{background:rgba(197,220,243,.14)}.smenu .tgrid{grid-template-columns:1fr;margin-top:6px}.smore{display:grid;gap:6px;margin:4px 0}
+  .smenu :is(nav a,nav button):hover,.smenu>button:hover{background:rgba(197,220,243,.14)}.smenu .tgrid{grid-template-columns:1fr;margin-top:6px}
   .sveil{position:absolute;inset:0;z-index:4}
   .sbar{position:absolute;left:0;right:0;bottom:calc(var(--foot) + var(--dock));z-index:5;height:112px;display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);align-items:center;gap:14px;pointer-events:none}
   .sbar>div{display:flex;gap:0;align-self:end}.sbar>.sring+div{justify-content:flex-end}.sbar button{pointer-events:auto}
@@ -48,6 +48,7 @@ export const nexusStyles = css`
   .smode[aria-pressed=true]::after{transform:scale(1.6);opacity:1;background:#fff;box-shadow:0 0 6px 2px var(--accent),0 0 18px 6px color-mix(in srgb,var(--accent) 60%,transparent)}
   .sring{position:absolute;left:50%;bottom:0;transform:translateX(-50%);overflow:visible;pointer-events:none;fill:none;stroke:#9fd6ff;stroke-width:1.1;-webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 42%,transparent 45%,transparent 55%,#000 58%,#000 86%,transparent);mask:linear-gradient(90deg,transparent,#000 14%,#000 42%,transparent 45%,transparent 55%,#000 58%,#000 86%,transparent)}
   .sring path{opacity:.6}.sring .tick{opacity:.32}
+  mp-nexus-arc .sorb{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
   .sorb{position:relative;width:112px;height:112px;border-radius:50%}.sorb mp-nexus-orb{position:absolute;inset:-22px}
   .sscenes{position:absolute;left:50%;bottom:calc(var(--foot) + var(--dock) + 124px);transform:translateX(-50%);z-index:5;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 26px;width:min(680px,calc(100% - 28px));max-height:46vh;overflow:auto;padding:46px 70px;box-sizing:border-box;scrollbar-width:none;background:radial-gradient(closest-side,rgba(3,12,22,.9),rgba(3,12,22,.72) 60%,transparent)}
   .sscenes button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 6px;font-size:17px;animation:rise .28s ease-out both}

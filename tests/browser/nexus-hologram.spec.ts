@@ -306,6 +306,29 @@ for (const [width, height] of [[1600, 900], [390, 844]] as const) {
 }
 
 for (const [width, height] of [[390, 844], [320, 568]] as const) {
+  test(`the buttons around the sphere turn on their ring at ${width} × ${height}`, async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+    const bar = nexus(page).locator('.sbar'), button = (name: string) => bar.getByRole('button', { name, exact: true }), past = button('Revoir les dernières 24 h'), rest = () => page.waitForTimeout(900);
+    // Media stands on the ring, no longer in the menu; the history waits behind the edge.
+    await rest(); await expect(past).toHaveCSS('opacity', '0'); await button('Médias').click(); await expect(button('Médias')).toHaveAttribute('aria-pressed', 'true');
+    const box = (await bar.boundingBox())!, y = box.y + box.height - 30;
+    const slide = async (from: number, by: number) => { await page.mouse.move(from, y); await page.mouse.down(); await page.mouse.move(from + by, y, { steps: 8 }); await page.waitForTimeout(120); await page.mouse.up(); await rest(); };
+    // Slid from a button, it turns by one step and chooses nothing.
+    await slide(width * .75, -50); await expect(past).toHaveCSS('opacity', '1'); await expect(button('Lumières')).toHaveCSS('opacity', '0'); await expect(button('Médias')).toHaveAttribute('aria-pressed', 'true');
+    // Slid from the sphere, it turns back without opening the scenes, which a touch still opens.
+    await slide(width / 2, 60); await expect(past).toHaveCSS('opacity', '0'); await expect(nexus(page).locator('.sscenes')).toHaveCount(0);
+    await button('Nexus : parler ou choisir une scène').click(); await expect(nexus(page).locator('.sscenes')).toBeVisible(); await page.keyboard.press('Escape');
+    // The keyboard brings what it reaches into sight.
+    await button('Lumières').focus(); await page.keyboard.press('ArrowLeft'); await expect(past).toBeFocused(); await expect(past).toHaveCSS('opacity', '1');
+    await rest(); const at = (await past.boundingBox())!; expect(at.x).toBeGreaterThanOrEqual(0); expect(at.x + at.width).toBeLessThanOrEqual(width);
+    await nexus(page).getByRole('button', { name: 'Menu', exact: true }).click(); await expect(nexus(page).locator('.smenu').getByRole('button', { name: 'Médias', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); expect(errors).toEqual([]);
+  });
+}
+
+for (const [width, height] of [[390, 844], [320, 568]] as const) {
   test(`on a phone the rest of the settings is slid up, at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
     await expect(viewer(page).locator('[data-room="living"]')).toBeVisible(); await twoLamps(page);

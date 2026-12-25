@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.80.0 — L’anneau tourne sous le doigt
+
+- **Médias sur la courbe.** Sur téléphone, Médias et les autres vues du plan quittent le Menu et rejoignent Lumières, Climat et Ouvrants autour de la sphère.
+- **Glisser le long de l’anneau.** Quand tout ne tient pas, les boutons suivent la courbe sous le doigt, passent derrière la sphère et reviennent par l’autre bord. La graduation tourne avec eux, un geste rapide garde son élan, puis les boutons se posent à leur place.
+- **Sans erreur de geste.** Glisser depuis un bouton ou depuis la sphère ne choisit rien ; une simple touche fonctionne comme avant. La vue choisie revient toujours en vue.
+- **À l’arrivée,** l’anneau tourne d’un cran pour montrer qu’il se fait glisser ; rien ne s’anime en mouvement réduit. Au clavier, les flèches passent d’un bouton à l’autre.
+- **Tablette en portrait et téléphone couché.** Toutes les vues tiennent sur l’anneau, sans glisser tant que la place suffit. L’ordinateur ne change pas.
+- **Limites.** Sur téléphone, Historique n’est plus visible d’emblée : il attend à un cran de l’anneau.
+- **Validation.** Essayé au toucher simulé sur la maison de démonstration, en 390 × 844, 320 × 568, 820 × 1180 et 844 × 390. Pas encore essayé sur un vrai téléphone.
+
 ## 0.79.0 — Sur téléphone, la pièce d’abord
 
 - **L’essentiel.** En entrant dans une pièce sur téléphone, le menu ne montre plus que son nom, sa lumière et une ligne sur le reste : température, volets, musique. La pièce occupe la place gagnée.

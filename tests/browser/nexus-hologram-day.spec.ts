@@ -71,7 +71,10 @@ for (const [width, height] of [[1440, 900], [820, 1180], [390, 844], [844, 390]]
       return { ...answer as object, 'scene.soiree': [{ s: 'unknown', lu: from / 1000 }, { s: new Date(ran).toISOString(), lu: ran / 1000 }] };
     } }; });
     const full = nexus(page).locator('.shome'), sky = nexus(page).locator('mp-nexus-sky');
-    await full.getByRole('button', { name: 'Revoir les dernières 24 h' }).click();
+    const past = full.getByRole('button', { name: 'Revoir les dernières 24 h' });
+    // On a phone the history waits behind the edge of the ring: slid by one step, it comes into sight.
+    if (width < 600) { await page.waitForTimeout(900); const bar = (await full.locator('.sbar').boundingBox())!, y = bar.y + bar.height - 30; await page.mouse.move(width * .75, y); await page.mouse.down(); await page.mouse.move(width * .75 - 50, y, { steps: 8 }); await page.waitForTimeout(120); await page.mouse.up(); await expect(past).toHaveCSS('opacity', '1'); }
+    await past.click();
     const slider = full.getByRole('slider', { name: 'Moment affiché' });
     await expect(slider).toBeVisible();
     const day = full.locator('mp-nexus-day'), panel = (await full.locator('.sday').boundingBox())!, strip = (await slider.boundingBox())!;

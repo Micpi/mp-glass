@@ -4077,7 +4077,7 @@ export class MPNexusView extends LitElement {
     return !sensors.length ? '' : tr(sensors.some(s => s!.state === 'on') ? 'Quelqu’un est ici' : 'Personne ici');
   }
   /** What the page keeps around the house; the same object as long as nothing moves, so that the plan is not framed again. */
-  private get roomPlace(): RoomPlace { return this.layout === 'desk' && this.clientHeight >= 620 ? 'sides' : this.clientHeight < 620 ? 'left' : 'sheet'; }
+  private get roomPlace(): RoomPlace { return this.layout === 'desk' && this.clientHeight >= 620 ? 'sides' : this.clientHeight < 620 && !(this.layout === 'phone' && this.clientWidth < this.clientHeight) ? 'left' : 'sheet'; }
   /** How far the settings of a room stand from the edges: near the house on a very wide screen. */
   private get roomEdge() { const w = this.clientWidth; return Math.round(Math.max(24, w / 2 - Math.min(Math.max(562, (this.clientHeight - 266) * .74), w / 2 - (w <= 1280 ? 78 : 165)) + 28)); }
   private stageRoom(history: boolean, side: boolean, inside = false) {
@@ -4130,7 +4130,7 @@ export class MPNexusView extends LitElement {
     const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
     return html`<main class="shome" ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
       <div class="plan3d hero stage-plan" ?inert=${!!replay} @plan-drawn=${() => insider()?.follow()}>${this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
-      ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} style=${`--edge:${this.roomEdge}px;--edge-right:${Math.max(96, this.roomEdge)}px;--top:${this.clientHeight < 780 ? 128 : 154}px`} .who=${this.whoIn(placed.room, plan())}
+      ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} ?folds=${phone && this.roomPlace === 'sheet'} .still=${still} style=${`--high:${this.roomHeight}px;--edge:${this.roomEdge}px;--edge-right:${Math.max(96, this.roomEdge)}px;--top:${this.clientHeight < 780 ? 128 : 154}px`} .who=${this.whoIn(placed.room, plan())}
         .label=${(id: string) => this.name(id, placed.room.name)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)} .spots=${() => plan()?.spots(placed.room.id)}
         .art=${this.artOf} .artwork=${this.artwork} .players=${this.playersOf(placed.room)} @room-music=${(e: CustomEvent<string>) => this.openMusic(e.detail)}
         @room-detail=${(e: CustomEvent<string>) => { if (e.detail.startsWith('climate.')) this.openThermostat(e.detail); else this.detail = e.detail; }}

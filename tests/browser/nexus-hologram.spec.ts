@@ -281,6 +281,7 @@ for (const [width, height] of [[1600, 900], [390, 844]] as const) {
     await viewer(page).locator('.room-marker[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());
     const inside = nexus(page).locator('mp-nexus-room'), last = async () => { const c = (await sent(page)).at(-1); return c && [c.domain, c.service, c.data]; }, both = { entity_id: ['cover.salon', 'cover.salon_rideau'] };
     const press = (name: string) => inside.getByRole('button', { name, exact: true }).click();
+    if (width < 600) { await expect(inside.getByRole('button', { name: 'Ouvrir', exact: true })).toHaveCount(0); await inside.getByRole('button', { name: 'Médias : Nuits d’été' }).click(); }
     await press('Ouvrir'); await expect.poll(last).toEqual(['cover', 'open_cover', both]);
     await press('Arrêter'); await expect.poll(last).toEqual(['cover', 'stop_cover', both]);
     await press('Fermer'); await expect.poll(last).toEqual(['cover', 'close_cover', both]);
@@ -292,6 +293,7 @@ for (const [width, height] of [[1600, 900], [390, 844]] as const) {
     const music = nexus(page).getByRole('dialog', { name: 'Nexus Music' });
     await expect(music.locator('.track')).toContainText('Nuits d’été'); await expect(music.locator('.front')).toHaveCount(4); await expect(music.locator('.front').first().locator('.li')).toHaveCount(8);
     // The covers come first, the services last.
+    await expect(music.locator('.svc-rows')).toHaveCount(1);
     const tops = await music.locator('.front, .svc-rows').evaluateAll(list => list.map(el => el.getBoundingClientRect().top)); expect(tops).toHaveLength(5); expect([...tops].sort((a, b) => a - b)).toEqual(tops);
     await music.locator('.front', { hasText: 'Slow Tide' }).locator('.library-open').nth(1).click(); await expect.poll(() => page.evaluate(() => (window as unknown as { demo: { calls: object[] } }).demo.calls.at(-1))).toMatchObject({ music: 'play_now', data: { media: 'library://album/1' } });
     await music.getByRole('region', { name: 'Albums' }).getByRole('button', { name: 'Voir tout' }).click(); await expect(music.locator('.lib.grid .li')).toHaveCount(8);
@@ -300,6 +302,28 @@ for (const [width, height] of [[1600, 900], [390, 844]] as const) {
     // Closing comes back to the same room.
     await page.keyboard.press('Escape'); await expect(music).toHaveCount(0); await expect(inside.getByRole('heading', { name: 'Salon' })).toBeVisible();
     expect(errors).toEqual([]);
+  });
+}
+
+for (const [width, height] of [[390, 844], [320, 568]] as const) {
+  test(`on a phone the rest of the settings is slid up, at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible(); await twoLamps(page);
+    await viewer(page).locator('.room-marker[data-room="kitchen"] > button').first().evaluate(el => (el as HTMLElement).click());
+    const inside = nexus(page).locator('mp-nexus-room'), sheet = inside.locator('.under'), light = inside.getByRole('slider', { name: 'Lumière de la pièce' });
+    await expect(inside.locator('.fill')).toHaveCount(1); await expect(inside.locator('.peek')).not.toHaveCount(0);
+    const low = (await sheet.boundingBox())!.height; expect(low).toBeLessThan(200);
+    const slide = async (target: typeof light, by: number) => { await page.waitForTimeout(500); const box = (await target.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 6 }); await page.mouse.up(); };
+    // Sliding up over the light opens the sheet and leaves the light alone; too short a slide opens nothing.
+    await slide(light, -24); await expect(inside.locator('.fill')).toHaveCount(1);
+    await slide(light, -110); await expect(inside.getByRole('button', { name: 'Moins de réglages' })).toHaveAttribute('aria-expanded', 'true');
+    expect(await inside.locator('.fill').count()).toBeGreaterThan(1); expect((await sheet.boundingBox())!.height).toBeGreaterThan(low);
+    await slide(inside.getByRole('button', { name: 'Moins de réglages' }), 110); await expect(inside.locator('.fill')).toHaveCount(1);
+    expect(await sent(page)).toEqual([]);
+    // The keyboard has the same way, and another room starts folded.
+    await inside.getByRole('button', { name: 'Plus de réglages' }).press('Enter'); await expect(inside.locator('.peek')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.keyboard.press('Escape'); await expect(inside).toHaveCount(0);
   });
 }
 
@@ -332,6 +356,7 @@ for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844]
     const [first, second] = (await sent(page)).map(c => Number(c.data.brightness_pct));
     expect(Math.abs(first! - 40)).toBeLessThanOrEqual(1); expect(Math.abs(second! - 20)).toBeLessThanOrEqual(1);
     // One lamp alone, then a touch puts the room out.
+    if (width < 600) await inside.getByRole('button', { name: 'Plus de réglages' }).click();
     await inside.getByRole('button', { name: 'Lampe par lampe' }).click();
     await inside.getByRole('slider', { name: 'Plan de travail' }).press('ArrowRight');
     await expect.poll(async () => (await sent(page)).at(-1)).toMatchObject({ service: 'turn_on', data: { entity_id: 'light.circuit_2' } });

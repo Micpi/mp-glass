@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.79.0 — Sur téléphone, la pièce d’abord
+
+- **L’essentiel.** En entrant dans une pièce sur téléphone, le menu ne montre plus que son nom, sa lumière et une ligne sur le reste : température, volets, musique. La pièce occupe la place gagnée.
+- **Glisser pour le reste.** Glisser le menu vers le haut ouvre tous les réglages, y compris « Lampe par lampe » ; glisser son en-tête vers le bas les range. Toucher la poignée ou une information de la ligne fait de même.
+- **Pas de geste perdu.** Glisser vers le haut en partant de la lumière ne l’allume ni ne l’éteint, et la touche qui suit un glissement est bien prise.
+- **Petits téléphones.** En portrait, un écran de moins de 620 points de haut reçoit le même menu en bas, au lieu d’une colonne sur la pièce.
+- **Limites.** Une pièce à un seul type de réglage montre tout, sans poignée. Tablette, ordinateur et téléphone couché ne changent pas.
+- **Validation.** Essayé au toucher simulé sur la maison de démonstration, en 390 × 844, 360 × 640 et 320 × 568. Pas encore essayé sur un vrai téléphone.
+
 ## 0.78.0 — Nexus Music, les pochettes d’abord
 
 - **Grandes pochettes.** Nexus Music s’ouvre sur les albums en grand, puis les playlists, les artistes et les radios, une ligne chacun. Toucher une pochette lance la lecture ; « Voir tout » ouvre l’étagère entière.

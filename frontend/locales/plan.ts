@@ -10,6 +10,8 @@ export const PLAN = {
   'Lumière de la pièce': ['Room light', 'Свет в комнате'],
   'Lumière': ['Light', 'Свет'],
   '{on} sur {total}': ['{on} of {total}', '{on} из {total}'],
+  'Plus de réglages': ['More settings', 'Больше настроек'],
+  'Moins de réglages': ['Fewer settings', 'Меньше настроек'],
   'Lampe par lampe': ['Lamp by lamp', 'По отдельности'],
   'Volet par volet': ['Cover by cover', 'По отдельности'],
   'Ouverture des volets': ['Cover position', 'Положение штор'],

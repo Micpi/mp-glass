@@ -28,7 +28,9 @@ export class MPNexusRoom extends LitElement {
     svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.wires path{fill:none;stroke:#bfe3ff;stroke-width:1.2;opacity:.8}.wires circle{fill:#e8f6ff;filter:drop-shadow(0 0 5px #8fd0ff)}
     .col{position:absolute;width:var(--col,258px);display:grid;gap:36px;align-content:start}.col>*{pointer-events:auto;animation:in .5s .25s cubic-bezier(.2,.8,.2,1) both}@keyframes in{from{opacity:0;transform:translateY(10px)}}
     :host([place=sides]) .one{left:var(--edge,24px);top:calc(var(--top,154px) + 26px)}:host([place=sides]) .two{right:var(--edge-right,96px);top:calc(var(--top,154px) + 58px)}
-    :host([place=sides])::before{content:"";position:absolute;left:calc(var(--edge,24px) - 190px);top:90px;width:640px;height:640px;background:radial-gradient(closest-side,rgba(3,12,22,.6),rgba(3,12,22,.3) 60%,transparent)}
+    :host([place=sides])::before,:host([place=sides])::after{content:"";position:absolute;left:calc(var(--edge,24px) - 190px);top:90px;width:640px;height:640px;background:radial-gradient(closest-side,rgba(3,12,22,.6),rgba(3,12,22,.3) 60%,transparent)}
+    /* The photo is often lit on this side: its light goes down behind the settings and the buttons, without an edge. */
+    :host([place=sides])::after{left:auto;right:calc(var(--edge-right,96px) - 300px);top:-60px;width:820px;height:760px;background:radial-gradient(closest-side,rgba(3,12,22,.8),rgba(3,12,22,.62) 45%,rgba(3,12,22,.25) 76%,transparent);z-index:-1}
     :host([place=sides]) .col{max-height:calc(100% - var(--top,154px) - 190px);overflow-y:auto;scrollbar-width:none}:host([place=sides]) .one{max-height:calc(100% - var(--top,154px) - 40px);gap:28px}
     h2{margin:0;font:400 36px/1.05 var(--mp-serif,Georgia,serif);text-shadow:0 1px 14px rgba(0,8,18,.8)}
     .who{margin:6px 0 0;color:#dbe7f2;font-size:15px;text-shadow:0 1px 8px rgba(0,8,18,.9)}

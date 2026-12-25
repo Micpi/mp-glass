@@ -59,7 +59,7 @@ export interface SceneFurniture { room:string; kind:FurnitureKind; at:Point; rot
 export interface SceneLevel { floor:SpatialFloor; segments:WallSegment[]; openings?:SceneOpening[]; media?:SceneMedia[]; laundry?:SceneLaundry[]; furniture?:SceneFurniture[] }
 /** A door or window open (its contact sensor says so), and how much of it each cover hides, 0 open to 1 closed, undefined unknown. */
 export interface OpeningState { open:boolean; covers:Record<string,number|undefined> }
-export interface MediaState { on:boolean; playing:boolean }
+export interface MediaState { on:boolean; playing:boolean; /** The picture of what plays, one a canvas may read. */ art?:string }
 export interface LaundryState { running:boolean }
 interface RoomParts { floor:string; surface:T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>; glow:T.Mesh<T.ShapeGeometry,T.ShaderMaterial>; anchor:T.Vector3; radius:number; outline:SpatialFloor['rooms'][number]; ceiling:number; bulbs:T.Sprite[]; light?:RoomLight }
 /** A device tracked near a receiver, and the room it stands in; `slot` of `count` devices sharing that room. */
@@ -70,7 +70,7 @@ interface WallParts { floor:string; rooms:string[]; mesh:T.Mesh<T.BufferGeometry
 interface Leaf { pivot:T.Group; sign:number }
 interface CoverParts { group:T.Group; style:CoverStyle; fill:T.MeshBasicMaterial; lines:T.LineBasicMaterial }
 interface OpeningParts { room:string; opening:SceneOpening; frame:T.LineBasicMaterial; leaves:Leaf[]; covers:Map<string,CoverParts>; bottom:number; top:number; swing:number }
-interface MediaParts { room:string; kind:MediaKind; screen:T.MeshBasicMaterial; frame:T.LineBasicMaterial; glow?:T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>; rings?:T.Group }
+interface MediaParts { room:string; kind:MediaKind; screen:T.MeshBasicMaterial; frame:T.LineBasicMaterial; glow?:T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>; rings?:T.Group; /** What it plays, in the hologram: its picture and the colour it gives the room. */ art?:string; picture?:T.CanvasTexture; tint?:T.Color; playing?:boolean }
 interface LaundryParts { room:string; root:T.Group; drum:T.Group; lamp:T.MeshBasicMaterial; running:boolean }
 /** Colours of what the walls hold: frames, glass, door leaves, and each kind of cover. */
 const FRAME=0xe3f3ff,OPEN_FRAME=0x8ff0c8,GLASS=0xaee2ff,LEAF=0x8fb8d8,SHUTTER=0xd4e6f6,BLIND=0xe8eef4,CURTAIN=0xf3dcc0,PLAYING=0x7fd0ff;
@@ -92,8 +92,24 @@ const UP=new T.Vector3(0,1,0);
 const WHITE=new T.Color('#fff');
 /** The time the light of a lamp takes to reach the walls, in seconds. */
 const SPREAD=1.05;
+/** A picture fitted on a screen, over its own blur, and the colour it gives around it; nothing when the page may not read it. */
+function pictureOf(image:HTMLImageElement):{texture:T.CanvasTexture;tint:T.Color}|undefined{
+  try{
+    const canvas=document.createElement('canvas');canvas.width=448;canvas.height=256;
+    const context=canvas.getContext('2d',{willReadFrequently:true}),w=image.naturalWidth||1,h=image.naturalHeight||1;if(!context)return undefined;
+    const lay=(scale:number)=>context.drawImage(image,(448-w*scale)/2,(256-h*scale)/2,w*scale,h*scale);
+    const tiny=document.createElement('canvas');tiny.width=16;tiny.height=9;tiny.getContext('2d')!.drawImage(image,0,h*.22,w,h*.56,0,0,16,9);
+    const {data}=tiny.getContext('2d')!.getImageData(0,0,16,9),sum=[0,0,0];let weight=.001;
+    // Vivid points count more than grey ones, so the light of a dark cover still has a colour.
+    for(let i=0;i<data.length;i+=4){const [r,g,b]=[data[i]!,data[i+1]!,data[i+2]!],top=Math.max(r,g,b),k=.05+(top-Math.min(r,g,b))/255;sum[0]!+=r*k;sum[1]!+=g*k;sum[2]!+=b*k;weight+=k;}
+    const [r,g,b]=sum.map(v=>v/weight) as [number,number,number],lift=235/Math.max(40,r,g,b),tint=new T.Color().setRGB(Math.min(1,r*lift/255),Math.min(1,g*lift/255),Math.min(1,b*lift/255),T.SRGBColorSpace);
+    context.imageSmoothingQuality='high';context.drawImage(tiny,0,0,448,256);context.fillStyle='rgba(4,12,22,.35)';context.fillRect(0,0,448,256);
+    lay(w/h>1.4?Math.max(448/w,256/h):Math.min(448/w,256/h));
+    const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;return {texture,tint};
+  }catch{return undefined;}
+}
 /** The light of a room as it is drawn, on its way to what is asked. */
-interface RoomLight {color:string;strength:number;on:number;lamps:{level:number;on:number;spread:number}[]}
+interface RoomLight {color:string;strength:number;on:number;lamps:{level:number;on:number;spread:number;color:T.Color}[]}
 const LIGHT={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;
 
 /** How long the ring of a scene takes to cross the house, then how long a room it reached stays lit. */
@@ -440,6 +456,7 @@ export class SpatialScene {
   private clear() {
     cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;
     this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
+    for(const parts of this.mediaParts.values()){parts.art=undefined;parts.picture?.dispose();}
     this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
   }
   /** Soft light pool under the house so it does not float over the background. */
@@ -549,7 +566,7 @@ export class SpatialScene {
     }
   }
   /** Redraws a cover hiding `closed` of its opening: a shutter or a blind comes down from the top, curtains close in from both sides. */
-  private drawCover(parts:OpeningParts,cover:CoverParts,closed:number|undefined){this.hangCover(parts,cover,closed);this.fading(cover.group,[parts.room]);}
+  private drawCover(parts:OpeningParts,cover:CoverParts,closed:number|undefined){this.hangCover(parts,cover,closed);this.fading(cover.group,[parts.room],1);}
   private hangCover(parts:OpeningParts,cover:CoverParts,closed:number|undefined){
     const old=new Set(cover.group.children);this.surfaces=this.surfaces.filter(object=>!old.has(object));this.solids=this.solids.filter(object=>!old.has(object));
     const register=(mesh:T.Mesh)=>this.fixture(mesh,String(cover.group.userData.fixtureKey),String(cover.group.userData.roomId),String(cover.group.userData.floorId),cover.group.userData.entityId as string|undefined);
@@ -577,6 +594,25 @@ export class SpatialScene {
     slats.push([-x,low,0],[x,low,0],[-x,low,0],[-x,top,0],[x,low,0],[x,top,0]);
     cover.group.add(strokes(slats,cover.lines));
   }
+  /** The light of the lamps on the walls of their room, brightest where a bulb hangs near. It follows the glow of the floor, whose uniforms it shares. */
+  private addWash(group:T.Group,floor:SpatialFloor,room:SpatialFloor['rooms'][number],glow:RoomParts['glow']){
+    const points=room.polygon,height=floor.height,at:number[]=[];
+    points.forEach((a,i)=>{const b=points[(i+1)%points.length]!;at.push(a[0],0,a[1],b[0],0,b[1],b[0],height,b[1],a[0],0,a[1],b[0],height,b[1],a[0],height,a[1]);});
+    const {strength,lampCount,lamps,levels,spreads,reach,tints}=glow.material.uniforms;
+    const wash=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(at,3)),new T.ShaderMaterial({
+      ...LIGHT,side:T.DoubleSide,forceSinglePass:true,defines:{MAX_LAMPS},
+      uniforms:{strength:strength!,lampCount:lampCount!,lamps:lamps!,levels:levels!,spreads:spreads!,reach:reach!,tints:tints!,top:{value:height*.9}},
+      vertexShader:'varying vec3 spot;void main(){spot=vec3(position.x,position.y,-position.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:`varying vec3 spot;uniform float strength,reach,top;uniform int lampCount;uniform vec2 lamps[MAX_LAMPS];uniform float levels[MAX_LAMPS];uniform float spreads[MAX_LAMPS];uniform vec3 tints[MAX_LAMPS];
+        void main(){vec3 c=vec3(0.);
+          for(int i=0;i<MAX_LAMPS;i++){if(i>=lampCount)break;float flat_=length(spot.xz-lamps[i]),drop=spot.y-top,d2=flat_*flat_+drop*drop;
+            c+=tints[i]*levels[i]*(1.-smoothstep(spreads[i]*reach-1.3,spreads[i]*reach,flat_))*(.34*exp(-d2*.42)+.3*exp(-d2*1.7));}
+          gl_FragColor=vec4(c*min(1.,strength*1.5),1.);}`,
+    }));
+    wash.position.y=floor.elevation;wash.renderOrder=2;wash.raycast=()=>undefined;
+    // Without a lamp lit there is nothing to draw.
+    group.add(wash);glow.userData.wash=wash;this.fading(wash,[room.id]);
+  }
   /** A television on its foot, turned towards the room, or a speaker standing on the floor; lit while on, glowing while playing. */
   private addMedia(group:T.Group,floor:SpatialFloor,media:SceneMedia){
     const holder=new T.Group();holder.position.set(media.at[0],floor.elevation,media.at[1]);holder.rotation.y=Math.atan2(media.facing[0],media.facing[1]);group.add(holder);
@@ -597,6 +633,8 @@ export class SpatialScene {
       for(const [inner,opacity] of [[.3,.5],[.55,.28]] as const){const ring=new T.Mesh(new T.RingGeometry(inner,inner+.035,40),new T.MeshBasicMaterial({color:PLAYING,transparent:true,opacity,side:T.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;rings.add(ring);}
       parts.rings=rings;
     }
+    // In the hologram the light of the floor stays behind the player instead of washing its picture out.
+    if(this.hologram)holder.traverse(object=>{if(object!==parts.glow&&object.parent!==parts.rings)object.renderOrder=3;});
     this.mediaParts.set(media.key,parts);
   }
   /** A compact front-loading washer: enamel cabinet, dark porthole and a fabric marker rotating inside its drum. */
@@ -770,9 +808,59 @@ export class SpatialScene {
       parts.frame.color.setHex(playing?0xf1fbff:FRAME);parts.frame.opacity=on?.95:.55;
       if(parts.glow)parts.glow.material.opacity=playing?.4:0;
       if(parts.rings)parts.rings.visible=playing;
+      parts.playing=playing;if(this.hologram)this.showPicture(parts,playing?state?.art:undefined);
     }
     for(const [key,parts] of this.laundryParts){parts.running=!!this.laundryStates.get(key)?.running;parts.lamp.color.setHex(parts.running?0x7aefd0:0x8aa5a3);}
-    this.scheduleLaundry();
+    this.scheduleLaundry();this.scheduleFlow();
+  }
+  /** The picture of what plays stands on the screen, and its colour lights the floor around the player. */
+  private showPicture(parts:MediaParts,art?:string){
+    const {screen}=parts;
+    const dress=()=>{
+      const tint=parts.tint??new T.Color(PLAYING);
+      if(parts.kind==='tv'){
+        const map=parts.playing?parts.picture??this.idlePicture():null;if(screen.map!==map){screen.map=map??null;screen.needsUpdate=true;}
+        if(map){screen.color.setHex(0xffffff);screen.opacity=1;}
+        if(parts.glow){parts.glow.material.setValues(LIGHT);parts.glow.material.color.copy(tint);parts.glow.material.opacity=parts.playing?.55:0;}
+      }else if(parts.playing)screen.color.copy(tint).multiplyScalar(.42);
+      parts.rings?.children.forEach((ring,i)=>{const material=(ring as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material;material.color.copy(tint).lerp(WHITE,.25);material.opacity=i?.28:.5;ring.scale.setScalar(1);});
+    };
+    if(parts.art!==art){
+      parts.art=art;
+      const drop=()=>{const old=parts.picture;parts.picture=undefined;parts.tint=undefined;return old;};
+      if(!art)drop()?.dispose();
+      else{
+        const image=new Image();if(/^https?:/.test(art))image.crossOrigin='anonymous';
+        image.onload=()=>{
+          if(parts.art!==art||![...this.mediaParts.values()].includes(parts))return;
+          const read=pictureOf(image);drop()?.dispose();if(read){parts.picture=read.texture;parts.tint=read.tint;}
+          dress();this.render();
+        };
+        // A picture this page may not read: the player keeps its own light.
+        image.onerror=()=>{if(parts.art!==art)return;drop()?.dispose();dress();this.render();};
+        image.src=art;
+      }
+    }
+    dress();
+  }
+  /** What a screen shows while it plays something without a picture. */
+  private idlePicture(){
+    if(!this.idle){
+      const canvas=document.createElement('canvas');canvas.width=64;canvas.height=36;const context=canvas.getContext('2d');if(!context)return undefined;
+      const sky=context.createLinearGradient(0,0,64,36);sky.addColorStop(0,'#7fd0ff');sky.addColorStop(.55,'#3f63d8');sky.addColorStop(1,'#7a4bd0');context.fillStyle=sky;context.fillRect(0,0,64,36);
+      this.idle=new T.CanvasTexture(canvas);this.idle.colorSpace=T.SRGBColorSpace;
+    }
+    return this.idle;
+  }
+  private idle?:T.CanvasTexture;
+  /** The players of the room looked at from inside live: the light of the screen wavers, waves leave the speaker. */
+  private playersMove(now:number){
+    const t=now/1000;
+    for(const parts of this.mediaParts.values()){
+      if(!parts.playing||parts.room!==this.inner)continue;
+      if(parts.glow)parts.glow.material.opacity=.5+.08*Math.sin(t*1.7)+.06*Math.sin(t*4.3+1)+.03*Math.sin(t*9.1);
+      parts.rings?.children.forEach((ring,i)=>{const u=(t*.38+i*.5)%1;ring.scale.setScalar(.6+u*(i?1.6:2.9));(ring as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material.opacity=.6*Math.min(1,u*6)*(1-u)**1.4;});
+    }
   }
   private addLevel({floor,segments:walls,openings=[],media=[],laundry=[],furniture=[]}:SceneLevel,stacked:boolean) {
     const group=new T.Group();this.group.add(group);
@@ -781,7 +869,7 @@ export class SpatialScene {
     if(!stacked){
       // Fixtures share the plan's metre scale and floor elevation; compressing their height distorts every proportion.
       // What stands in a room is known by it, to be put away while another one is looked at from inside.
-      const within=(room:string,add:()=>void)=>{const from=group.children.length;add();for(const object of group.children.slice(from))this.fading(object,[room]);};
+      const within=(room:string,add:()=>void)=>{const from=group.children.length;add();for(const object of group.children.slice(from))this.fading(object,[room],1);};
       for(const opening of openings)within(opening.room,()=>this.addOpening(group,floor,opening));
       for(const item of media)within(item.room,()=>this.addMedia(group,floor,item));
       for(const item of laundry)within(item.room,()=>this.addLaundry(group,floor,item));
@@ -807,7 +895,7 @@ export class SpatialScene {
       const glow=new T.Mesh(surface.geometry.clone(),new T.ShaderMaterial({
         transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
         defines:{POINT_COUNT:room.polygon.length,...(this.hologram?{HOLOGRAM:1,MAX_LAMPS}:{})},
-        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{reach:{value:1},spreads:{value:new Array<number>(MAX_LAMPS).fill(1)},flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0},wave:{value:0},waveTint:{value:new T.Color('#ffd9a0')},lampCount:{value:0},lamps:{value:Array.from({length:MAX_LAMPS},()=>new T.Vector2())},levels:{value:new Array<number>(MAX_LAMPS).fill(0)}}:{})},
+        uniforms:{tint:{value:new T.Color('#ffd080')},strength:{value:0},center:{value:new T.Vector2(center.x,-center.y)},extent:{value:new T.Vector2(Math.max(size.x,.01),Math.max(size.y,.01))},boundary:{value:room.polygon.map(p=>new T.Vector2(p[0],-p[1]))},feather:{value:Math.max(.01,Math.min(size.x,size.y)*.16)},...(this.hologram?{tints:{value:Array.from({length:MAX_LAMPS},()=>new T.Color('#ffd080'))},reach:{value:1},spreads:{value:new Array<number>(MAX_LAMPS).fill(1)},flow:{value:0},flowTint:{value:new T.Color('#ff8b5f')},clock:{value:0},wave:{value:0},waveTint:{value:new T.Color('#ffd9a0')},lampCount:{value:0},lamps:{value:Array.from({length:MAX_LAMPS},()=>new T.Vector2())},levels:{value:new Array<number>(MAX_LAMPS).fill(0)}}:{})},
         vertexShader:'varying vec2 spot; void main(){spot=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader:`
           varying vec2 spot;
@@ -828,6 +916,7 @@ export class SpatialScene {
           uniform float levels[MAX_LAMPS];
           uniform float spreads[MAX_LAMPS];
           uniform float reach;
+          uniform vec3 tints[MAX_LAMPS];
           #endif
           void main(){
             float wallDistance=1000.;
@@ -848,15 +937,17 @@ export class SpatialScene {
             #ifdef HOLOGRAM
             float front=0.;
             if(lampCount>0){
-              // Each lamp lights around itself, up to the walls.
-              float sum=0.;
+              // Each lamp lights around itself in its own colour: a clear heart, a pool, and what is left up to the walls.
+              float sum=0.,heart=0.;vec3 mixed=vec3(0.);
               for(int i=0;i<MAX_LAMPS;i++){if(i>=lampCount)break;float d=length(spot-lamps[i]),far=spreads[i]*reach,edge=(d-far+.25)/.2;
-                sum+=(.62*exp(-d*d*.34)+.7*exp(-d*d*2.6))*levels[i]*(1.-smoothstep(far-1.3,far,d));
+                float reached=levels[i]*(1.-smoothstep(far-1.3,far,d)),near=exp(-d*d*5.),part=(.2*exp(-d*d*.22)+.46*exp(-d*d*1.1)+.55*near)*reached;
+                sum+=part;mixed+=tints[i]*part;heart+=near*reached;
                 // The bright line of the light on its way to the walls.
                 front=max(front,levels[i]*(1.-spreads[i])*exp(-edge*edge));
               }
-              alpha=(1.-exp(-sum*1.3))*mix(.3,1.,smoothstep(0.,.28,wallDistance))*min(1.,strength*1.5);
-              lightColor=mix(tint*tint,tint,.45);
+              alpha=(1.-exp(-sum*1.25))*mix(.35,1.,smoothstep(0.,.5,wallDistance))*min(1.,strength*1.5);
+              vec3 own=mixed/max(sum,.0001);
+              lightColor=mix(mix(own*own,own,.4),mix(own,vec3(1.),.5),min(1.,heart*.6));
             }
             // Heat and cool air come in along the walls, in slow bands that thin out towards the middle.
             float along=abs(flow);
@@ -873,6 +964,7 @@ export class SpatialScene {
         `,
       }));
       if(this.hologram)glow.material.setValues(LIGHT);
+      if(this.hologram&&this.walls)this.addWash(group,floor,room,glow);
       glow.rotation.x=-Math.PI/2;glow.position.y=floor.elevation+.008;glow.renderOrder=1;group.add(glow);
       this.rooms.set(room.id,{floor:floor.id,surface,glow,anchor:new T.Vector3(center.x,floor.elevation+.2,center.y),radius:Math.max(size.length()/2,1),outline:room,ceiling:floor.elevation+(this.walls?floor.height*.9:.35),bulbs:[]});
       this.fading(surface,[room.id],.8);this.fading(glow,[room.id],.9);
@@ -948,15 +1040,17 @@ export class SpatialScene {
     for(const [id,parts] of this.rooms){
       const {floor,surface,glow}=parts,state=ambient.get(id),picked=id===selected,muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
       const goal=state?.strength??0,goals=this.hologram?(state?.lamps??[]).slice(0,MAX_LAMPS):[],before=parts.light;
+      const tone=(i:number)=>new T.Color(state?.tints?.[i]??state?.color??'#ffd080');
       let light:RoomLight;
       // Only a lamp seen dark a moment ago runs out: the first look, another layer or a quiet page show the light as it is.
-      if(!before||!goals.length||before.lamps.length!==goals.length||this.still)light={color:state?.color??'#ffd080',strength:goal,on:goal?1:0,lamps:goals.map(lamp=>({level:lamp,on:lamp?1:0,spread:1}))};
+      if(!before||!goals.length||before.lamps.length!==goals.length||this.still)light={color:state?.color??'#ffd080',strength:goal,on:goal?1:0,lamps:goals.map((lamp,i)=>({level:lamp,on:lamp?1:0,spread:1,color:tone(i)}))};
       else{
         light=before;if(goal)light.color=state!.color;
         light.strength=ease(light.strength,goal);light.on=ease(light.on,goal?1:0);
         light.lamps.forEach((lamp,i)=>{
           const to=goals[i]!;
-          if(to>.01&&lamp.level<.01)lamp.spread=0;
+          // A lamp going out keeps its colour; one that changes slides to the new one.
+          if(to>.01){const next=tone(i);if(lamp.level<.01){lamp.spread=0;lamp.color.copy(next);}else{lamp.color.lerp(next,1-Math.exp(-dt*7));if(Math.abs(lamp.color.r-next.r)+Math.abs(lamp.color.g-next.g)+Math.abs(lamp.color.b-next.b)<.01)lamp.color.copy(next);else moving=true;}}
           lamp.level=ease(lamp.level,to);lamp.on=ease(lamp.on,to?1:0);
           if(lamp.spread<1){lamp.spread=Math.min(1,lamp.spread+dt/SPREAD);if(lamp.spread<1)moving=true;}
         });
@@ -994,22 +1088,23 @@ export class SpatialScene {
       spots.forEach(([x,z],i)=>(uniforms.lamps!.value as T.Vector2[])[i]!.set(x,-z));
       uniforms.reach!.value=1.3+Math.max(0,...spots.flatMap(([x,z])=>parts.outline.polygon.map(p=>Math.hypot(p[0]-x,p[1]-z))));
     }
-    const most=Math.max(.01,...lamps.map(lamp=>lamp.level)),color=new T.Color(light.color);
+    const most=Math.max(.01,...lamps.map(lamp=>lamp.level));
     lamps.forEach((lamp,i)=>{
       (uniforms.levels!.value as number[])[i]=lamp.level/most;
+      (uniforms.tints!.value as T.Color[])[i]!.copy(lamp.color);
       (uniforms.spreads!.value as number[])[i]=1-(1-lamp.spread)**2.2;
       const bulb=parts.bulbs[i]!,{on}=lamp;
-      bulb.material.color.set('#ffd9a0').lerp(color,light.on).lerp(WHITE,.45*on);
+      bulb.material.color.set('#ffd9a0').lerp(lamp.color,on).lerp(WHITE,.45*on);
       bulb.material.opacity=T.MathUtils.lerp(.1,.55+.45*lamp.level,on)*(muted?.4:1);
       // The bulb flares as it lights, then settles.
       bulb.scale.setScalar(.2+.22*on+.5*lamp.level+.5*on*(1-lamp.spread)**2);
     });
   }
   /** A room without light, heat nor a scene passing has nothing to draw over its floor. */
-  private dress(glow:RoomParts['glow']){const {strength,flow,wave}=glow.material.uniforms;glow.visible=!!(strength?.value||flow?.value||wave?.value);}
+  private dress(glow:RoomParts['glow']){const {strength,flow,wave}=glow.material.uniforms;const wash=glow.userData.wash as T.Object3D|undefined;if(wash)wash.visible=!!(strength?.value&&glow.material.uniforms.lampCount?.value);glow.visible=!!(strength?.value||flow?.value||wave?.value);}
   setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;this.scheduleFlow();}}
   /** The air moves only while a room of the hologram is heated or cooled, some twenty times a second. */
-  private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&[...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value);}
+  private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&([...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value)||!!this.inner&&[...this.mediaParts.values()].some(p=>p.playing&&p.room===this.inner));}
   private scheduleFlow(){
     if(!this.flowing){cancelAnimationFrame(this.flowFrame);this.flowFrame=0;}
     else if(!this.flowFrame)this.flowFrame=requestAnimationFrame(this.moveFlow);
@@ -1020,6 +1115,7 @@ export class SpatialScene {
     if(now-this.flowAt>=48){
       this.flowAt=now;
       for(const {glow} of this.rooms.values())glow.material.uniforms.clock!.value=now/1000%(Math.PI*2/1.6*1000);
+      this.playersMove(now);
       // The waves of the tracked devices already draw the scene as often.
       if(!this.beaconFrame)this.renderer.render(this.scene,this.camera);
     }
@@ -1229,6 +1325,6 @@ export class SpatialScene {
     for(const type of ['touchstart','touchmove','touchend','touchcancel'] as const)canvas.removeEventListener(type,this.touch);
     canvas.removeEventListener('keydown',this.key);canvas.removeEventListener('pointerdown',this.pointerDown);canvas.removeEventListener('pointerup',this.pointerUp);canvas.removeEventListener('pointermove',this.hoverCursor);canvas.removeEventListener('pointerleave',this.leave);
     for(const {root} of this.beacons.values())this.dropBeacon(root);
-    this.beacons.clear();this.clear();this.halo?.dispose();this.renderer.dispose();this.renderer.forceContextLoss();canvas.remove();
+    this.beacons.clear();this.clear();this.halo?.dispose();this.idle?.dispose();this.renderer.dispose();this.renderer.forceContextLoss();canvas.remove();
   }
 }

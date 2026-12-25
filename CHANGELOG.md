@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.77.0 — Des pièces vivantes
+
+- **Lumière nuancée.** Chaque lampe de l’hologramme a un cœur clair, une flaque de lumière, puis un reste qui s’éteint vers les murs, au lieu d’un aplat. Les murs de verre reçoivent aussi la lumière, plus forte près des ampoules.
+- **Vraies couleurs.** Une lampe réglée sur une couleur, un blanc chaud ou un blanc froid éclaire de cette couleur, et les murs prennent le mélange. Changer de couleur glisse de l’une à l’autre.
+- **Télévision.** Son écran montre l’image de ce qui passe et en éclaire le sol. Sans image, ou si elle est illisible depuis la page, elle montre un dégradé.
+- **Enceinte.** Des ondes la quittent quand elle joue, à la couleur de la pochette. L’écran et les ondes ne bougent que dans la pièce regardée, une vingtaine de fois par seconde ; rien en mouvement réduit.
+- **Lisibilité.** Dans une pièce, la photo s’assombrit doucement derrière les réglages de droite. Les noms, volets et objets des autres pièces disparaissent.
+- **Limites.** La télévision et l’enceinte doivent être placées dans le plan. Une lampe qui ne donne ni couleur ni température garde la couleur du plan.
+- **Validation.** Regardé sur la maison de démonstration, de nuit et de jour, sur ordinateur et téléphone. Pas encore vu sur une maison réelle ; fluidité non mesurée sur une tablette.
+
 ## 0.76.0 — La lumière se répand, les volets et la musique se commandent dans la pièce
 
 - **Allumage.** Dans l’hologramme, une lampe qu’on allume brille à son ampoule, puis sa lumière court jusqu’aux murs, avec un front lumineux ; les murs prennent sa teinte quand elle les atteint. Elle s’éteint en douceur. Chaque lampe a son propre départ, d’où que vienne la commande. Rien ne bouge à l’ouverture de la page, ni en mouvement réduit.

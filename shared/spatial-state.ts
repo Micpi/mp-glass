@@ -7,7 +7,7 @@ import { isLaundryEntity, laundryIsRunning } from './laundry';
 /** What the plan shows in its rooms: lights on, temperature, doors, windows and shutters open, televisions and speakers playing. */
 export type PlanMode='lights'|'climate'|'openings'|'media'|'laundry';
 /** `flow`: heat (above 0) or cool air (below 0) being delivered now, in the colour `flowColor`; only the hologram shows it. */
-export interface RoomAmbient { color:string; strength:number; flow?:number; flowColor?:string; /** Each lamp of the room in the hologram, from 0 (off) to 1. */ lamps?:number[] }
+export interface RoomAmbient { color:string; strength:number; flow?:number; flowColor?:string; /** Each lamp of the room in the hologram, from 0 (off) to 1. */ lamps?:number[]; /** The colour of each of them, when one at least tells its own. */ tints?:string[] }
 export const finite=(value:unknown):number|undefined=>typeof value==='number'&&Number.isFinite(value)?value:typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value))?Number(value):undefined;
 export const coverFeatures={open_cover:1,close_cover:2,set_cover_position:4,stop_cover:8,set_cover_tilt_position:128} as const;
 export type CoverAction=keyof typeof coverFeatures;
@@ -177,6 +177,20 @@ export function roomFlow(room:SpatialRoom,states:Record<string,HAState>):-1|0|1{
   return heats===cools?0:heats?1:-1;
 }
 /** What a room shows in the hologram: temperatures without steps, heat and cool air as they come, and every lamp counting in the light. */
+const hexOf=(rgb:readonly number[])=>`#${rgb.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('')}`;
+const rgbOf=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+const between=(a:string,b:string,t:number)=>hexOf(rgbOf(a).map((v,i)=>v+(rgbOf(b)[i]!-v)*t));
+/** The colour a lamp gives: its own when it is set to one, its white from candle to daylight, else the colour of the lights of the plan. */
+export function lampTint(state:HAState|undefined,base:string):string{
+  const a=state?.attributes??{},mode=String(a.color_mode??''),rgb=Array.isArray(a.rgb_color)?a.rgb_color.map(Number):[],kelvin=finite(a.color_temp_kelvin);
+  if(!['color_temp','white','brightness','onoff'].includes(mode)&&rgb.length===3&&rgb.every(Number.isFinite)){
+    const top=Math.max(...rgb),low=Math.min(...rgb);
+    if(top>0&&(top-low)/top>.22&&(mode||kelvin===undefined))return hexOf(rgb.map(v=>v/top*255));
+  }
+  if(kelvin===undefined)return base;
+  if(kelvin<=2700)return between('#ffb35c',base,Math.max(0,(kelvin-1900)/800));
+  return kelvin<=4200?between(base,'#fff0dc',(kelvin-2700)/1500):between('#fff0dc','#cfe2ff',Math.min(1,(kelvin-4200)/2300));
+}
 export function hologramAmbient(room:SpatialRoom,states:Record<string,HAState>,mode:PlanMode,unit='°C',laundryActive?:boolean,palette:PlanPalette=DEFAULT_PALETTE):RoomAmbient{
   const ambient=roomAmbient(room,states,mode,unit,laundryActive,palette);
   if(mode==='climate'&&!isSaunaRoom(room,states)){
@@ -190,7 +204,10 @@ export function hologramAmbient(room:SpatialRoom,states:Record<string,HAState>,m
     if(!ambient.strength)return each.length?{...ambient,lamps:each}:ambient;
     const lamps=(room.entityIds??[]).filter(id=>id.startsWith('light.')&&available(states[id])).map(id=>states[id]!);
     const level=lamps.reduce((sum,s)=>sum+(s.state==='on'?(brightnessPercent(s.attributes.brightness)??100)/100:0),0)/Math.max(1,lamps.length);
-    return {...ambient,strength:(.2+.6*level)*palette.glow,lamps:each};
+    const tints=single.map(id=>lampTint(states[id],ambient.color)),own=tints.some(tint=>tint!==ambient.color),sum=each.reduce((a,b)=>a+b,0);
+    // The walls take the light of the lamps together.
+    const color=own&&sum?hexOf([0,1,2].map(i=>each.reduce((total,lamp,k)=>total+rgbOf(tints[k]!)[i]!*lamp,0)/sum)):ambient.color;
+    return {...ambient,color,strength:(.2+.6*level)*palette.glow,lamps:each,...(own?{tints}:{})};
   }
   return ambient;
 }

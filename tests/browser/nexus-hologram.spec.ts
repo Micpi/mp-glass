@@ -235,6 +235,24 @@ test('the covers of a room move together or one by one, and the house turns to a
   expect(errors).toEqual([]);
 });
 
+test('the television shows what it plays and moves only while its room is looked at', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width: 1600, height: 900 }); await choose(page); await page.goto('/?spatial&v2');
+  await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+  type Scene = { flowFrame: number; mediaParts: Map<string, { kind: string; picture?: object; screen: { map?: object } }> };
+  const tv = () => viewer(page).evaluate(el => { const s = (el as unknown as { scene: Scene }).scene, p = [...s.mediaParts.values()].find(m => m.kind === 'tv')!; return { picture: !!p.picture, shown: !!p.screen.map, moving: !!s.flowFrame }; });
+  const play = (state: string, art?: string) => nexus(page).evaluate((el, { state, art }) => { const v = el as unknown as { hass: { states: Record<string, { state: string; attributes: object }> } }, st = { ...v.hass.states }, id = 'media_player.salon_tv'; for (const k in st) if (k.startsWith('climate.')) st[k] = { ...st[k]!, state: 'off', attributes: { ...st[k]!.attributes, hvac_action: 'off' } }; st[id] = { ...st[id]!, state, attributes: { ...st[id]!.attributes, entity_picture: art } }; v.hass = { ...v.hass, states: st }; }, { state, art });
+  await play('playing', 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="36"><rect width="64" height="36" fill="#c03020"/></svg>'));
+  await expect.poll(tv).toEqual({ picture: true, shown: true, moving: false });
+  await viewer(page).locator('.room-marker[data-room="living"] > button').first().click();
+  await expect.poll(tv).toEqual({ picture: true, shown: true, moving: true });
+  // The names of the other rooms are put away.
+  await expect(viewer(page).locator('.room-marker[data-room="kitchen"]')).toHaveCSS('opacity', '0');
+  await play('playing'); await expect.poll(tv).toEqual({ picture: false, shown: true, moving: true });
+  await play('off'); await expect.poll(tv).toEqual({ picture: false, shown: false, moving: false });
+  expect(errors).toEqual([]);
+});
+
 test('a lamp that lights runs out to the walls, and a room already lit is shown at once', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 }); await choose(page); await page.goto('/?spatial&v2');
   await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();

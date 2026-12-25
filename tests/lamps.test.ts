@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lampSpots, MAX_LAMPS } from '../frontend/spatial/lamps';
-import { hologramAmbient } from '../shared/spatial-state';
+import { hologramAmbient, lampTint } from '../shared/spatial-state';
 import type { HAState } from '../shared/models';
 import type { SpatialRoom } from '../shared/spatial';
 
@@ -28,5 +28,16 @@ describe('the lamps of a room in the hologram', () => {
     expect(hologramAmbient(room, all, 'lights').lamps).toEqual([expect.closeTo(.5, 1), 0]);
     expect(hologramAmbient(room, all, 'climate').lamps).toBeUndefined();
     expect(hologramAmbient(room, { ...all, 'light.a': state('light.a', false), 'light.tous': state('light.tous', false, { entity_id: ['light.a', 'light.b'] }) }, 'lights').lamps).toEqual([0, 0]);
+  });
+  it('gives each lamp its own colour, and the walls their mixture', () => {
+    const lamp = (attributes: Record<string, unknown>): HAState => ({ entity_id: 'light.x', state: 'on', attributes: { brightness: 255, ...attributes } }) as HAState, base = '#ffd080';
+    expect(lampTint(lamp({}), base)).toBe(base); expect(lampTint(undefined, base)).toBe(base);
+    expect(lampTint(lamp({ color_mode: 'color_temp', color_temp_kelvin: 2700, rgb_color: [255, 167, 87] }), base)).toBe(base);
+    expect(lampTint(lamp({ color_mode: 'color_temp', color_temp_kelvin: 6500 }), base)).toBe('#cfe2ff');
+    expect(lampTint(lamp({ color_mode: 'hs', rgb_color: [100, 0, 200] }), base)).toBe('#8000ff');
+    const room: SpatialRoom = { id: 'r', name: 'R', polygon: square, entityIds: ['light.a', 'light.b'] };
+    const ambient = hologramAmbient(room, { 'light.a': lamp({ color_mode: 'hs', rgb_color: [255, 0, 0] }), 'light.b': lamp({ color_mode: 'hs', rgb_color: [0, 0, 255] }) }, 'lights');
+    expect(ambient.tints).toEqual(['#ff0000', '#0000ff']); expect(ambient.color).toBe('#800080');
+    expect(hologramAmbient(room, { 'light.a': lamp({}), 'light.b': lamp({}) }, 'lights').tints).toBeUndefined();
   });
 });

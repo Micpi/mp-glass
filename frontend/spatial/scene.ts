@@ -104,6 +104,9 @@ export class SpatialScene {
   private controls: OrbitControls;
   private observer: ResizeObserver;
   private rooms = new Map<string,RoomParts>();
+  /** The room the stage frames instead of the whole house. */
+  private framed='';
+  private contents:{room:string;object:T.Object3D}[]=[];
   private surfaces: T.Object3D[] = [];
   private solids: T.Object3D[] = [];
   private wallParts: WallParts[] = [];
@@ -367,7 +370,7 @@ export class SpatialScene {
   private clear() {
     cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;
     this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
-    this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.styled='';this.fixtureKey='';
+    this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.contents=[];this.styled='';this.fixtureKey='';
   }
   /** Soft light pool under the house so it does not float over the background. */
   /** A white spot fading to nothing, tinted by each material that uses it. */
@@ -706,10 +709,12 @@ export class SpatialScene {
     // The house overview keeps only the floor plates and shallow walls. Fixtures return inside a floor.
     if(!stacked){
       // Fixtures share the plan's metre scale and floor elevation; compressing their height distorts every proportion.
-      for(const opening of openings)this.addOpening(group,floor,opening);
-      for(const item of media)this.addMedia(group,floor,item);
-      for(const item of laundry)this.addLaundry(group,floor,item);
-      this.addFurniture(group,floor,furniture);
+      // What stands in a room is known by it, to be put away while another one is looked at from inside.
+      const within=(room:string,add:()=>void)=>{const from=group.children.length;add();this.contents.push(...group.children.slice(from).map(object=>({room,object})));};
+      for(const opening of openings)within(opening.room,()=>this.addOpening(group,floor,opening));
+      for(const item of media)within(item.room,()=>this.addMedia(group,floor,item));
+      for(const item of laundry)within(item.room,()=>this.addLaundry(group,floor,item));
+      for(const room of new Set(furniture.map(item=>item.room)))within(room,()=>this.addFurniture(group,floor,furniture.filter(item=>item.room===room)));
     }
     if(stacked)this.addStack(group,floor);
   }
@@ -836,12 +841,16 @@ export class SpatialScene {
     for(const [id,{floor,surface,glow}] of this.rooms){
       const state=ambient.get(id),on=!!state?.strength,picked=id===selected,muted=!!selected&&!picked||!!level&&floor!==level;
       surface.material.color.set(on?state!.color:picked?this.colors.selected:this.colors.room);
-      surface.material.opacity=on?(picked?.16:muted?.07:.1):picked?.3:muted?.1:.18;
+      surface.material.opacity=on?(picked?.16:muted?.07:.1):picked?.3:muted?this.filling?.04:.1:.18;
       glow.material.uniforms.tint!.value.set(state?.color??'#ffd080');
       glow.material.uniforms.strength!.value=(state?.strength??0)*(muted?.65:1);
       const {flow,flowTint}=glow.material.uniforms;
       if(flow){flow.value=(state?.flow??0)*(muted?.65:1);if(state?.flowColor)flowTint!.value.set(state.flowColor);}
     }
+    // Inside a room of the full-page hologram the rest of the house is only a trace.
+    const trace=this.filling&&this.hologram&&!!selected;
+    for(const {room,object} of this.contents)object.visible=!trace||room===selected;
+    for(const beam of this.sunlit.children)if(beam.userData.room)beam.visible=!trace||beam.userData.room===selected;
     this.scheduleFlow();
     for(const {floor,rooms,mesh,lines,exterior} of this.wallParts){
       const picked=rooms.includes(selected),muted=!!selected&&!picked||!!level&&floor!==level;
@@ -850,11 +859,11 @@ export class SpatialScene {
       // In the hologram the walls of a lit room take some of its light.
       const lit=this.hologram&&!picked?rooms.map(id=>ambient.get(id)).find(state=>state?.strength):undefined;
       if(lit)lines.color.lerp(new T.Color(lit.color),.4);
-      lines.opacity=picked?1:muted?.35:exterior?.95:.6;
+      lines.opacity=picked?1:muted?trace?.14:.35:exterior?.95:.6;
     }
     for(const {room,frame} of this.openingParts.values()){
       const floor=this.rooms.get(room)?.floor,muted=!!selected&&room!==selected||!!level&&floor!==level;
-      frame.opacity=muted?.4:.95;
+      frame.opacity=muted?trace?.16:.4:.95;
     }
     return true;
   }
@@ -916,13 +925,18 @@ export class SpatialScene {
   /** Brings a room to the centre, closer when the camera is far away. */
   focus(id:string){
     const room=this.rooms.get(id);if(!room)return;
+    if(this.filling){this.framed=id;this.flyToFrame();return;}
     this.settled=false;
     const current=this.camera.position.distanceTo(this.controls.target);
     this.fly(room.anchor.clone().setY(room.anchor.y+.3),Math.min(current,Math.max(room.radius*3.6/Math.min(this.camera.aspect,1),3)*this.reach));
   }
   overview(){
+    this.framed='';
     if(!this.filling){this.fly(this.center.clone(),this.fit());return;}
-    // Where the house fills the stage from this side, reached in one flight.
+    this.flyToFrame();
+  }
+  /** Where the house, or the room picked, fills the stage from this side, reached in one flight. */
+  private flyToFrame(){
     this.stopTween();
     const from=this.camera.position.clone(),at=this.controls.target.clone();
     this.fillStage();
@@ -941,10 +955,24 @@ export class SpatialScene {
     this.controls.target.copy(level.center);this.camera.position.copy(level.center).addScaledVector(offset.clone().normalize(),this.span(level.radius));this.controls.update();
     this.fly(target,offset.length());
   }
+  /** The corners of a room, from its floor to the top of its walls. */
+  private cornersOf(id:string){
+    for(const {floor} of this.shownLevels){const room=floor.rooms.find(r=>r.id===id);if(room)return room.polygon.flatMap(([x,z])=>[new T.Vector3(x,floor.elevation,z),new T.Vector3(x,floor.elevation+(this.walls?floor.height:.1),z)]);}
+    return undefined;
+  }
+  /** Where the settings of a room act, in pixels of the stage: its light under the ceiling, its air near the floor, its first cover. */
+  spots(id:string){
+    const floor=this.shownLevels.find(l=>l.floor.rooms.some(r=>r.id===id))?.floor,room=floor?.rooms.find(r=>r.id===id),anchor=this.rooms.get(id)?.anchor;
+    if(!floor||!room||!anchor||this.stacked)return undefined;
+    const {clientWidth:w,clientHeight:h}=this.host,height=this.walls?floor.height:.1,at=(x:number,y:number,z:number)=>{const p=new T.Vector3(x,floor.elevation+y,z).project(this.camera);return {x:(p.x+1)*w/2,y:(1-p.y)*h/2};};
+    const corners=room.polygon.map(([x,z])=>at(anchor.x+(x-anchor.x)*.5,.05,anchor.z+(z-anchor.z)*.5)),opening=[...this.openingParts.values()].find(o=>o.room===id&&o.covers.size);
+    return {light:at(anchor.x,height*.8,anchor.z),heat:corners.reduce((a,b)=>b.x+b.y*.4>a.x+a.y*.4?b:a),
+      ...(opening?{cover:at(opening.opening.center[0],this.walls?opening.bottom+(opening.top-opening.bottom)*.6:.05,opening.opening.center[1])}:{})};
+  }
   /** Comes as near as the outline of the house allows within the bands kept free, and puts it in their middle. */
   private fillStage(){
-    const w=this.host.clientWidth,h=this.host.clientHeight;
-    if(!this.filling||!this.outline.length||!w||!h)return;
+    const w=this.host.clientWidth,h=this.host.clientHeight,outline=this.cornersOf(this.framed)??this.outline;
+    if(!this.filling||!outline.length||!w||!h)return;
     const k=Math.max(.4,(h-this.band.top-this.band.bottom)/h),wide=Math.max(.3,(w-this.taken)/(w*k)),slope=Math.tan(T.MathUtils.degToRad(this.camera.fov/2));
     const away=this.camera.position.clone().sub(this.controls.target).normalize(),target=this.center.clone(),right=new T.Vector3(),up=new T.Vector3(),point=new T.Vector3();
     let distance=this.fit();
@@ -952,7 +980,7 @@ export class SpatialScene {
     for(let i=0;i<14;i++){
       this.camera.position.copy(target).addScaledVector(away,distance);this.camera.lookAt(target);this.camera.updateMatrixWorld();this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
       let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
-      for(const corner of this.outline){point.copy(corner).applyMatrix4(this.camera.matrixWorldInverse);const depth=Math.max(.1,-point.z)*slope,x=point.x/depth/this.camera.aspect,y=point.y/depth;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+      for(const corner of outline){point.copy(corner).applyMatrix4(this.camera.matrixWorldInverse);const depth=Math.max(.1,-point.z)*slope,x=point.x/depth/this.camera.aspect,y=point.y/depth;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
       right.setFromMatrixColumn(this.camera.matrixWorld,0);up.setFromMatrixColumn(this.camera.matrixWorld,1);
       target.addScaledVector(right,(x0+x1)/2*distance*slope*this.camera.aspect).addScaledVector(up,(y0+y1)/2*distance*slope);
       distance=T.MathUtils.clamp(distance*Math.max((x1-x0)/2/wide,(y1-y0)/2),this.controls.minDistance,this.controls.maxDistance);
@@ -976,7 +1004,7 @@ export class SpatialScene {
       const room=floor.rooms.find(r=>r.id===o.room);if(o.kind==='door'||!room)continue;
       // A cover whose position is unknown lets no light through, rather than light nobody sees.
       const covers=o.covers.map(c=>this.openingStates.get(o.key)?.covers[c.id]??1);
-      for(const beam of sunBeam(sun,{...o,closed:Math.max(0,...covers)},room,floor.elevation))this.sunlit.add(beam);
+      for(const beam of sunBeam(sun,{...o,closed:Math.max(0,...covers)},room,floor.elevation)){beam.userData.room=o.room;beam.visible=!this.framed||this.framed===o.room;this.sunlit.add(beam);}
     }
   }
   /** The sun, or the moon, on the stage in pixels. */
@@ -985,9 +1013,9 @@ export class SpatialScene {
     const p=sunSpot(this.sun.now,this.sun.north,this.center,this.platform.radius,this.platform.ground).project(this.camera);
     return {x:(p.x+1)*this.host.clientWidth/2,y:(1-p.y)*this.host.clientHeight/2,near:this.settled};
   }
-  reset(){this.stopTween();this.lens(this.filling?FILL_FOV:FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add((this.filling?new T.Vector3(.62,.9,1.13):new T.Vector3(.95,1.05,1.3)).normalize().multiplyScalar(this.fit()));this.controls.update();this.settled=true;this.fillStage();this.render();}
+  reset(){this.framed='';this.stopTween();this.lens(this.filling?FILL_FOV:FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add((this.filling?new T.Vector3(.62,.9,1.13):new T.Vector3(.95,1.05,1.3)).normalize().multiplyScalar(this.fit()));this.controls.update();this.settled=true;this.fillStage();this.render();}
   /** Seen from above, as a plan: the narrow lens keeps each wall over its own footprint. */
-  top(){this.stopTween();this.lens(TOP_FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add(new T.Vector3(0,this.radius*3.3/Math.min(this.camera.aspect,1)*this.reach,.001));this.controls.update();this.settled=true;this.fillStage();this.render();}
+  top(){this.framed='';this.stopTween();this.lens(TOP_FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add(new T.Vector3(0,this.radius*3.3/Math.min(this.camera.aspect,1)*this.reach,.001));this.controls.update();this.settled=true;this.fillStage();this.render();}
   /**
    * Hand: one finger or the left button moves the house, two fingers or the right button turn it. Orbit, the default:
    * one finger turns it, two fingers move it. Two fingers always pinch to zoom.

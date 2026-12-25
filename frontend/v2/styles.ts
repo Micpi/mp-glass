@@ -21,34 +21,46 @@ export const nexusStyles = css`
   .shome{position:absolute;inset:0;overflow:clip;--foot:max(14px,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px));--dock:0px}
   .shome[data-history]{--dock:126px}
   .shome .stage-plan{position:absolute;inset:0;min-height:0}
+  .shead::before{content:"";position:absolute;z-index:-1;left:-140px;top:-120px;width:calc(100% + 260px);height:calc(100% + 230px);background:radial-gradient(closest-side,rgba(3,12,22,.62),rgba(3,12,22,.34) 55%,transparent)}
   .shead{position:absolute;left:24px;top:max(20px,env(safe-area-inset-top),var(--safe-area-inset-top,0px));max-width:min(440px,calc(100% - 210px));pointer-events:none;text-shadow:0 1px 14px rgba(0,8,18,.75);display:grid;gap:10px;justify-items:start}
   .shead>:not(.hclock,.spulse),.shead button{pointer-events:auto}
   .hclock{font-size:58px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
   .spulse{margin:0;font-size:17px;line-height:1.35;text-wrap:balance}.spulse b{font-weight:400}.spulse b::first-letter{text-transform:uppercase}.spulse button{text-align:left;color:#ffd98a;text-decoration:underline;text-decoration-color:rgba(255,217,138,.4);text-underline-offset:4px}.spulse small{display:block;margin-top:2px;font-size:15px;color:#dbe7f2}
   .stools{position:absolute;right:20px;top:max(20px,env(safe-area-inset-top),var(--safe-area-inset-top,0px));z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
-  .stool,.smode,.sscenes button{display:flex;align-items:center;gap:10px;color:#f7fbff;background:color-mix(in srgb,var(--mp-tint,#12344f) 58%,rgba(3,12,22,.45));border:1px solid rgba(213,234,255,.2);transition:background .2s,border-color .2s;white-space:nowrap}
-  .stool{position:relative;height:44px;padding:0 12px;border-radius:14px}
-  .stool:hover,.smode:hover,.sscenes button:hover{border-color:color-mix(in srgb,var(--accent) 70%,transparent)}
-  .stool[aria-expanded=true],.smode[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 34%,rgba(9,40,70,.8))}
+  /* The controls are signs of light like the house, without a box: the photo shows around them, a soft shadow keeps them readable. */
+  .stool,.smode,.sscenes button{color:#e4f1fd;white-space:nowrap;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}
+  :is(.stool,button.smode,.sscenes button) svg{filter:drop-shadow(0 0 5px rgba(0,10,22,.95));transition:color .25s,filter .25s}
+  :is(.stool,button.smode,.sscenes button):is(:hover,:focus-visible,[aria-expanded=true],[aria-pressed=true]){color:#fff}
+  :is(.stool,button.smode,.sscenes button):is(:hover,[aria-expanded=true],[aria-pressed=true]) svg{color:#d5efff;filter:drop-shadow(0 0 3px rgba(0,10,22,.8)) drop-shadow(0 0 9px var(--accent))}
+  .stools::before{content:"";position:absolute;z-index:-1;right:-20px;top:-40px;width:190px;height:calc(100% + 120px);background:radial-gradient(closest-side at 72% 45%,rgba(3,12,22,.62),transparent);pointer-events:none}
+  .stool{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px}
+  .stool .txt{position:absolute;right:46px;font-size:15px;opacity:0;transform:translateX(6px);transition:opacity .2s,transform .2s;pointer-events:none}
+  .stool:is(:hover,:focus-visible,[data-show]) .txt{opacity:1;transform:none}
   .stool .bdg{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;display:grid;place-items:center;background:#ffd45c;color:#0a2338;font:700 11px/1 system-ui,sans-serif}
   .smenu{width:248px;max-height:min(70vh,560px);overflow:auto;padding:8px;border-radius:18px;display:grid;gap:2px}
   .smenu nav{display:grid;gap:2px}.smenu :is(nav a,nav button),.smenu>button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;width:100%;text-align:left}
   .smenu :is(nav a,nav button):hover,.smenu>button:hover{background:rgba(197,220,243,.14)}.smenu .tgrid{grid-template-columns:1fr;margin-top:6px}.smore{display:grid;gap:6px;margin:4px 0}
   .sveil{position:absolute;inset:0;z-index:4}
   .sbar{position:absolute;left:0;right:0;bottom:calc(var(--foot) + var(--dock));z-index:5;height:112px;display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);align-items:center;gap:14px;pointer-events:none}
-  .sbar>div{display:flex;gap:10px}.sbar>div:first-child{justify-content:flex-end}.sbar button{pointer-events:auto}
-  .smode{height:48px;padding:0 17px;border-radius:24px}.smode:disabled{opacity:.6}
+  .sbar>div{display:flex;gap:0;align-self:end}.sbar>.sring+div{justify-content:flex-end}.sbar button{pointer-events:auto}
+  .smode{position:relative;display:grid;justify-items:center;align-content:end;gap:5px;width:104px;height:72px;padding-bottom:20px;font-size:14px;box-sizing:content-box;transform:translateY(calc(-1 * var(--rise,0px)))}.smode:disabled{opacity:.6}
+  .smode::after{content:"";position:absolute;left:50%;bottom:4px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#9fd6ff;opacity:.75;transition:transform .3s,opacity .3s,box-shadow .3s}
+  .smode[aria-pressed=true]::after{transform:scale(1.6);opacity:1;background:#fff;box-shadow:0 0 6px 2px var(--accent),0 0 18px 6px color-mix(in srgb,var(--accent) 60%,transparent)}
+  .sring{position:absolute;left:50%;bottom:0;transform:translateX(-50%);overflow:visible;pointer-events:none;fill:none;stroke:#9fd6ff;stroke-width:1.1;-webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 42%,transparent 45%,transparent 55%,#000 58%,#000 86%,transparent);mask:linear-gradient(90deg,transparent,#000 14%,#000 42%,transparent 45%,transparent 55%,#000 58%,#000 86%,transparent)}
+  .sring path{opacity:.6}.sring .tick{opacity:.32}
   .sorb{position:relative;width:112px;height:112px;border-radius:50%}.sorb mp-nexus-orb{position:absolute;inset:-22px}
-  .sscenes{position:absolute;left:50%;bottom:calc(var(--foot) + var(--dock) + 124px);transform:translateX(-50%);z-index:5;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:min(620px,calc(100% - 28px));max-height:46vh;overflow:auto}
-  .sscenes button{min-height:48px;padding:0 20px;border-radius:24px;font-size:15px;background:color-mix(in srgb,var(--mp-tint,#12344f) 70%,rgba(3,12,22,.92));animation:rise .28s ease-out both}.sscenes .talk{border-color:var(--accent)}
+  .sscenes{position:absolute;left:50%;bottom:calc(var(--foot) + var(--dock) + 124px);transform:translateX(-50%);z-index:5;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 26px;width:min(680px,calc(100% - 28px));max-height:46vh;overflow:auto;padding:46px 70px;box-sizing:border-box;scrollbar-width:none;background:radial-gradient(closest-side,rgba(3,12,22,.9),rgba(3,12,22,.72) 60%,transparent)}
+  .sscenes button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 6px;font-size:17px;animation:rise .28s ease-out both}
   .sday{position:absolute;left:16px;right:16px;bottom:var(--foot);z-index:3;padding:14px 20px 8px 14px;border-radius:24px}
   .sside{position:absolute;left:20px;top:190px;bottom:calc(var(--foot) + var(--dock) + 14px);width:390px;z-index:4;display:flex;flex-direction:column;justify-content:flex-start;pointer-events:none}.sside>.panel{pointer-events:auto;max-height:100%;min-height:0}
   .shome:has(.sside) .shead>:not(.hclock,.spulse){display:none}
-  :host(:not([layout=desk])) .stool{width:44px;padding:0;justify-content:center}:host(:not([layout=desk])) .stool>.txt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   :host([layout=phone]) .shead{left:16px;max-width:calc(100% - 92px)}:host([layout=phone]) .hclock{font-size:42px}:host([layout=phone]) .spulse{font-size:16px}:host([layout=phone]) .stools{right:14px;gap:8px}
   :host([layout=phone]) .shome[data-history]{--dock:128px}
-  :host([layout=phone]) .sbar{height:88px;grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:6px}:host([layout=phone]) .sbar>div{gap:6px}
-  :host([layout=phone]) .sbar .smode{flex-direction:column;justify-content:center;gap:3px;width:66px;height:58px;padding:0;border-radius:18px;font-size:12px}
+  :host([layout=phone]) .sbar{height:88px;grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:3px}
+  :host([layout=phone]) .sbar .smode{width:72px;height:60px;padding-bottom:18px;gap:3px;font-size:12px}
+  :host([layout=phone]) .sscenes{padding:36px 26px;gap:0 20px}:host([layout=phone]) .sscenes button{font-size:16px}
+  .shome:is([data-inside=sheet],[data-inside=left]) .sbar{display:none}.shome[data-inside=left] .shead{display:none}
+  .shome[data-inside] .shead>:not(.hclock,.spulse){display:none}mp-nexus-room{z-index:3}.shome[data-inside=sheet] .spulse{display:none}
   :host([layout=phone]) .sorb{width:84px;height:84px}:host([layout=phone]) .sorb mp-nexus-orb{inset:-18px}:host([layout=phone]) .sscenes{bottom:calc(var(--foot) + var(--dock) + 98px)}
   :host([layout=phone]) .sday{left:10px;right:10px;padding:14px 14px 8px 10px}
   @media(prefers-reduced-motion:reduce){.sscenes button{animation:none}}

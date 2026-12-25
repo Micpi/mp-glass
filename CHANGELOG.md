@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.73.0 — Entrer dans une pièce de l’hologramme, et des commandes sans cadre
+
+- **Entrer dans une pièce.** Sur l’accueil de l’hologramme, toucher une pièce y fait entrer la vue : la pièce occupe l’écran, le reste de la maison n’est plus qu’une trace. L’ancien panneau de tuiles ne s’ouvre plus tout seul.
+- **Réglages reliés à la pièce.** Lumière, volets, température et volume se règlent sur des barres : on glisse pour régler, on touche pour allumer, ouvrir ou mettre en pause. Sur ordinateur, un trait fin relie la lumière, le premier volet et le chauffage à leur place dans la pièce. Sur téléphone et tablette, les réglages sont sous la pièce.
+- **Lampe par lampe.** Chaque lampe a sa barre ; celle de la pièce les règle ensemble et garde leurs écarts.
+- **Commandes envoyées au relâchement.** Rien n’est envoyé pendant le glissement. Portes de garage, portails et portes motorisées ne sont pas sur ces barres, pour éviter une ouverture par erreur.
+- **Le reste de la pièce.** « Tous les équipements » ouvre la liste complète. « Toute la maison », « Recentrer » ou Échap ramènent à la maison.
+- **Boutons redessinés.** Lumières, Climat, Ouvrants, Médias et Historique sont des signes lumineux posés sur un arc gradué autour de la sphère Nexus, sans cadre ni fond. Les boutons de droite sont des icônes dont le nom apparaît au survol. Scènes et niveaux suivent le même dessin.
+- **Limites.** Le plan ne connaît pas l’emplacement des lampes ni du thermostat : leurs traits mènent au centre et au sol de la pièce. Le trait des volets n’apparaît que si un volet est placé dans le plan.
+- **Validation.** Essais automatiques et maison de démonstration sur ordinateur, tablette et téléphone. Pas encore validé sur une maison réelle.
+
 ## 0.72.0 — Construire le plan 3D avec Claude, et mobilier
 
 - **Un plan donné à Claude devient votre plan 3D.** Le nouvel outil lit un plan DWG, DXF, PDF, JPEG, PNG ou WebP, en tire les pièces, les portes, les fenêtres et les meubles, puis les enregistre dans Home Assistant. Installation et mode d’emploi : [Construire le plan 3D avec Claude](docs/PLAN_3D_MCP.md).

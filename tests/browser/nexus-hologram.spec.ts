@@ -164,11 +164,16 @@ for (const [width, height] of [[1647, 847], [390, 844]] as const) {
     await expect(nexus(page).locator('.panel .title')).toHaveText('En ce moment');
     await nexus(page).locator('.panel').getByRole('button', { name: 'Fermer' }).click();
     await expect(nexus(page).locator('.panel')).toHaveCount(0);
-    // A room touched opens over the photo, and closes back to the house.
-    await viewer(page).locator('.room-marker[data-room="living"] > button, button[data-room="living"]').first().click();
+    // A room touched is entered; its whole list of equipment is one touch further, and Escape goes back out.
+    await viewer(page).locator('.room-marker[data-room="living"] > button').first().click();
+    const inside = nexus(page).locator('mp-nexus-room');
+    await expect(inside.getByRole('heading', { name: 'Salon' })).toBeVisible();
+    await expect(nexus(page).locator('.panel')).toHaveCount(0);
+    await inside.getByRole('button', { name: 'Tous les équipements' }).click();
     await expect(nexus(page).locator('.panel .title')).toHaveText('Salon');
     await nexus(page).locator('.panel').getByRole('button', { name: 'Fermer' }).click();
-    await expect(nexus(page).locator('.panel')).toHaveCount(0);
+    await expect(nexus(page).locator('.panel')).toHaveCount(0); await expect(inside).toHaveCount(1);
+    await page.keyboard.press('Escape'); await expect(inside).toHaveCount(0);
     await nexus(page).getByRole('button', { name: 'Vue de dessus', exact: true }).click();
     await nexus(page).getByRole('button', { name: 'Recentrer', exact: true }).click();
     // The sphere fans out the scenes and the voice, and folds them back.
@@ -189,3 +194,43 @@ test('the photo is lit for the hour, the sun stands on its way, and shines in on
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance') ?? '{}').planNorth)).toBe(180);
   expect(errors).toEqual([]);
 });
+
+for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844], [844, 390]] as const) {
+  test(`a room is set from inside at ${width} × ${height}`, async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+    await twoLamps(page);
+    await viewer(page).locator('.room-marker[data-room="kitchen"] > button').first().evaluate(el => (el as HTMLElement).click());
+    const inside = nexus(page).locator('mp-nexus-room'), light = inside.getByRole('slider', { name: 'Lumière de la pièce' });
+    await expect(inside.getByRole('heading', { name: 'Cuisine' })).toBeVisible();
+    await expect(light).toHaveAttribute('aria-valuenow', '80');
+    // Everything stays on the page, clear of the buttons on the right.
+    await page.waitForTimeout(1200);
+    const tools = (await nexus(page).locator('.stool').first().boundingBox())!;
+    for (const fill of await inside.locator('.fill').all()) { const box = (await fill.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(height > width ? width : tools.x); expect(box.height).toBeGreaterThanOrEqual(44); }
+    if (width > 1000) {
+      // Each fine line ends in the drawing, away from its setting.
+      const wires = inside.locator('.wires g:not([style*="none"])'); expect(await wires.count()).toBeGreaterThan(0);
+      const from = (await light.boundingBox())!, dot = await inside.locator('.wires g[data-to=light] circle').evaluate(el => Number(el.getAttribute('cx')));
+      expect(dot).toBeGreaterThan(from.x + from.width); expect(dot).toBeLessThan(width * .75);
+    }
+    // Slid halfway to the left: sent once, on release, the lamps keeping their differences.
+    const bar = (await light.boundingBox())!, y = bar.y + bar.height / 2;
+    await page.mouse.move(bar.x + bar.width * .8, y); await page.mouse.down(); await page.mouse.move(bar.x + bar.width * .6, y, { steps: 4 }); await page.mouse.move(bar.x + bar.width * .4, y, { steps: 4 });
+    expect(await sent(page)).toEqual([]);
+    await page.mouse.up();
+    await expect.poll(async () => (await sent(page)).length).toBe(2);
+    const [first, second] = (await sent(page)).map(c => Number(c.data.brightness_pct));
+    expect(Math.abs(first! - 40)).toBeLessThanOrEqual(1); expect(Math.abs(second! - 20)).toBeLessThanOrEqual(1);
+    // One lamp alone, then a touch puts the room out.
+    await inside.getByRole('button', { name: 'Lampe par lampe' }).click();
+    await inside.getByRole('slider', { name: 'Plan de travail' }).press('ArrowRight');
+    await expect.poll(async () => (await sent(page)).at(-1)).toMatchObject({ service: 'turn_on', data: { entity_id: 'light.circuit_2' } });
+    await light.click();
+    await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ domain: 'light', service: 'turn_off', data: { entity_id: ['light.circuit_1', 'light.circuit_2'] } });
+    await inside.getByRole('button', { name: 'Toute la maison' }).click();
+    await expect(inside).toHaveCount(0); await expect(nexus(page).locator('.sbar')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}

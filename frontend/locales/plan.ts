@@ -2,6 +2,21 @@ import type { Messages } from './types';
 
 /** The 3D plan: its ambiances, its room and floor cards, and the commands of lights, shutters and players. */
 export const PLAN = {
+  'Lumière de la pièce': ['Room light', 'Свет в комнате'],
+  'Lumière': ['Light', 'Свет'],
+  '{on} sur {total}': ['{on} of {total}', '{on} из {total}'],
+  'Lampe par lampe': ['Lamp by lamp', 'По отдельности'],
+  'Température demandée': ['Requested temperature', 'Заданная температура'],
+  'Demandé': ['Requested', 'Задано'],
+  'Chauffe vers': ['Heating to', 'Нагрев до'],
+  'Rafraîchit vers': ['Cooling to', 'Охлаждение до'],
+  'Rafraîchit': ['Cooling', 'Охлаждение'],
+  'S’ouvre': ['Opening', 'Открывается'],
+  'Se ferme': ['Closing', 'Закрывается'],
+  'Entrouvert': ['Partly open', 'Приоткрыто'],
+  'dans la pièce': ['in the room', 'в комнате'],
+  '{n} % d’humidité': ['{n}% humidity', 'влажность {n} %'],
+  'Tous les équipements': ['All devices', 'Все устройства'],
   'Lever du soleil': ['Sunrise', 'Восход'],
   'Coucher du soleil': ['Sunset', 'Закат'],
   'personne à la maison': ['nobody home', 'дома никого'],

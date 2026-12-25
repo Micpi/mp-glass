@@ -137,6 +137,11 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .legend{top:calc(var(--stage-top,0px) - 30px);bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;font-size:13px;text-shadow:0 1px 8px rgba(0,8,18,.9)}
     :host([bare][stage]) .labels :is(.room-marker,button:not(.beacon,[aria-pressed=true],[data-floor])){background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.8)}
     :host([bare][stage]) .labels button{font-size:14px}
+    :host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}
+    :host([bare][stage][inside]) :is(.floors,.legend){display:none}
+    :host([bare][stage]) .floors{padding:0;gap:4px;background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+    :host([bare][stage]) .floors button{min-height:44px;font-size:14px;color:#dbe7f2;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.8)}
+    :host([bare][stage]) .floors button[aria-pressed=true]{color:#fff;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 60%,transparent),transparent) center 34px/70% 14px no-repeat;box-shadow:none}
     .canvas{position:absolute;inset:0}.canvas canvas{display:block;width:100%;height:100%;touch-action:pan-y;outline-offset:-4px}
     .glass{background:rgba(5,20,34,.58);border:1px solid var(--line);backdrop-filter:blur(16px) saturate(140%);box-shadow:0 10px 28px rgba(0,8,18,.28)}
     .floor-tag{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:7px;max-width:calc(100% - 84px);min-height:32px;padding:0 12px;border-radius:999px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfe0ef;pointer-events:none;white-space:nowrap;overflow:hidden}
@@ -508,6 +513,7 @@ export class MPSpatialViewer extends LitElement {
     if(changed.has('layer')&&this.layer)this.mode=this.layer;
     if(changed.has('stage')){this.toggleAttribute('stage',!!this.stage);this.style.setProperty('--stage-top',`${this.stage?.top??0}px`);this.style.setProperty('--stage-bottom',`${this.stage?.bottom??0}px`);}
     if(changed.has('focusRoom'))this.focusOn(this.focusRoom);
+    this.toggleAttribute('inside',!!this.stage&&!!this.selected);
     if(changed.has('plan')||changed.has('floor')||changed.has('mode')||changed.has('walls')||placing)this.closeEquipment();
     this.toggleAttribute('stacked', this.stacked);
     // Every floor at once needs room for each label beside it, one above the other.
@@ -695,6 +701,7 @@ export class MPSpatialViewer extends LitElement {
       sunEl.style.transform=`translate(${Math.min(frame.width-34,Math.max(34,at.x)).toFixed(1)}px,${Math.min(frame.height-34,Math.max(34,at.y)).toFixed(1)}px)`;
       sunEl.toggleAttribute('hidden',out&&(!!this.selected||!at.near));
     }
+    if(this.stage)this.dispatchEvent(new CustomEvent('plan-drawn',{bubbles:true,composed:true}));
     if(this.stacked){this.placeLevels(levels,frame,occupied);return;}
     const labels=new Map(Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-room]')).map(el=>[el.dataset.room!,el]));
     const ordered=[...positions].sort(([a],[b])=>a===this.selected?-1:b===this.selected?1:0);
@@ -876,6 +883,8 @@ export class MPSpatialViewer extends LitElement {
   };
   /** The page's own buttons, when the plan stands alone on it. */
   recentre(){this.topView=false;this.recenter();}
+  /** Where the settings of a room act on the stage, in pixels. */
+  spots(room:string){return this.scene?.spots(room);}
   seenFromAbove(){this.toggleTop();return this.topView;}
   private toggleTop=()=>{ this.topView=!this.topView; this.frame(); };
   /** Hold Recentrer down (or right-click it) to make the view on screen the one it brings back. */

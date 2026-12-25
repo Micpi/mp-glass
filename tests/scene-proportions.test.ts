@@ -18,7 +18,7 @@ interface SceneProbe {
 function levelScene(elevation:number,height:number,walls=true){
   const scene=Object.assign(Object.create(SpatialScene.prototype),{
     group:new T.Group(),walls,rooms:new Map(),wallParts:[],levels:new Map(),surfaces:[],solids:[],
-    openingParts:new Map(),mediaParts:new Map(),laundryParts:new Map(),laundryMode:true,haloTexture:()=>undefined,
+    openingParts:new Map(),contents:[],mediaParts:new Map(),laundryParts:new Map(),laundryMode:true,haloTexture:()=>undefined,
   }) as SceneProbe;
   const floor:SpatialFloor={id:'floor',name:'Niveau',elevation,height,rooms:[{id:'room',name:'Pièce',polygon:[[0,0],[5,0],[5,4],[0,4]]}]};
   scene.addLevel({floor,segments:wallSegments(floor.rooms),openings:[

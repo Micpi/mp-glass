@@ -128,3 +128,22 @@ test('the scenes are at hand behind the sphere of the house', async ({ page }) =
   await nexus(page).getByRole('group', { name: 'Scènes' }).getByRole('button', { name: 'Soirée' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([['scene', 'turn_on', { entity_id: 'scene.soiree' }]]);
 });
+
+test('fog stays in the distance: the foreground of the photo keeps its blacks', async ({ page }) => {
+  await page.clock.setSystemTime(new Date('2026-12-25T09:30:00Z')); await open(page);
+  const photo = nexus(page).locator('mp-nexus-daylight canvas');
+  await expect(nexus(page).locator('mp-nexus-daylight canvas.on')).toBeVisible({ timeout: 15_000 });
+  /** How dark the darkest tenth is, and how light the middle is, in a part of the photo given from 0 to 1. */
+  const tones = (box: number[]) => photo.evaluate((el, [x, y, w, h]) => {
+    const from = el as HTMLCanvasElement, c = document.createElement('canvas'); c.width = 120; c.height = 80;
+    const g = c.getContext('2d')!; g.drawImage(from, x! * from.width, y! * from.height, w! * from.width, h! * from.height, 0, 0, 120, 80);
+    const d = g.getImageData(0, 0, 120, 80).data, l = Array.from({ length: 9600 }, (_, i) => .2126 * d[i * 4]! + .7152 * d[i * 4 + 1]! + .0722 * d[i * 4 + 2]!).sort((a, b) => a - b);
+    return { dark: l[960]!, middle: l[4800]! };
+  }, box);
+  const near = [.3, .75, .7, .25], sea = [0, .37, .2, .06];
+  await set(page, [weather('sunny')]); await page.waitForTimeout(400); const clear = await tones(near), open0 = await tones(sea);
+  await set(page, [weather('fog')]); await page.waitForTimeout(400); const fog = await tones(near), hazy = await tones(sea);
+  expect(clear.dark).toBeLessThan(30); expect(fog.dark).toBeLessThan(clear.dark + 8);
+  expect(hazy.middle).toBeGreaterThan(open0.middle + 8);
+  expect(await nexus(page).locator('mp-nexus-sky .fog').evaluate(el => (el as HTMLElement).style.opacity)).toBe('0');
+});

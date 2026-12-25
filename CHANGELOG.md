@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.73.1 — Une photo de fond profonde, sans voile laiteux
+
+- **Brouillard au loin.** Par temps de brouillard, un voile gris couvrait toute la photo, premier plan compris. La brume se pose maintenant à l’horizon, sur la mer et les reliefs ; la maison, les rochers et les plantes gardent leurs noirs et leurs couleurs.
+- **Pluie, neige et nuages.** La brume de ces temps épargne aussi ce qui est proche, et les nuages retirent moins de couleur au paysage.
+- **Contraste et couleurs de jour.** Une photo prise au crépuscule et montrée en plein jour retrouve de vrais noirs, du relief et des couleurs plus franches. La nuit ne change pas, et une photo montrée à sa propre heure reste presque telle quelle.
+- **Feuillages.** Les fins cernes clairs visibles de jour autour des reflets dans les feuilles ont disparu.
+- **Coin de l’heure.** L’ombre qui garde l’heure lisible se fond dans le ciel au lieu d’y faire une tache.
+- **Validation.** Comparé avant et après à plusieurs heures, par temps clair, couvert, pluie, neige et brouillard, et sur plusieurs photos de la bibliothèque. Pas encore vu sur une maison réelle.
+
 ## 0.73.0 — Entrer dans une pièce de l’hologramme, et des commandes sans cadre
 
 - **Entrer dans une pièce.** Sur l’accueil de l’hologramme, toucher une pièce y fait entrer la vue : la pièce occupe l’écran, le reste de la maison n’est plus qu’une trace. L’ancien panneau de tuiles ne s’ouvre plus tout seul.

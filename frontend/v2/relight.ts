@@ -177,7 +177,7 @@ const VERT = '#version 300 es\nin vec2 p;out vec2 uv;void main(){uv=vec2(p.x*.5+
 const FRAG = `#version 300 es
 precision highp float;in vec2 uv;out vec4 o;
 uniform sampler2D photo,mask;uniform vec2 size,crop,pos,msize;uniform vec3 tintR,zen,hor,sunCol;uniform vec2 sun;
-uniform float dusk,puffs,gain,sat,lampOn,lampOwn,horizon,hasSky,same,elev,night,dim,aspect,cover,rain,snow,drift;
+uniform float dusk,puffs,gain,sat,lampOn,lampOwn,horizon,hasSky,same,elev,night,dim,aspect,cover,rain,snow,drift,fog;
 vec3 L(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
 vec3 S(vec3 c){c=clamp(c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
@@ -190,13 +190,15 @@ void main(){
   // The ground, lit again.
   if(dusk>0.){ // By day the small lights go out: a warm point brighter than all around it takes the colour of its surroundings.
     vec3 ring=vec3(0.);for(int i=0;i<16;i++){float t=float(i)*.3927,k=i%2==0?.006:.0125;ring+=log(L(texture(photo,q+vec2(cos(t),sin(t)*aspect)*k).rgb)+.0015);}ring=exp(ring/16.)-.0015;
-    float b=lum(ring),spot=smoothstep(1.2,1.9,lum(c)/(b+.004))*smoothstep(.95,1.3,c.r/(c.b+.004))*(1.-smoothstep(.028,.06,b));c=mix(c,ring*vec3(.8,.9,1.05),spot*dusk);}
+    // Its excess of light is pressed down, never cut: a brighter point stays a little brighter, so that no rim is drawn around it.
+    float b=lum(ring)+.0015,l=lum(c)+.0001,want=l>1.12*b?(1.12*b+.1*(l-1.12*b))/l:1.,spot=smoothstep(.95,1.3,c.r/(c.b+.004))*(1.-smoothstep(.028,.06,b))*dusk;
+    c=mix(c,mix(c,ring*vec3(.8,.9,1.05)*(l/b),1.-want)*want,spot);}
   float hot=smoothstep(.35,1.3,(c.r-c.b*1.25)/(lum(c)+.004))*dusk;vec3 g=mix(mix(vec3(lum(c)),c,sat)*tintR,vec3(lum(c)*.8),hot*.85);
   float keep=lamp*lampOwn*(1.-dusk);
   vec3 lit=gain>1.?g*gain/(1.+lum(g)*(gain-1.)*1.15):g*gain;
   // The shadows of a dusk photo open up; a little air for the others, never a veil.
-  float l0=lum(lit);lit*=1.+1.5*dusk*exp(-l0*5.)*smoothstep(.0,.035,l0);
-  if(gain>1.)lit+=vec3(.0145,.017,.021)*min(gain-1.,2.5)*(1.-.8*dusk);
+  float l0=lum(lit);lit*=1.+1.1*dusk*exp(-l0*5.)*smoothstep(.0,.035,l0);
+  if(gain>1.)lit+=vec3(.006,.007,.009)*min(gain-1.,2.5)*(1.-.8*dusk);
   vec3 lampDay=mix(c,vec3(lum(c))*1.1,.35);
   lit=mix(lit,mix(lampDay*min(gain,1.25),c*1.06,lampOn),keep);
   // Low sun: warm on its side of the picture.
@@ -223,11 +225,20 @@ void main(){
   s+=night*step(.9925,r)*smoothstep(.42,.05,length(f))*(.25+.75*rnd(cell+7.))*(.35+.65*h)*(1.-dens)*(1.-deck)*(1.-.7*cover)*vec3(.8,.88,1.);
   vec3 paint=mix(s,c,same*(1.-cover)),land=mix(lit,c,same);
   // Under the clouds the ground loses its colour and its contrast; the lamps keep theirs. The distance goes into the haze.
-  float open=1.-keep,by=smoothstep(-6.,10.,elev);land=mix(land,vec3(lum(land))*vec3(.93,1.,1.09),cover*.46*open);land*=1.-cover*(.1+.16*rain)*by*open;
-  land=mix(land,grey*.92,hasSky*open*cover*(.14+.3*rain+.42*snow)*exp(-abs(q.y-horizon)*8.));
+  float open=1.-keep,by=smoothstep(-6.,10.,elev);land=mix(land,vec3(lum(land))*vec3(.93,1.,1.09),cover*.32*open);land*=1.-cover*(.1+.16*rain)*by*open;
+  // What is dark or warm is near: it keeps its blacks and its colours, the haze is for the distance.
+  float far=smoothstep(.015,.16,lum(land))*(1.-.78*smoothstep(1.,1.45,(c.r+.01)/(c.b+.01)));
+  land=mix(land,grey*.92,hasSky*open*cover*(.1+.3*rain+.42*snow)*exp(-abs(q.y-horizon)*8.)*far);
+  // Fog lies in the distance, in banks along the horizon.
+  if(fog>0.){float bank=.72+.56*fbm(vec2(q.x*aspect*1.7+3.,q.y*7.)),below=max(q.y-horizon,0.),above=max(horizon-q.y,0.);vec3 mist=mix(grey,hor,.3)*vec3(.91,1.,1.11);
+    land=mix(land,mist*.92,hasSky*fog*open*min(.8,.86*bank*exp(-below*7.5-above*5.))*far);
+    paint=mix(paint,mist,fog*min(.92,bank*exp(-above*4.5)));}
   vec3 outc=mix(land,paint,sky);
   outc*=dim;
-  o=vec4(S(outc)+(rnd(gl_FragCoord.xy*.013)-.5)/255.,1.);
+  // The print: true blacks, some depth and the colours back, by day only. A photo shown at its own hour stays as it was taken.
+  float print=smoothstep(-5.,3.,elev)*(1.-.8*same);vec3 e=S(outc);e=mix(e,max(e-.035,0.)/.965,print);e=mix(e,e*e*(3.-2.*e),.3*print);
+  float y=dot(e,vec3(.2126,.7152,.0722)),ch=max(e.r,max(e.g,e.b))-min(e.r,min(e.g,e.b));e=max(y+(e-y)*(1.+mix(.26,.42,hasSky)*print*(1.-ch)),0.);
+  o=vec4(e+(rnd(gl_FragCoord.xy*.013)-.5)/255.,1.);
 }`;
 
 /** The mask is small: it is drawn once at the size of the photo, following the photo's own edges. */
@@ -238,7 +249,7 @@ void main(){vec2 q=vec2(uv.x,1.-uv.y);vec3 raw=texture(photo,q).rgb,m=vec3(0.);f
   o=vec4(m/ws,1.);}`;
 
 /** The weather, each from 0 to 1, as a Home Assistant weather entity tells it. */
-export interface Air { cover: number; rain: number; snow: number; wind: number }
+export interface Air { cover: number; rain: number; snow: number; wind: number; fog?: number }
 
 export class Daylight {
   private gl: WebGL2RenderingContext; private prog: WebGLProgram; private refine: WebGLProgram; private tex: WebGLTexture[] = []; private image = [1, 1]; reading?: Reading;
@@ -282,7 +293,7 @@ export class Daylight {
     gl.uniform3f(u('tintR'), tint[0]!, tint[1]!, tint[2]!); gl.uniform3f(u('zen'), ...now.zenith); gl.uniform3f(u('hor'), ...now.horizon);
     const e = sun.elevation, high = Math.min(1, Math.max(0, e / 20)); gl.uniform3f(u('sunCol'), 1, mix(.42, .93, high), mix(.13, .78, high));
     const turn = ((sun.azimuth - this.facing + 540) % 360) - 180; gl.uniform2f(u('sun'), .5 + turn / 65, r.horizon - e / 42);
-    gl.uniform1f(u('gain'), gain); gl.uniform1f(u('sat'), mix(now.sat / Math.max(.8, own.sat), .74, up)); gl.uniform1f(u('lampOn'), Math.min(1, now.lamps + (air?.cover ?? 0) * .35)); gl.uniform1f(u('cover'), air?.cover ?? 0); gl.uniform1f(u('rain'), air?.rain ?? 0); gl.uniform1f(u('snow'), air?.snow ?? 0); gl.uniform1f(u('drift'), drift); gl.uniform1f(u('lampOwn'), own.el < 14 || now.el < 0 ? 1 : 0);
+    gl.uniform1f(u('gain'), gain); gl.uniform1f(u('sat'), mix(now.sat / Math.max(.8, own.sat), .74, up)); gl.uniform1f(u('lampOn'), Math.min(1, now.lamps + (air?.cover ?? 0) * .35)); gl.uniform1f(u('cover'), air?.cover ?? 0); gl.uniform1f(u('rain'), air?.rain ?? 0); gl.uniform1f(u('snow'), air?.snow ?? 0); gl.uniform1f(u('drift'), drift); gl.uniform1f(u('fog'), air?.fog ?? 0); gl.uniform1f(u('lampOwn'), own.el < 14 || now.el < 0 ? 1 : 0);
     gl.uniform1f(u('horizon'), r.horizon); gl.uniform1f(u('hasSky'), has ? 1 : 0); gl.uniform1f(u('same'), same); gl.uniform1f(u('elev'), e); gl.uniform1f(u('night'), Math.min(1, Math.max(0, (-5 - e) / 7))); gl.uniform1f(u('dim'), dim); gl.uniform1f(u('dusk'), up * Math.min(1, r.lit / .004)); gl.uniform1f(u('puffs'), r.own < -12 ? 0 : 1); gl.uniform1f(u('aspect'), iw / ih);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

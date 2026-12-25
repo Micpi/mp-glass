@@ -46,7 +46,7 @@ export class MPNexusDaylight extends LitElement {
     if (!light?.reading || !sun || !w || !h) return;
     // Two thousand pixels across are plenty behind a house, on an ultrawide screen too.
     const k = Math.min(devicePixelRatio || 1, 2000 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k), air = this.air;
-    const key = JSON.stringify([W, H, this.position, air?.cover, air?.rain, air?.snow]);
+    const key = JSON.stringify([W, H, this.position, air?.cover, air?.rain, air?.snow, air?.fog]);
     if (key === this.drawn && this.last && near(this.last.elevation, sun.elevation) && near(this.last.azimuth, sun.azimuth)) return;
     this.drawn = key; this.last = sun;
     if (light.canvas.width !== W || light.canvas.height !== H) { light.canvas.width = W; light.canvas.height = H; }

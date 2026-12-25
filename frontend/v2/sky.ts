@@ -96,7 +96,7 @@ export class MPNexusSky extends LitElement {
   dusk = 0;
   /** « Effets animés » off: the sky is veiled, nothing falls. */
   still = false;
-  /** The photo itself is lit for the hour and its clouds: nothing left to veil but the fog. */
+  /** The photo itself is lit for the hour and its clouds: nothing left to veil, the fog lies in its distance. */
   lit = false;
   private fall?: Fall;
   private frame = 0;
@@ -108,7 +108,7 @@ export class MPNexusSky extends LitElement {
   private get moving() { return this.isConnected && !this.still && !this.quiet.matches && !document.hidden && falling(skyAir(this.weather)); }
   protected render() {
     const air = skyAir(this.weather), animated = !this.still && !this.quiet.matches && falling(air);
-    return html`<div class="cloud" style=${`opacity:${(this.lit ? 0 : air.cover * .46).toFixed(3)}`}></div><div class="fog" style=${`opacity:${(air.fog * .5).toFixed(3)}`}></div>
+    return html`<div class="cloud" style=${`opacity:${(this.lit ? 0 : air.cover * .46).toFixed(3)}`}></div><div class="fog" style=${`opacity:${(this.lit ? 0 : air.fog * .32).toFixed(3)}`}></div>
       <div class="night" style=${`opacity:${(this.lit ? 0 : this.dusk * .62).toFixed(3)}`}></div>${animated ? html`<canvas aria-hidden="true"></canvas>` : nothing}`;
   }
   protected updated() {

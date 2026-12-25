@@ -17,11 +17,11 @@ export const nexusStyles = css`
   .backdrop,.shade{position:absolute;inset:0;pointer-events:none}
   .backdrop{z-index:-2;background-size:cover;background-repeat:no-repeat;filter:blur(var(--mp-bg-blur,0)) saturate(var(--mp-bg-saturation,1));transform:scale(1.02)}
   /* The home page of the hologram: the house alone on the photo, everything else around it. */
-  .shade.light{background:linear-gradient(180deg,rgba(4,12,22,.5),rgba(4,12,22,.05) 28%,rgba(4,12,22,.08) 60%,rgba(4,12,22,.66)),radial-gradient(640px 320px at 0 0,rgba(4,12,22,.6),transparent)}
+  .shade.light{background:linear-gradient(180deg,rgba(4,12,22,.5),rgba(4,12,22,.05) 28%,rgba(4,12,22,.08) 60%,rgba(4,12,22,.66)),radial-gradient(1050px 560px at 0 0,rgba(4,14,28,.62),rgba(4,14,28,.46) 28%,rgba(4,14,28,.2) 60%,rgba(4,14,28,.06) 82%,transparent)}
   .shome{position:absolute;inset:0;overflow:clip;--foot:max(14px,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px));--dock:0px}
   .shome[data-history]{--dock:126px}
   .shome .stage-plan{position:absolute;inset:0;min-height:0}
-  .shead::before{content:"";position:absolute;z-index:-1;left:-140px;top:-120px;width:calc(100% + 260px);height:calc(100% + 230px);background:radial-gradient(closest-side,rgba(3,12,22,.62),rgba(3,12,22,.34) 55%,transparent)}
+  .shead::before{content:"";position:absolute;z-index:-1;left:-140px;top:-120px;width:calc(100% + 260px);height:calc(100% + 230px);background:radial-gradient(closest-side,rgba(3,12,24,.3),rgba(3,12,24,.17) 50%,rgba(3,12,24,.05) 80%,transparent)}
   .shead{position:absolute;left:24px;top:max(20px,env(safe-area-inset-top),var(--safe-area-inset-top,0px));max-width:min(440px,calc(100% - 210px));pointer-events:none;text-shadow:0 1px 14px rgba(0,8,18,.75);display:grid;gap:10px;justify-items:start}
   .shead>:not(.hclock,.spulse),.shead button{pointer-events:auto}
   .hclock{font-size:58px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}

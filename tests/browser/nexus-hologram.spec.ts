@@ -305,6 +305,52 @@ for (const [width, height] of [[1600, 900], [390, 844]] as const) {
   });
 }
 
+for (const [width, height] of [[1600, 900], [820, 1180], [390, 844]] as const) {
+  test(`one walks from room to room without going back out at ${width} × ${height}`, async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+    await viewer(page).locator('.room-marker[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());
+    const inside = nexus(page).locator('mp-nexus-room'), title = inside.locator('h2'), before = await sent(page);
+    await expect(title).toHaveText('Salon');
+    await inside.getByRole('button', { name: 'Pièce suivante : Cuisine' }).click(); await expect(title).toHaveText('Cuisine');
+    await expect.poll(() => viewer(page).evaluate(el => (el as unknown as { scene: { framed: string } }).scene.framed)).toBe('kitchen');
+    await inside.getByRole('button', { name: 'Pièce précédente : Salon' }).click(); await expect(title).toHaveText('Salon');
+    // The tour comes back to where it started.
+    const names = new Set<string>(); for (let i = 0; i < 12; i++) { names.add((await title.textContent())!); await inside.getByRole('button', { name: /^Pièce suivante/ }).click(); if (await title.textContent() === 'Salon') break; }
+    expect(names.size).toBeGreaterThan(2); await expect(title).toHaveText('Salon');
+    if (width < 1000) {
+      // A brisk finger over the house goes on; a slow one only turns it; an up and down one does nothing.
+      const cdp = await page.context().newCDPSession(page), finger = async (dx: number, dy: number, pause: number) => {
+        await page.waitForTimeout(1200); const x = width * .55, y = height * .35;
+        // Sent without waiting for the page to draw, as a real finger does.
+        const all = [cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })];
+        for (let i = 1; i <= 5; i++) { all.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 5, y: y + dy * i / 5 }] })); if (pause) await page.waitForTimeout(pause); }
+        await Promise.all([...all, cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })]);
+      };
+      await finger(-120, 0, 160); await page.waitForTimeout(300); await expect(title).toHaveText('Salon');
+      await finger(-20, 120, 0); await page.waitForTimeout(300); await expect(title).toHaveText('Salon');
+      await finger(-120, 0, 0); await expect(title).toHaveText('Cuisine');
+      await finger(120, 0, 0); await expect(title).toHaveText('Salon');
+    }
+    if (width < 600) {
+      const box = (await title.boundingBox())!, y = box.y + box.height / 2; await page.waitForTimeout(700);
+      await page.mouse.move(width * .6, y); await page.mouse.down(); await page.mouse.move(width * .6 - 90, y + 4, { steps: 6 }); await page.mouse.up(); await expect(title).toHaveText('Cuisine');
+      await expect(inside.locator('.fill')).toHaveCount(1);
+    }
+    expect(await sent(page)).toEqual(before); expect(errors).toEqual([]);
+  });
+}
+
+test('the sphere takes the colour of what plays, and rests when nothing does', async ({ page }) => {
+  await choose(page); await page.goto('/?spatial&v2'); await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+  const orb = () => nexus(page).locator('mp-nexus-orb').evaluate(el => { const o = el as unknown as { mood: string; now: { hue: number } }; return [o.mood, Math.round(o.now.hue / 10) * 10]; });
+  const play = (state: string, fill = '') => nexus(page).evaluate((el, { state, fill }) => { const v = el as unknown as { hass: { states: Record<string, { state: string; attributes: object }> } }, st = { ...v.hass.states }; for (const id in st) if (id.startsWith('media_player.')) st[id] = { ...st[id]!, state, attributes: { ...st[id]!.attributes, entity_picture: 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${fill}"/></svg>`) } }; v.hass = { ...v.hass, states: st }; }, { state, fill });
+  await play('playing', '#00ff00'); await expect.poll(orb).toEqual(['music', 120]);
+  await play('playing', '#ff0000'); await expect.poll(async () => Number((await orb())[1]) % 360).toBe(0);
+  await play('off'); await expect.poll(async () => (await orb())[0]).not.toBe('music'); await expect.poll(async () => Number((await orb())[1])).toBeGreaterThan(190);
+});
+
 for (const [width, height] of [[390, 844], [320, 568]] as const) {
   test(`the buttons around the sphere turn on their ring at ${width} × ${height}`, async ({ page }) => {
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));

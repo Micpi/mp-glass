@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.81.0 — De pièce en pièce, et une sphère vivante
+
+- **Passer d’une pièce à l’autre.** Depuis une pièce, un glissement vif du doigt sur la maison fait voler la caméra jusqu’à la pièce voisine, dont les réglages arrivent du même côté. Un glissement lent tourne toujours la maison.
+- **Les voisines nommées.** De chaque côté, le nom de la pièce précédente et de la suivante se touche aussi, sur téléphone, tablette et ordinateur. Sur téléphone, glisser le titre de côté fait de même.
+- **L’ordre d’une visite.** On tourne autour de chaque niveau, puis on passe au suivant ; les pièces sans équipement sont sautées, et la visite revient à son départ.
+- **La sphère suit la musique.** Quand un lecteur joue, elle prend la couleur de la pochette et bat doucement, un anneau partant à chaque battement.
+- **Ses autres humeurs.** Elle rougit pour une alarme, ondule quand Nexus écoute ou parle, et tournoie quand il réfléchit.
+- **Limites.** Le battement est régulier : Home Assistant ne donne pas le rythme du morceau. Une pochette que la page ne peut pas lire laisse la sphère violette. Rien ne bat en mouvement réduit.
+- **Validation.** Essayé sur la maison de démonstration en 1600 × 900, 820 × 1180, 390 × 844 et 844 × 390, au toucher simulé. Pas encore essayé sur un vrai téléphone.
+
 ## 0.80.0 — L’anneau tourne sous le doigt
 
 - **Médias sur la courbe.** Sur téléphone, Médias et les autres vues du plan quittent le Menu et rejoignent Lumières, Climat et Ouvrants autour de la sphère.

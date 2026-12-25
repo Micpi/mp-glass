@@ -7,6 +7,17 @@ import { isLaundryEntity, laundryIsRunning } from './laundry';
 /** What the plan shows in its rooms: lights on, temperature, doors, windows and shutters open, televisions and speakers playing. */
 export type PlanMode='lights'|'climate'|'openings'|'media'|'laundry';
 /** `flow`: heat (above 0) or cool air (below 0) being delivered now, in the colour `flowColor`; only the hologram shows it. */
+/**
+ * The rooms in the order one walks around the house: floor after floor, turning around the middle of each, so that the
+ * next one is a neighbour. Rooms with nothing to show are passed over, unless one stands in it.
+ */
+export function roomTour(floors: readonly { rooms: SpatialRoom[] }[], here = ''): SpatialRoom[] {
+  return floors.flatMap(({ rooms }) => {
+    const middle = (room: SpatialRoom) => { const xs = room.polygon.map(p => p[0]), ys = room.polygon.map(p => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] as const; };
+    const all = rooms.map(room => ({ room, at: middle(room) })), cx = all.reduce((a, r) => a + r.at[0], 0) / (all.length || 1), cy = all.reduce((a, r) => a + r.at[1], 0) / (all.length || 1);
+    return all.filter(({ room }) => room.id === here || roomEntityIds(room).length > 0).sort((a, b) => Math.atan2(a.at[1] - cy, a.at[0] - cx) - Math.atan2(b.at[1] - cy, b.at[0] - cx)).map(({ room }) => room);
+  });
+}
 export interface RoomAmbient { color:string; strength:number; flow?:number; flowColor?:string; /** Each lamp of the room in the hologram, from 0 (off) to 1. */ lamps?:number[]; /** The colour of each of them, when one at least tells its own. */ tints?:string[] }
 export const finite=(value:unknown):number|undefined=>typeof value==='number'&&Number.isFinite(value)?value:typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value))?Number(value):undefined;
 export const coverFeatures={open_cover:1,close_cover:2,set_cover_position:4,stop_cover:8,set_cover_tilt_position:128} as const;

@@ -21,7 +21,7 @@ interface Fill { key: string; label: string; text: string; value: string; tone: 
 
 /** A room of the hologram seen from inside: its name, and a few settings joined by fine lines to what they move. */
 export class MPNexusRoom extends LitElement {
-  static properties = { room: { attribute: false }, states: { attribute: false }, unit: {}, who: { attribute: false }, place: { reflect: true }, folds: { type: Boolean, reflect: true }, still: { type: Boolean }, unfolded: { state: true }, label: { attribute: false }, send: { attribute: false }, spots: { attribute: false }, art: { attribute: false }, artwork: { attribute: false }, players: { attribute: false }, player: { state: true }, lamps: { state: true }, shades: { state: true }, drafts: { state: true } };
+  static properties = { room: { attribute: false }, states: { attribute: false }, unit: {}, who: { attribute: false }, place: { reflect: true }, beside: { attribute: false }, folds: { type: Boolean, reflect: true }, still: { type: Boolean }, unfolded: { state: true }, label: { attribute: false }, send: { attribute: false }, spots: { attribute: false }, art: { attribute: false }, artwork: { attribute: false }, players: { attribute: false }, player: { state: true }, lamps: { state: true }, shades: { state: true }, drafts: { state: true } };
   static styles = css`
     :host{position:absolute;inset:0;pointer-events:none;color:#f7fbff;font-size:16px}
     button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}:focus-visible{outline:2px solid var(--accent,#70b9ff);outline-offset:3px;border-radius:12px}
@@ -66,7 +66,10 @@ export class MPNexusRoom extends LitElement {
     :host(:not([place=sides])) h2{font-size:26px}:host(:not([place=sides])) .who{margin:0;text-align:right}:host(:not([place=sides])) .set.pair{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 12px}:host(:not([place=sides])) .set.pair .lamps{grid-column:1/-1}
     :host(:not([place=sides])) .fill{height:52px}:host(:not([place=sides])) .fill.small{height:46px}
     :host([folds]) .under{gap:10px;grid-template-rows:auto;grid-auto-rows:auto;max-height:62%;overscroll-behavior:contain}:host([folds])::before{height:calc(var(--high,240px) + 130px);transition:height .35s cubic-bezier(.2,.8,.2,1)}
-    .head{position:relative;touch-action:none;cursor:grab}.grab{display:grid;place-items:center;width:100%;height:44px;margin:-14px 0 -8px;touch-action:none}.grab i{width:44px;height:4px;border-radius:2px;background:#dbe7f2;opacity:.65}
+    :host([folds]) .head{touch-action:none;cursor:grab}.grab{display:grid;place-items:center;width:100%;height:44px;margin:-14px 0 -8px;touch-action:none}.grab i{width:44px;height:4px;border-radius:2px;background:#dbe7f2;opacity:.65}
+    .sides{display:flex;align-items:center;justify-content:space-between;gap:8px}.sides>button:not(.grab){display:flex;align-items:center;gap:5px;min-width:0;min-height:44px;font-size:14px;color:#dbe7f2;text-shadow:0 1px 8px rgba(0,8,18,.9)}.sides>button:not(.grab):last-child{justify-content:flex-end;text-align:right}.sides span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sides svg{flex:none}
+    :host([place=sides]) .sides{justify-content:flex-start;gap:20px;margin:4px 0 -14px}:host(:not([place=sides])) .sides>button:not(.grab){flex:1 1 0}
+    :host([folds]) .sides{margin:-14px 0 -6px}.sides .grab{flex:0 0 72px;margin:0}@media(hover:hover){.sides>button:not(.grab):hover{color:#fff}}
     .under.folded,.under.folded *{touch-action:none}
     .peeks{display:flex;justify-content:space-between;gap:16px}.peek{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;font-size:15px;text-shadow:0 1px 8px rgba(0,8,18,.9)}.peek svg{flex:none;color:rgb(var(--c))}.peek span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     @media(prefers-reduced-motion:reduce){.col>*{animation:none}:host([folds])::before{transition:none}}`;
@@ -78,9 +81,12 @@ export class MPNexusRoom extends LitElement {
   place: RoomPlace = 'sides';
   /** On a phone, only the first setting and a line on the others show until the sheet is slid up. */
   folds = false;
+  /** The names of the rooms on each side, reached by a slide or a touch. */
+  beside?: { before: string; after: string };
+  private way = 0;
   still = false;
   private unfolded = false;
-  private swipe?: { pointer: number; x: number; y: number; on: boolean; dy: number };
+  private swipe?: { pointer: number; x: number; y: number; on: boolean; side: boolean; dy: number; at: number };
   private swiped = false;
   /** The name of an equipment, without that of its room. */
   label: (id: string) => string = id => id;
@@ -102,7 +108,19 @@ export class MPNexusRoom extends LitElement {
   connectedCallback() { super.connectedCallback(); this.size = new ResizeObserver(() => { this.follow(); this.dispatchEvent(new CustomEvent('room-size', { detail: this.renderRoot.querySelector<HTMLElement>('.under')?.offsetHeight ?? 0 })); }); }
   disconnectedCallback() { super.disconnectedCallback(); this.size?.disconnect(); }
   protected willUpdate(changed: Map<string, unknown>) { if (changed.has('room') && (changed.get('room') as SpatialRoom | undefined)?.id !== this.room?.id) { this.lamps = this.shades = this.unfolded = false; this.swipe = undefined; this.player = ''; this.drafts = new Map(); this.held = undefined; } }
-  protected updated() { this.size?.disconnect(); for (const el of this.renderRoot.querySelectorAll('.under,.col')) this.size?.observe(el); this.follow(); }
+  protected updated() { if (this.way) this.arrive(); this.size?.disconnect(); for (const el of this.renderRoot.querySelectorAll('.under,.col')) this.size?.observe(el); this.follow(); }
+
+  private step(way: number) { this.dispatchEvent(new CustomEvent('room-step', { detail: way })); }
+  /** The next room comes in from the side it stands on. */
+  comeFrom(way: number) { this.way = way; }
+  private arrive() {
+    const way = this.way; this.way = 0; if (!way || this.still || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const el of this.renderRoot.querySelectorAll<HTMLElement>('.under,.col')) el.animate([{ opacity: 0, translate: `${way * 44}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  private sides(middle: TemplateResult | typeof nothing = nothing) {
+    const beside = this.beside; if (!beside) return middle;
+    return html`<div class="sides"><button aria-label=${tr('Pièce précédente : {name}', { name: beside.before })} @click=${() => this.step(-1)}>${mpIcon('back', 15)}<span>${beside.before}</span></button>${middle}<button aria-label=${tr('Pièce suivante : {name}', { name: beside.after })} @click=${() => this.step(1)}><span>${beside.after}</span>${mpIcon('arrow', 15)}</button></div>`;
+  }
 
   /** The sheet opens or folds from where it stood: its height changes once, only its picture slides. */
   private async unfold(open: boolean, to = '') {
@@ -118,7 +136,7 @@ export class MPNexusRoom extends LitElement {
   private swipeDown = (e: PointerEvent) => {
     this.swiped = false;
     if (!this.folds || e.button || !e.isPrimary || this.unfolded && !(e.target as Element).closest('.head')) return;
-    this.swipe = { pointer: e.pointerId, x: e.clientX, y: e.clientY, on: false, dy: 0 };
+    this.swipe = { pointer: e.pointerId, x: e.clientX, y: e.clientY, on: false, side: false, dy: 0, at: e.timeStamp };
   };
   private swipeMove = (e: PointerEvent) => {
     const swipe = this.swipe; if (!swipe || swipe.pointer !== e.pointerId) return;
@@ -126,19 +144,24 @@ export class MPNexusRoom extends LitElement {
     if (!swipe.on) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
       // A setting slid sideways keeps the gesture; sliding up over one never switches it.
-      if (this.held?.moved || Math.abs(dx) >= Math.abs(dy)) { this.swipe = undefined; return; }
+      if (this.held?.moved || Math.abs(dx) >= Math.abs(dy)) {
+        if (this.held || !this.beside || !(e.target as Element).closest('.head,.peeks')) { this.swipe = undefined; return; }
+        swipe.side = true;
+      }
       swipe.on = this.swiped = true; this.held = undefined; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     }
+    if (swipe.side) { swipe.dy = dx; (e.currentTarget as HTMLElement).style.translate = `${(dx * .35).toFixed(1)}px 0`; return; }
     swipe.dy = dy; const way = this.unfolded ? 1 : -1;
     (e.currentTarget as HTMLElement).style.translate = `0 ${(dy * way > 0 ? Math.max(-46, Math.min(90, dy * .5)) : dy * .1).toFixed(1)}px`;
   };
   private swipeUp = (e: PointerEvent) => {
     const swipe = this.swipe; if (!swipe || swipe.pointer !== e.pointerId) return;
     this.swipe = undefined; if (!swipe.on) return;
+    if (swipe.side) { (e.currentTarget as HTMLElement).style.translate = ''; if (e.type !== 'pointercancel' && Math.abs(swipe.dy) > 44) this.step(swipe.dy < 0 ? 1 : -1); return; }
     void this.unfold(e.type === 'pointercancel' ? this.unfolded : this.unfolded ? swipe.dy < 36 : swipe.dy < -36);
   };
   /** The browser must not take the slide for a scroll of its own: it would swallow the touch that follows. */
-  private swipeTouch = (e: Event) => { if (e.cancelable && (this.swipe || this.held?.moved || !this.unfolded)) e.preventDefault(); };
+  private swipeTouch = (e: Event) => { if (e.cancelable && (this.swipe || this.held?.moved || this.folds && !this.unfolded)) e.preventDefault(); };
   /** The touch that ends a slide presses nothing. */
   private swipeClick = (e: Event) => { if (this.swiped) { this.swiped = false; e.preventDefault(); e.stopPropagation(); } };
 
@@ -277,7 +300,7 @@ export class MPNexusRoom extends LitElement {
 
   private sheet(title: TemplateResult, parts: [string, TemplateResult | typeof nothing][], climates: string[], players: string[]) {
     const shown = parts.filter(([, part]) => part !== nothing), name = this.room!.name;
-    if (!this.folds || shown.length < 2) return html`<section class="under" aria-label=${name}>${title}${shown.map(([, part]) => part)}</section>`;
+    if (!this.folds || shown.length < 2) return html`<section class="under" aria-label=${name} @pointerdown=${this.swipeDown} @pointermove=${this.swipeMove} @pointerup=${this.swipeUp} @pointercancel=${this.swipeUp} @touchmove=${{ handleEvent: this.swipeTouch, passive: false }} @click=${{ handleEvent: this.swipeClick, capture: true }}><div class="head">${this.sides()}${title}</div>${shown.map(([, part]) => part)}</section>`;
     const open = this.unfolded, rest = shown.slice(1).map(([kind]) => kind);
     const peek = (kind: string) => {
       const heat = kind === 'heat' ? this.heatFill(climates[0]!) : undefined, cover = kind === 'cover' ? this.coversFill() : undefined, on = players.find(id => mediaPlaying(this.states[id])), s = on ? this.states[on] : undefined;
@@ -285,7 +308,7 @@ export class MPNexusRoom extends LitElement {
       return html`<button class="peek" style=${`--c:${tone}`} aria-label=${text === what ? what : `${what} : ${text}`} @click=${() => void this.unfold(true, kind)}>${mpIcon(icon, 20)}<span>${text}</span></button>`;
     };
     return html`<section class="under ${open ? '' : 'folded'}" aria-label=${name} @pointerdown=${this.swipeDown} @pointermove=${this.swipeMove} @pointerup=${this.swipeUp} @pointercancel=${this.swipeUp} @touchmove=${{ handleEvent: this.swipeTouch, passive: false }} @click=${{ handleEvent: this.swipeClick, capture: true }}>
-      <div class="head"><button class="grab" aria-expanded=${open} aria-label=${open ? tr('Moins de réglages') : tr('Plus de réglages')} @click=${() => void this.unfold(!open)}><i></i></button>${title}</div>
+      <div class="head">${this.sides(html`<button class="grab" aria-expanded=${open} aria-label=${open ? tr('Moins de réglages') : tr('Plus de réglages')} @click=${() => void this.unfold(!open)}><i></i></button>`)}${title}</div>
       ${shown[0]![1]}${open ? shown.slice(1).map(([kind, part]) => html`<div data-part=${kind}>${part}</div>`) : html`<div class="peeks">${rest.map(peek)}</div>`}</section>`;
   }
 
@@ -296,7 +319,7 @@ export class MPNexusRoom extends LitElement {
     const humid = ids.map(id => this.states[id]).find(s => s?.attributes.device_class === 'humidity' && available(s)), dry = finite(humid?.state);
     // The air of the room stands over its thermostat; without one, or on a phone where nothing stands over it, under the name.
     const air = reading ? `${this.number(reading.value)} ${this.unit}` : '', sub = [this.who, !this.who && air && (!wide || !climates.length) ? wide ? `${air} ${tr('dans la pièce')}` : air : '', this.who || dry === undefined ? '' : tr('{n} % d’humidité', { n: this.number(dry, 0) })].filter(Boolean).join(wide ? ', ' : ' · ');
-    const title = html`<div class="title"><h2>${room.name}</h2>${sub ? html`<p class="who">${sub}</p>` : nothing}</div>`;
+    const title = html`<div class="title"><h2>${room.name}</h2>${sub ? html`<p class="who">${sub}</p>` : nothing}${wide ? this.sides() : nothing}</div>`;
     const lights = light.total ? html`<div class="set ${light.total > 1 && !brief ? 'pair' : ''}" data-from="light">${wide ? html`<h3>${tr('Lumière')}<span>${tr('{on} sur {total}', { on: light.on, total: light.total })}</span></h3>` : nothing}${this.bar(light.room)}
       ${light.total > 1 && !brief ? html`<button class="more" aria-expanded=${this.lamps} @click=${() => { this.lamps = !this.lamps; }}>${tr('Lampe par lampe')}</button>${this.lamps ? html`<div class="lamps">${repeat(light.each, f => f.key, f => this.bar(f, true))}</div>` : nothing}` : nothing}</div>` : nothing;
     const heat = climates.length ? html`<div class="set" data-from="heat">${wide ? html`<h3>${tr('Température')}<span>${air ? `${air} ${tr('dans la pièce')}` : ''}</span></h3>` : nothing}${climates.map(id => this.bar(this.heatFill(id)))}</div>` : nothing;

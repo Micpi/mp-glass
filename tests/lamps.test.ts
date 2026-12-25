@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lampSpots, MAX_LAMPS } from '../frontend/spatial/lamps';
-import { hologramAmbient, lampTint } from '../shared/spatial-state';
+import { hologramAmbient, lampTint, roomTour } from '../shared/spatial-state';
 import type { HAState } from '../shared/models';
 import type { SpatialRoom } from '../shared/spatial';
 
@@ -39,5 +39,13 @@ describe('the lamps of a room in the hologram', () => {
     const ambient = hologramAmbient(room, { 'light.a': lamp({ color_mode: 'hs', rgb_color: [255, 0, 0] }), 'light.b': lamp({ color_mode: 'hs', rgb_color: [0, 0, 255] }) }, 'lights');
     expect(ambient.tints).toEqual(['#ff0000', '#0000ff']); expect(ambient.color).toBe('#800080');
     expect(hologramAmbient(room, { 'light.a': lamp({}), 'light.b': lamp({}) }, 'lights').tints).toBeUndefined();
+  });
+  it('walks around each floor, past the rooms with nothing in them', () => {
+    const at = (id: string, x: number, y: number, entityIds: string[] = ['light.' + id]): SpatialRoom => ({ id, name: id, polygon: [[x, y], [x + 2, y], [x + 2, y + 2], [x, y + 2]], entityIds });
+    // Given out of order: a goes first at the top left, then clockwise.
+    const ground = { rooms: [at('d', 0, 4), at('b', 4, 0), at('empty', 2, 9, []), at('a', 0, 0), at('c', 4, 4)] }, up = { rooms: [at('attic', 0, 0)] };
+    expect(roomTour([ground, up]).map(r => r.id)).toEqual(['a', 'b', 'c', 'd', 'attic']);
+    expect(roomTour([ground, up], 'empty').map(r => r.id)).toContain('empty');
+    expect(roomTour([])).toEqual([]);
   });
 });

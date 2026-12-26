@@ -22,7 +22,7 @@ import { available } from '../../shared/capabilities';
 import type { Hass } from '../ha/client';
 import { claimHeader, kioskLeft, leaveKiosk, releaseHeader } from '../ha/header';
 import '../spatial/viewer';
-import { PLAN_LAYERS, roomIcon, type MPSpatialViewer } from '../spatial/viewer';
+import { PLAN_LAYERS, roomIcon, type MPSpatialViewer, type PlanStage } from '../spatial/viewer';
 import { domainOf, entityIcon, kindOf, RUN_SERVICES, since, stateDetail, stateLabel, TOGGLE_DOMAINS } from '../entities';
 import '../controls';
 import '../detail';
@@ -799,11 +799,11 @@ export class MPNexusView extends LitElement {
     if (time < 380 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.7) this.stepRoom(dx < 0 ? 1 : -1);
   };
   private planDeselect = () => { this.roomAll = ''; if (this.kind !== 'area') this.room = ''; };
-  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; stage?: { top: number; right: number; bottom: number; left: number }; sun?: PlanSun; sunHour?: { hour: number; text: string; hint: boolean }; air?: Air; dream?: number; birth?: string; peek?: Hass; aside?: string; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
+  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; stage?: PlanStage; sun?: PlanSun; sunHour?: { hour: number; text: string; hint: boolean }; air?: Air; dream?: number; birth?: string; peek?: Hass; aside?: string; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
     const plan = this.plan;
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} data-aside=${opts.aside ?? nothing} .hass=${opts.hass ?? opts.peek ?? this.hass} .areaHref=${this.areaHref}
-      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .sun=${opts.sun} .air=${opts.air} .dream=${opts.dream} .birth=${opts.birth ?? ''} @plan-birth=${this.houseDrawn} .sunHour=${opts.sunHour} .art=${opts.hass ? undefined : this.artOf} .artwork=${this.artwork} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
+      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .floorNotes=${opts.stage && !opts.hass ? this.floorNotes : {}} .sun=${opts.sun} .air=${opts.air} .dream=${opts.dream} .birth=${opts.birth ?? ''} @plan-birth=${this.houseDrawn} .sunHour=${opts.sunHour} .art=${opts.hass ? undefined : this.artOf} .artwork=${this.artwork} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
       @plan-expand=${() => { this.full = true; }}></mp-spatial-viewer>`);
   }
   /** The plan as a banner on a phone, a button to open it on the whole screen. */
@@ -2356,6 +2356,17 @@ export class MPNexusView extends LitElement {
     return html`<div class="rlab">${tr('À la maison')}</div><div class="who row">${all.map((p, i) => html`<button class=${`p ${p.home ? '' : 'away'}`} @click=${() => { this.detail = p.id; }}>${this.avatar(p, 44, i)}<i class="d"></i><small>${p.name.split(/\s+/)[0]}</small></button>`)}</div>`;
   }
   private roomOfEntity = (id: string) => this.placedAll.find(p => roomEntityIds(p.room).includes(id))?.room.name;
+  /** The most serious thing to look at on each floor, for the lift of the plan. */
+  private get floorNotes(): Record<string, string> {
+    const notes: Record<string, string> = {}, plan = this.plan;
+    if (!plan || plan.floors.length < 2) return notes;
+    const alerts = this.alerts.filter(a => a.level === 'alarm' || a.level === 'security' || a.kind === 'sauna' || a.kind === 'heating-open');
+    for (const floor of plan.floors) {
+      const ids = new Set(floor.rooms.flatMap(roomEntityIds)), found = (['alarm', 'security', 'house'] as const).map(level => alerts.find(a => a.level === level && ids.has(a.entity))).find(Boolean);
+      if (found) notes[floor.id] = this.name(found.entity);
+    }
+    return notes;
+  }
   private get alerts(): Alert[] {
     const states = this.hass?.states ?? {};
     const ready = this.saunaList().filter(s => s.status === 'ready' && s.power).map((s): Alert => ({ key: `sauna|${s.power}|${states[s.power!]?.last_changed ?? ''}`, level: 'house', kind: 'sauna', entity: s.power!, room: s.room.name }));
@@ -4109,7 +4120,7 @@ export class MPNexusView extends LitElement {
   /** The room whose whole list of equipment is open over its view. */
   private roomAll = '';
   private roomHeight = 0;
-  private stageKept?: { top: number; right: number; bottom: number; left: number };
+  private stageKept?: PlanStage;
   private get onStage() { return this.kind === 'home' && this.appearance.planStyle === 'hologram' && !!this.plan; }
   /** The photo is lit again for the hour: told by the layer that does it, once it is ready. */
   private relit = false;
@@ -4300,11 +4311,14 @@ export class MPNexusView extends LitElement {
   /** How far the settings of a room stand from the edges: near the house on a very wide screen. */
   private get roomEdge() { const w = this.clientWidth; return Math.round(Math.max(24, w / 2 - Math.min(Math.max(562, (this.clientHeight - 266) * .74), w / 2 - (w <= 1280 ? 78 : 165)) + 28)); }
   private stageRoom(history: boolean, side: boolean, inside = false) {
-    const phone = this.layout === 'phone', low = this.clientHeight < 620, dock = (history ? phone ? 142 : 138 : 0) + ((this.plan?.floors.length ?? 0) > 1 ? 50 : 0);
+    const phone = this.layout === 'phone', low = this.clientHeight < 620, dock = history ? phone ? 142 : 138 : 0, floors = (this.plan?.floors.length ?? 0) > 1;
     const next = inside ? this.roomPlace === 'sides' ? { top: 110, right: Math.max(96, this.roomEdge) + 268, bottom: 150, left: this.roomEdge + 268 } : this.roomPlace === 'left' ? { top: 30, right: 80, bottom: 24, left: 330 } : { top: phone ? 84 : 110, right: phone ? 60 : 80, bottom: (this.roomHeight || 260) + 40, left: 24 }
       : phone && !low ? { top: 196, right: 8, bottom: 122 + dock, left: 8 }
       : { top: low ? 40 : this.layout === 'portrait' ? 190 : 84, right: this.layout === 'desk' ? 170 : 72, bottom: (low ? 104 : 150) + dock, left: side && !phone ? 430 : this.layout === 'desk' ? 90 : 24 };
-    if (JSON.stringify(next) !== JSON.stringify(this.stageKept)) this.stageKept = next;
+    // The lift from floor to floor stands on the left, its floors written beside it where the page has the width.
+    const beside = side && !phone, lift = !floors || inside ? undefined : beside || low ? 'bare' as const : this.layout === 'desk' ? 'named' as const : 'titled' as const;
+    const kept: PlanStage = !lift ? next : { ...next, lift, ...(lift === 'named' ? { left: 262, at: Math.round(36 + Math.max(0, this.clientWidth - 1700) * .15) } : lift === 'titled' ? { top: next.top + 56, left: next.left + (phone ? 22 : 28), bottom: next.bottom + (phone ? 24 : 10) } : { left: next.left + 46 }) };
+    if (JSON.stringify(kept) !== JSON.stringify(this.stageKept)) this.stageKept = kept;
     return this.stageKept!;
   }
   /** The house in one sentence, from the states given: now, or an hour of its history. */

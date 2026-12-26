@@ -90,6 +90,8 @@ const DREAM_PHI=.98,DREAM_SWAY=.07;
 /** Field of view of the house in perspective; from above almost none, so that walls stand straight instead of leaning outwards. */
 /** Alone on the page the house is seen from a little farther with a longer lens: large, its lines stay calm. */
 const FOV=38,TOP_FOV=5,FILL_FOV=26;
+/** The time the floors take to fold and open, in ms. */
+const UNFOLD=850;
 /** A wheel gesture keeps its first target (plan or page) while its events follow each other. */
 const WHEEL_GAP=300;
 const UP=new T.Vector3(0,1,0);
@@ -183,6 +185,9 @@ export class SpatialScene {
   private wave?: { began:number; from:T.Vector3; reach:number; rooms:Map<string,number>; ring:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> };
   private waveFrame = 0;
   private stacked = false;
+  /** The floors of a house gathered on one another: where each stands, how high it is, and what draws it. */
+  private tiers = new Map<string,{elevation:number;height:number;group:T.Group}>();
+  private unfoldFrame = 0;
   private styled = '';
   private down = {x:0,y:0};
   private mode?: 'plan'|'page';
@@ -600,19 +605,71 @@ export class SpatialScene {
    * once, from wallSegments, computed by the caller to keep this lazy chunk free of app code).
    * `reset` frames the house again, from above when `top` is set.
    */
-  setFloors(levels:SceneLevel[],walls:boolean,reset=true,top=false,hologram=false) {
+  setFloors(levels:SceneLevel[],walls:boolean,reset=true,top=false,hologram=false,folded?:SceneLevel[]) {
     // Another floor, or other walls: the lines under way are no longer those of the house.
     if(reset)this.endBirth();
+    // From one floor of a gathered house to another, the floors fold and open and the camera keeps its side.
+    const before=this.tiers,side=this.framed?this.home:this.aim?{theta:this.aim.theta,phi:this.aim.phi}:undefined;
+    const goes=reset&&!top&&!!folded&&this.filling&&!this.dreaming&&before.size>1&&this.camera.fov===FILL_FOV&&this.controls.getPolarAngle()>=.2&&[...levels,...folded].every(l=>before.has(l.floor.id));
+    cancelAnimationFrame(this.unfoldFrame);this.unfoldFrame=0;this.tiers=new Map();
     this.clear();this.sunKey='';this.shownLevels=levels;this.walls=walls;this.hologram=hologram;this.stacked=levels.length>1;this.depth=this.stacked?1.25:hologram?1.08:1;
-    for(const level of levels)this.addLevel(level,levels.length>1);
+    for(const level of levels){const group=this.addLevel(level,levels.length>1);if(folded)this.tiers.set(level.floor.id,{elevation:level.floor.elevation,height:level.floor.height,group});}
+    for(const level of folded??[])this.addFold(level,level.floor.elevation>levels[0]!.floor.elevation);
     const box=new T.Box3().setFromObject(this.group);box.getCenter(this.center);this.radius=Math.max(box.getSize(new T.Vector3()).length()/2,2);
     this.outline=levels.flatMap(({floor})=>floor.rooms.flatMap(room=>room.polygon.flatMap(([x,z])=>[new T.Vector3(x,floor.elevation,z),new T.Vector3(x,floor.elevation+(walls?floor.height:.1),z)])));
-    this.addHalo(box,Math.min(...levels.map(l=>l.floor.elevation)));
-    if(hologram)this.addPlatform(box,Math.min(...levels.map(l=>l.floor.elevation)));
+    if(folded?.length){
+      // The open floor fills the stage; a much wider floor above or below may run past it.
+      const own=new T.Box3().setFromPoints(this.outline),size=own.getSize(new T.Vector3()).multiplyScalar(.06);
+      const within=(v:number,low:number,high:number)=>Math.min(high,Math.max(low,v));
+      for(const {floor} of folded)for(const [x,z] of floor.rooms.flatMap(r=>r.polygon))for(const y of [floor.elevation,floor.elevation+floor.height])
+        this.outline.push(new T.Vector3(within(x,own.min.x-size.x,own.max.x+size.x),y,within(z,own.min.z-size.z,own.max.z+size.z)));
+    }
+    const ground=Math.min(...[...levels,...folded??[]].map(l=>l.floor.elevation));
+    this.addHalo(box,ground);
+    if(hologram)this.addPlatform(box,ground);
     this.addWeather();
     this.applyFixtures();this.seatBeacons(false);
     this.lightSun();
-    if(!reset)this.render();else if(top)this.top();else this.reset();
+    if(!reset)this.render();else if(top)this.top();else if(!goes)this.reset();
+    else{this.framed='';this.home=undefined;this.flyToFrame(side,UNFOLD);this.unfold(before);}
+  }
+  /** Each floor goes from where it stood, open or folded, to where it stands now. */
+  private unfold(before:ReadonlyMap<string,{elevation:number;height:number}>){
+    if(this.still)return;
+    const began=performance.now(),tiers=[...this.tiers].map(([id,tier])=>({id,...tier,from:before.get(id)!}));
+    const step=(now:number)=>{
+      const t=Math.min(1,Math.max(0,(now-began)/UNFOLD)),k=t<.5?4*t**3:1-(-2*t+2)**3/2;this.unfoldFrame=0;
+      for(const {id,elevation,height,group,from} of tiers){
+        const tall=(from.height+(height-from.height)*k)/height,foot=from.elevation+(elevation-from.elevation)*k;
+        group.scale.y=tall;group.position.y=foot-elevation*tall;
+        for(const parts of this.rooms.values())if(parts.floor===id)for(const bulb of parts.bulbs)bulb.position.y=parts.ceiling*tall+group.position.y;
+      }
+      if(!this.tween)this.render();
+      if(t<1)this.unfoldFrame=requestAnimationFrame(step);
+    };
+    step(began);
+  }
+  /** A floor put away while another one is open: a thin slab, its outline in light. */
+  private addFold({floor,segments}:SceneLevel,above:boolean){
+    const group=new T.Group(),{elevation:y,height}=floor,points:number[]=[],ends=new Map<string,{at:[number,number];directions:number[]}>();this.group.add(group);
+    const plate=new T.MeshBasicMaterial({color:0x3496d1,transparent:true,opacity:above?.035:.085,side:T.DoubleSide,depthWrite:false});
+    for(const room of floor.rooms){
+      const mesh=new T.Mesh(new T.ShapeGeometry(new T.Shape(room.polygon.map(p=>new T.Vector2(p[0],-p[1])))),plate);
+      mesh.rotation.x=-Math.PI/2;mesh.position.y=y;group.add(mesh);
+    }
+    for(const {a,b,rooms,path} of segments){
+      if(rooms.length!==1)continue;
+      const along=[a,...path??[],b];
+      along.forEach((p,i)=>{const q=along[i-1];if(q)for(const h of [y,y+height])points.push(q[0],h,q[1],p[0],h,p[1]);});
+      for(const [p,q] of [[a,along[1]!],[b,along.at(-2)!]] as const){
+        const key=`${Math.round(p[0]*1000)},${Math.round(p[1]*1000)}`,end=ends.get(key)??{at:[p[0],p[1]],directions:[]};
+        end.directions.push(Math.atan2(q[1]-p[1],q[0]-p[0]));ends.set(key,end);
+      }
+    }
+    // A vertical line at the corners alone, as on the open floor.
+    for(const {at,directions} of ends.values())if(directions.some(d=>Math.abs(Math.sin(d-directions[0]!))>.17))points.push(at[0],y,at[1],at[0],y+height,at[1]);
+    group.add(new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(points,3)),new T.LineBasicMaterial({color:0x94d5ff,transparent:true,opacity:above?.2:.38,depthWrite:false})));
+    this.fading(group,[''],1);this.tiers.set(floor.id,{elevation:y,height,group});
   }
   /** The weather comes on one floor seen with its walls, and only once there is some. */
   private addWeather(){
@@ -1089,6 +1146,7 @@ export class SpatialScene {
       for(const room of new Set(furniture.map(item=>item.room)))within(room,()=>this.addFurniture(group,floor,furniture.filter(item=>item.room===room)));
     }
     if(stacked)this.addStack(group,floor);
+    return group;
   }
   private addWalls(group:T.Group,floor:SpatialFloor,segments:WallSegment[]) {
     const walls=this.walls;
@@ -1531,7 +1589,7 @@ export class SpatialScene {
     }
     this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined,beacons);
   };
-  dispose(){this.endWave();cancelAnimationFrame(this.bornFrame);this.born?.dispose();this.born=undefined;cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
+  dispose(){this.endWave();cancelAnimationFrame(this.unfoldFrame);cancelAnimationFrame(this.bornFrame);this.born?.dispose();this.born=undefined;cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
     this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.dreamFrame);this.dreaming=undefined;cancelAnimationFrame(this.beaconFrame);cancelAnimationFrame(this.glideFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
     const canvas=this.renderer.domElement;
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);

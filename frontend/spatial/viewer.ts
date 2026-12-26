@@ -14,7 +14,7 @@ import type { HAState } from '../../shared/models';
 import { available, brightnessPercent, MPCapabilityEngine } from '../../shared/capabilities';
 import { MEDIA_SIZES, mediaRotation, slide, slideMedia, slideOpening, stands, turned } from '../../shared/arrange';
 import type { MovableFixture } from './arrange';
-import { alignRooms, insideRoom, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, stackFloors, wallFrame, wallSegments, type OpeningKind, type SpatialLaundry, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
+import { alignRooms, insideRoom, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, gatherFloors, stackFloors, wallFrame, wallSegments, type OpeningKind, type SpatialLaundry, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
 import { mpIcon, type MPIconName } from '../icons';
 import { LanguageController, locale, tr, trText } from '../i18n';
 import type { MessageKey } from '../locales';
@@ -76,6 +76,14 @@ const VIEW_KEY='mp-glass.spatial.views';
 const HOUSE='*';
 /** Gap between a floor and its label beside it, in pixels. */
 const LABEL_GAP=12;
+/**
+ * What the page keeps free around the house, and how the lift from floor to floor stands there: `named` with every floor written
+ * beside it, `titled` with the floor shown written above the house, `bare` with its stops alone.
+ * `at`: how far it stands from the left of the page, else against the house.
+ */
+export interface PlanStage {top:number;right:number;bottom:number;left:number;lift?:'named'|'titled'|'bare';at?:number}
+/** A finger further than this from where it landed on the lift slides along it, in pixels. */
+const LIFT_SLIDE=7;
 /** Below this stage width, floor labels have no room beside the house unless it moves over for them. */
 const NARROW=640;
 type PlanView=CameraView&{top:boolean};
@@ -120,7 +128,7 @@ function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHi
 export type ArrangedList='furniture'|'openings'|'media'|'laundry';
 export const splitRef=(ref:string)=>{const cut=ref.indexOf(':');return [ref.slice(0,cut) as ArrangedList,ref.slice(cut+1)] as const;};
 export class MPSpatialViewer extends LitElement {
-  static properties = { birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false} };
+  static properties = { floorNotes:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, gathered:{type:Boolean}, birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -145,7 +153,28 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .stage{overflow:visible}
     /* The glass is as large as the house and blurs with the size of the screen: the photo behind the lines is never sharp, whatever the blur chosen for the other panes. */
     :host([bare][stage]) .mist{top:calc(var(--stage-top,0px) - 12vh);height:calc(100% - var(--stage-top,0px) - var(--stage-bottom,0px) + 24vh);aspect-ratio:auto;width:min(185vh,140vw);max-width:none;--mist-blur:max(var(--mp-blur,22px),14px,1.25vw);backdrop-filter:blur(var(--mist-blur));-webkit-backdrop-filter:blur(var(--mist-blur));--fade:radial-gradient(closest-side,#000 52%,rgba(0,0,0,.93) 62%,rgba(0,0,0,.72) 73%,rgba(0,0,0,.4) 84%,rgba(0,0,0,.13) 93%,transparent);background:color-mix(in srgb,color-mix(in srgb,var(--mp-tint,#12344f) 34%,#030c16) clamp(38%,calc(var(--mp-opacity,.62) * 108%),86%),transparent)}
-    :host([bare][stage]) .floors{top:auto;bottom:calc(var(--stage-bottom,0px) - 50px);left:50%;transform:translateX(-50%)}
+    /* The lift from floor to floor: a thread of light, a stop for each, and a bead that follows the finger. */
+    .lift{position:absolute;z-index:3;top:var(--stage-top,0px);bottom:var(--stage-bottom,0px);left:max(4px,var(--lift-at,calc(var(--stage-left,0px) - 38px)));width:44px;display:grid;align-items:center;pointer-events:none;color:#fff;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}
+    /* On a phone held sideways, under the sentence of the house and beside the ring of the buttons. */
+    @media (max-height:619px){.lift[data-way=bare]{top:126px;bottom:12px}}
+    .lift .way{position:relative;height:min(100%,calc(var(--stops,3) * 60px));display:grid;grid-auto-rows:minmax(0,1fr);pointer-events:auto;touch-action:none;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+    .lift .way::before{content:"";position:absolute;left:21px;width:1.5px;top:calc(50% / var(--stops,3) - 26px);bottom:calc(50% / var(--stops,3) - 26px);background:linear-gradient(transparent,rgba(191,227,255,.62) 26px,rgba(191,227,255,.62) calc(100% - 26px),transparent);pointer-events:none}
+    .lift .stop{position:relative;width:44px;min-height:0;padding:0;border:0;background:none;color:inherit;text-shadow:inherit;cursor:pointer;touch-action:none}
+    .lift .stop::before{content:"";position:absolute;left:18px;top:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:#9fd6ff;box-shadow:0 0 7px rgba(105,183,255,.7);transition:transform .2s}.lift .stop:hover::before{transform:scale(1.35)}
+    .lift .stop:focus-visible{outline:none}.lift .stop:focus-visible::before{outline:2px solid #fff;outline-offset:5px}
+    .lift .bead{position:absolute;left:15px;top:calc(var(--at) * 100% - 7px);width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 9px 3px var(--accent,#69b7ff),0 0 26px 9px color-mix(in srgb,var(--accent,#69b7ff) 50%,transparent);pointer-events:none;transition:top .45s cubic-bezier(.3,.8,.3,1)}.lift[data-held] .bead{transition-duration:.08s}
+    .lift .tell{position:absolute;left:44px;top:50%;transform:translateY(-50%);width:max-content;max-width:min(168px,60vw);text-align:left;color:#c8dae9;opacity:0;pointer-events:none;transition:opacity .2s,color .2s}
+    .lift .tell b,.deck b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15.5px;font-weight:550;line-height:1.3}.lift .stop[aria-pressed=true] .tell{color:#fff}.lift .stop[aria-pressed=true] .tell b{font-size:18px;font-weight:650}
+    .lift small,.deck small{display:flex;flex-wrap:wrap;column-gap:7px;font-size:13px;line-height:1.35;color:#c8dae9}.lift small .mp-icon,.deck small .mp-icon,.lift small svg,.deck small svg{display:none}.lift small i,.deck small i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:#ffd45c;box-shadow:0 0 7px #ffd45c}
+    .lift small .note,.deck small .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;color:#ffd98a}
+    .lift[data-way=named] .tell{opacity:1;pointer-events:auto}
+    .lift:not([data-way=named]) .stop:is(:hover,:focus-visible) .tell,.lift[data-held] .tell{opacity:1}
+    @media (hover:none){.lift:not([data-way=named],[data-held]) .stop:hover:not(:focus-visible) .tell{opacity:0}}
+    /* Under the finger, the names stand on a veil that melts into the house. */
+    .lift:not([data-way=named])::before{content:"";position:absolute;left:-30px;width:270px;top:50%;height:min(120%,calc(var(--stops,3) * 60px + 110px));transform:translateY(-50%);background:radial-gradient(farthest-side at 0 50%,rgba(3,13,24,.93),rgba(3,13,24,.74) 55%,transparent);opacity:0;transition:opacity .2s}.lift[data-held]:not([data-way=named])::before{opacity:1}
+    .deck{position:absolute;z-index:2;left:20px;top:calc(var(--stage-top,0px) - 56px);max-width:min(300px,64vw);pointer-events:none;color:#fff;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}.deck b{font-size:19px}
+    :host([riding]) .labels{opacity:0!important;transition-duration:.15s}
+    :host([bare][stage][titled]) .legend{top:auto;bottom:calc(var(--stage-bottom,0px) - 8px)}
     :host([bare][stage]) .legend{top:calc(var(--stage-top,0px) - 30px);bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;font-size:13px;text-shadow:0 1px 8px rgba(0,8,18,.9)}
     :host([bare][stage]) .labels :is(.room-marker,button:not(.beacon,[aria-pressed=true],[data-floor])){background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.8)}
     :host([bare][stage]) .labels button{font-size:14px}
@@ -153,14 +182,11 @@ export class MPSpatialViewer extends LitElement {
     /* A person is a face and a name over their ring of light, without a box. */
     :host([bare][stage]) .labels button.beacon{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host([bare][stage]) .labels button.beacon .face{background:color-mix(in srgb,var(--tone) 30%,#06182a);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 55%,transparent)}
     :host([bare][stage]) .labels .room-marker{transition:opacity .35s}:host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=false]:focus-visible){opacity:1}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=true]){opacity:0}
-    :host([bare][stage]) :is(.labels,.floors,.legend){transition:opacity .9s}:host([dreaming]) :is(.labels,.floors,.legend){opacity:0;pointer-events:none}
+    :host([bare][stage]) :is(.labels,.lift,.deck,.legend){transition:opacity .9s}:host([dreaming]) :is(.labels,.lift,.deck,.legend){opacity:0;pointer-events:none}
     :host(:is([furnishing],[arranging])) .labels,:host([arranging]) .modes{display:none}
-    :host([arriving]) :is(.labels,.floors,.legend,.sun),:host([data-aside]) :is(.labels,.floors,.legend,.sun){opacity:0;pointer-events:none}:host([data-aside=shown]) .labels{opacity:1}:host([data-aside]) .sun{transition:opacity .3s}
+    :host([arriving]) :is(.labels,.lift,.deck,.legend,.sun),:host([data-aside]) :is(.labels,.lift,.deck,.legend,.sun){opacity:0;pointer-events:none}:host([data-aside=shown]) .labels{opacity:1}:host([data-aside]) .sun{transition:opacity .3s}
     :host([bare][stage][inside]) .sun span,:host([dreaming]) .sun span{display:none}
-    :host([bare][stage][inside]) :is(.floors,.legend){display:none}
-    :host([bare][stage]) .floors{padding:0;gap:4px;background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
-    :host([bare][stage]) .floors button{min-height:44px;font-size:14px;color:#dbe7f2;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.8)}
-    :host([bare][stage]) .floors button[aria-pressed=true]{color:#fff;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 60%,transparent),transparent) center 34px/70% 14px no-repeat;box-shadow:none}
+    :host([bare][stage][inside]) :is(.lift,.deck,.legend){display:none}
     .canvas{position:absolute;inset:0}.canvas canvas{display:block;width:100%;height:100%;touch-action:pan-y;outline-offset:-4px}
     .glass{background:rgba(5,20,34,.58);border:1px solid var(--line);backdrop-filter:blur(16px) saturate(140%);box-shadow:0 10px 28px rgba(0,8,18,.28)}
     .floor-tag{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:7px;max-width:calc(100% - 84px);min-height:32px;padding:0 12px;border-radius:999px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfe0ef;pointer-events:none;white-space:nowrap;overflow:hidden}
@@ -372,7 +398,7 @@ export class MPSpatialViewer extends LitElement {
     @container (max-height:301px){:host([bare][expandable]) .rail .sep{display:none}}
     @container (max-width:480px){:host([bare][expandable]) .floors button{padding:0 6px;gap:3px;font-size:11px}}
     :host([bare]) .legend{bottom:12px;right:62px}
-    :host([quiet]) .floors,:host([quiet]) .floor-tag,:host([quiet]) .rail,:host([quiet]) .hint,:host([quiet]) .legend,:host([sketch]) :is(.rail,.hint){display:none}
+    :host([quiet]) :is(.lift,.deck),:host([quiet]) .floors,:host([quiet]) .floor-tag,:host([quiet]) .rail,:host([quiet]) .hint,:host([quiet]) .legend,:host([sketch]) :is(.rail,.hint){display:none}
     @media (pointer:coarse){.rail .zoom{display:none}.rail button{width:40px;height:40px}.hint .touch{display:inline}.hint .fine{display:none}.more{display:none!important}}
     dialog.ask{width:min(380px,calc(100vw - 32px));padding:20px;border:1px solid rgba(159,210,255,.25);border-radius:calc(var(--mp-radius,22px) * 20 / 22);color:#eef6ff;background:linear-gradient(150deg,rgba(18,52,79,.96),rgba(7,26,44,.98) 70%);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px rgba(255,255,255,.12)}
     dialog.ask::backdrop{background:rgba(2,10,20,.6);backdrop-filter:blur(6px)}
@@ -406,7 +432,11 @@ export class MPSpatialViewer extends LitElement {
   art?: (id:string)=>string|undefined;
   artwork = 0;
   sunHour?: { hour:number; text:string; hint:boolean };
-  stage?: {top:number;right:number;bottom:number;left:number};
+  stage?: PlanStage;
+  /** What deserves a look on a floor, by its id: said beside its stop on the lift. */
+  floorNotes: Readonly<Record<string,string>> = {};
+  /** Every floor at its true place in the house instead of apart (the Studio, where floors are placed). */
+  gathered = false;
   /** Without animated effects, as the person chose. */
   calm = false;
   /** Levels asked for on the sliders of the lamps, kept until Home Assistant reports them. */
@@ -457,6 +487,8 @@ export class MPSpatialViewer extends LitElement {
   private followTimer?: number;
   /** Worked out once per update, for the labels as for the scene. */
   private placedDevices: (Presence & PlacedDevice)[] = [];
+  /** The same on every floor of the house, shown or not. */
+  private everyDevice: (Presence & PlacedDevice)[] = [];
   private trackable = false;
   private topView = false;
   private engaged = false;
@@ -526,7 +558,11 @@ export class MPSpatialViewer extends LitElement {
   private resize = new ResizeObserver(()=>this.edges());
   /** Every floor at once, until one is chosen: the state of the whole house at a glance. */
   private get stacked() { return !this.preview && !this.floor && (this.plan?.floors.length ?? 0) > 1; }
+  /** Alone on the page, the floors stand on one another and a lift goes from one to the next. */
+  private get lifted() { return !!this.stage && !this.preview && (this.plan?.floors.length ?? 0) > 1; }
   private get shownFloors() { return this.stacked ? this.plan!.floors : this.currentFloor ? [this.currentFloor] : []; }
+  /** The floors whose equipment gives the ambiances to choose from: going down the lift never changes the ambiance chosen. */
+  private get layeredFloors() { return this.lifted ? this.plan!.floors : this.shownFloors; }
   /** Rooms of the stack are told apart by their floor: two floors can each have a "room-1". */
   private roomKey(floor: SpatialFloor, room: SpatialRoom) { return this.stacked ? `${floor.id}/${room.id}` : room.id; }
   private get currentFloor() { return this.plan?.floors.find(f=>f.id===this.floor) ?? this.plan?.floors[0]; }
@@ -543,11 +579,13 @@ export class MPSpatialViewer extends LitElement {
       this.selected=placing.roomId;this.focusAfter=placing.roomId;this.engaged=true;
     }
     if(changed.has('layer')&&this.layer)this.mode=this.layer;
-    if(changed.has('stage')){this.toggleAttribute('stage',!!this.stage);this.style.setProperty('--stage-top',`${this.stage?.top??0}px`);this.style.setProperty('--stage-bottom',`${this.stage?.bottom??0}px`);}
+    if(changed.has('stage')){if(this.stage?.at===undefined)this.style.removeProperty('--lift-at');else this.style.setProperty('--lift-at',`${this.stage.at}px`);this.toggleAttribute('stage',!!this.stage);this.style.setProperty('--stage-top',`${this.stage?.top??0}px`);this.style.setProperty('--stage-left',`${this.stage?.left??0}px`);this.style.setProperty('--stage-bottom',`${this.stage?.bottom??0}px`);}
     if(changed.has('focusRoom'))this.focusOn(this.focusRoom);
     this.toggleAttribute('inside',!!this.stage&&!!this.selected);this.toggleAttribute('dreaming',this.dream!==undefined);
     if(changed.has('plan')||changed.has('floor')||changed.has('mode')||changed.has('walls')||placing)this.closeEquipment();
     this.toggleAttribute('stacked', this.stacked);
+    this.toggleAttribute('titled', this.lifted && this.stage?.lift === 'titled');
+    this.toggleAttribute('riding', !!this.liftHeld && this.stage?.lift !== 'named');
     // Every floor at once needs room for each label beside it, one above the other.
     this.style.setProperty('--floors', String(this.plan?.floors.length ?? 1));
     this.locate();
@@ -569,7 +607,7 @@ export class MPSpatialViewer extends LitElement {
   private cancelPick=()=>{ this.dispatchEvent(new CustomEvent('plan-pick-cancel')); };
   /** The floors on screen and the outlines of their rooms: when these change, the house is framed again. */
   private geometry() {
-    return JSON.stringify([this.stacked?'':this.currentFloor?.id,this.shownFloors.map(f=>[f.id,f.elevation,f.height,f.rooms.map(r=>[r.id,r.polygon,r.arcs])])]);
+    return JSON.stringify([this.stacked?'':this.currentFloor?.id,this.lifted,this.gathered,(this.lifted?this.plan!.floors:this.shownFloors).map(f=>[f.id,f.elevation,f.height,f.shift,f.rooms.map(r=>[r.id,r.polygon,r.arcs])])]);
   }
   /** Doors, windows and players of the floors on screen, and how their covers hang: a change draws them again, the camera staying put. */
   private content() {
@@ -590,7 +628,7 @@ export class MPSpatialViewer extends LitElement {
     if (!this.plan || !this.currentFloor) return;
     // The ambiance chosen and the floors on screen, told to the page: the section below the plan arranges itself on them.
     if(!this.preview){
-      const detail={mode:this.planMode(this.shownFloors),floorIds:this.shownFloors.map(f=>f.id),modes:this.modes(this.shownFloors).map(m=>m.mode)};
+      const detail={mode:this.planMode(this.layeredFloors),floorIds:this.shownFloors.map(f=>f.id),modes:this.modes(this.layeredFloors).map(m=>m.mode)};
       const key=JSON.stringify([detail.mode,detail.floorIds,detail.modes]);
       if(key!==this.announced){this.announced=key;this.dispatchEvent(new CustomEvent('plan-ambiance',{detail}));}
     }
@@ -621,7 +659,7 @@ export class MPSpatialViewer extends LitElement {
     this.scene?.autoSpin(this.spin);
     if(this.scene&&this.focusAfter&&this.currentFloor){ this.scene.focus(this.focusAfter); this.focusAfter=''; }
     if(this.scene&&this.currentFloor){
-      const floors=this.shownFloors,mode=this.planMode(floors),states=this.hass?.states??{};
+      const floors=this.shownFloors,mode=this.planMode(this.layeredFloors),states=this.hass?.states??{};
       const rooms=floors.flatMap(f=>f.rooms.map(r=>[this.roomKey(f,r),r] as const));
       const recoloured=this.scene.setColors({selected:this.palette.selected,room:this.palette.room,house:this.palette.house});
       this.scene.setFlowMotion(!this.calm);
@@ -715,11 +753,12 @@ export class MPSpatialViewer extends LitElement {
     };
     if(!this.scene||!this.currentFloor) return;
     this.drawnGeometry=this.geometry();this.drawnContent=this.content();
-    this.scene.setFloors((this.stacked?stackFloors(this.plan!.floors):[this.currentFloor]).map(level), this.walls, reset, this.topView, this.hologram);
+    const open=this.stacked?'':this.currentFloor.id,placed=this.lifted||this.gathered&&this.stacked?gatherFloors(this.plan!.floors,open):this.stacked?stackFloors(this.plan!.floors):[this.currentFloor];
+    this.scene.setFloors(placed.filter(f=>!open||f.id===open).map(level), this.walls, reset, this.topView, this.hologram, this.lifted?placed.filter(f=>open&&f.id!==open).map(level):undefined);
     // The plan opens on the view saved for this floor, the one Recentrer brings back.
     const view=reset?this.savedView:undefined;
     if(view){this.topView=view.top;this.scene.show(view);}
-    else if(reset&&from&&this.stacked)this.scene.rise(from);
+    else if(reset&&from&&this.stacked&&!this.lifted)this.scene.rise(from);
   }
   private openingKey(floor: SpatialFloor, room: SpatialRoom, opening: SpatialOpening) { return `${this.roomKey(floor,room)}|opening|${opening.id}`; }
   private mediaKey(floor: SpatialFloor, room: SpatialRoom, id: string) { return `${this.roomKey(floor,room)}|media|${id}`; }
@@ -784,7 +823,7 @@ export class MPSpatialViewer extends LitElement {
   }
   /** Boxes the floating controls take up on the stage, which labels keep clear of. */
   private occupied(frame: DOMRect) {
-    return Array.from(this.renderRoot.querySelectorAll<HTMLElement>('.rail,.floor-tag,.floors,.modes,.legend,.hint:not([hidden])')).map(el=>{
+    return Array.from(this.renderRoot.querySelectorAll<HTMLElement>(`.rail,.floor-tag,.floors,.modes,.legend,.hint:not([hidden]),.deck,.lift .way${this.stage?.lift==='named'?',.lift .tell':''}`)).map(el=>{
       const r=el.getBoundingClientRect();return {left:r.left-frame.left-3,right:r.right-frame.left+3,top:r.top-frame.top-3,bottom:r.bottom-frame.top+3};
     });
   }
@@ -810,6 +849,7 @@ export class MPSpatialViewer extends LitElement {
     // No name shows while the house rests.
     if(resting)return;
     if(this.stage)this.dispatchEvent(new CustomEvent('plan-drawn',{bubbles:true,composed:true}));
+    if(this.lifted&&this.stacked)return;
     if(this.stacked){this.placeLevels(levels,frame,occupied);return;}
     const labels=new Map(Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-room]')).map(el=>[el.dataset.room!,el]));
     const ordered=[...positions].sort(([a],[b])=>a===this.selected?-1:b===this.selected?1:0);
@@ -874,12 +914,13 @@ export class MPSpatialViewer extends LitElement {
     // An open history would still say whose device it is.
     if((look.masked||!look.enabled)&&this.detail&&states[this.detail]?.attributes.suivi==='a_proximite')this.detail='';
     // The Studio's preview (`sketch`) shows what the home gets, whatever this browser hides on its own plan.
-    if(!this.trackable||!(this.nearby||this.hasAttribute('sketch'))||this.placing){this.placedDevices=[];return;}
+    if(!this.trackable||!(this.nearby||this.hasAttribute('sketch'))||this.placing){this.placedDevices=[];this.everyDevice=[];return;}
     const followed=this.follower.follow(chosenDevices(states,look,this.hiddenEntities),states,look.settle,Date.now());
     if(this.follower.wake!==undefined&&this.isConnected)this.followTimer=window.setTimeout(()=>this.requestUpdate(),Math.max(50,this.follower.wake-Date.now()));
     // Rooms are looked up in the whole house: a name found on two floors stays ambiguous when one of them is shown alone.
     const shown=new Set(this.shownFloors);
-    this.placedDevices=placeNearby(this.plan?.floors??[],presences(followed,look,states),look.receivers).filter(d=>shown.has(d.floor));
+    this.everyDevice=placeNearby(this.plan?.floors??[],presences(followed,look,states),look.receivers);
+    this.placedDevices=this.everyDevice.filter(d=>shown.has(d.floor));
   }
   /** Bubbles follow the tips of their beacons, apart when they meet, and above the name of the room they stand in. */
   private placeBeacons(tips: Map<string,{x:number;y:number;visible:boolean}>, rooms: Map<string,{x:number;y:number;visible:boolean}>) {
@@ -962,6 +1003,8 @@ export class MPSpatialViewer extends LitElement {
     // The Studio edits the floor opened on the plan.
     if(id) this.dispatchEvent(new CustomEvent('floor-select',{detail:{floorId:id}}));
   }
+  /** The Studio shows the floors on one another while one of them is being placed. */
+  wholeHouse(){if(!this.stacked)this.showHouse();}
   private showHouse=()=>{
     // Already on the whole house, flying into a floor: the flight is called off.
     if(this.stacked&&this.opening) this.recenter();
@@ -971,7 +1014,7 @@ export class MPSpatialViewer extends LitElement {
   private async openFloor(id: string) {
     if(!this.plan?.floors.some(f=>f.id===id)) return;
     this.engaged=true;
-    if(this.stacked&&this.scene){
+    if(this.stacked&&this.scene&&!this.lifted){
       const flight=++this.flight;
       this.opening=id;
       await this.scene.dive(id);
@@ -995,8 +1038,13 @@ export class MPSpatialViewer extends LitElement {
   spots(room:string){return this.scene?.spots(room);}
   /** Who the tracked devices place in a room, by name; nothing while names are hidden on this screen. */
   whoIn(room:string){
+    return this.peopleOn(d=>d.room.id===room,this.placedDevices);
+  }
+  /** Who is on a floor, by name, wherever they are on it. */
+  private whoOn(floors:SpatialFloor[]){return this.peopleOn(d=>floors.some(f=>f.id===d.floor.id),this.everyDevice);}
+  private peopleOn(here:(d:Presence&PlacedDevice)=>boolean,devices:(Presence&PlacedDevice)[]){
     if(this.presenceLook.masked||!this.presenceLook.showNames)return [];
-    return [...new Set(this.placedDevices.filter(d=>d.room.id===room&&!d.stale&&d.person).map(d=>String(this.hass?.states[d.person!]?.attributes.friendly_name??'')).filter(Boolean))];
+    return [...new Set(devices.filter(d=>here(d)&&!d.stale&&d.person).map(d=>String(this.hass?.states[d.person!]?.attributes.friendly_name??'')).filter(Boolean))];
   }
   seenFromAbove(){this.toggleTop();return this.topView;}
   private toggleTop=()=>{ this.topView=!this.topView; this.frame(); };
@@ -1225,10 +1273,46 @@ export class MPSpatialViewer extends LitElement {
       @click=${()=>this.openFloor(floor.id)} @pointerenter=${()=>{this.pointed=floor.id;}} @pointerleave=${()=>{if(this.pointed===floor.id)this.pointed='';}}>
       <span class="name">${on.length&&mode==='lights'?html`<i></i>`:nothing}<span>${floor.name}</span></span>${readings===nothing?nothing:html`<span class="readings">${readings}</span>`}</button>`;
   }
+  /** What a floor, or the whole house, reads in the ambiance shown, who is there, and what deserves a look. */
+  private floorReading(floors: SpatialFloor[], mode: PlanMode) {
+    const all={...floors[0]!,rooms:floors.flatMap(f=>f.rooms)},{all:lights,on}=this.lightsOf(all.rooms);
+    const reading=mode==='climate'?this.temperatures(all):mode==='openings'?this.levelOpenings(all):mode==='media'?this.levelMedia(all):mode==='laundry'?this.levelLaundry(all)
+      :lights.length?html`<span class="reading">${on.length?html`<i></i>`:nothing}${this.lightsText(lights,tr('Tout est éteint'))}</span>`:nothing;
+    const people=this.whoOn(floors),note=floors.length===1?this.floorNotes[floors[0]!.id]:undefined;
+    return html`${reading}${people.length?html`<span class="who">${people.join(', ')}</span>`:nothing}${note?html`<span class="note">${note}</span>`:nothing}`;
+  }
+  /**
+   * The lift: a thread of light with a stop for the whole house and one for each floor, the highest on top. A stop is touched, or
+   * the finger slides along the thread and the house changes floor under it.
+   */
+  private lift(floors: SpatialFloor[], mode: PlanMode) {
+    const order=[...floors].sort((a,b)=>b.elevation-a.elevation),stops:(SpatialFloor|undefined)[]=[undefined,...order],shown=this.stacked?0:Math.max(1,stops.indexOf(this.currentFloor));
+    const at=this.riding??(shown+.5)/stops.length,here=stops[shown];
+    const go=(i:number)=>{const to=stops[Math.min(stops.length-1,Math.max(0,i))];if(to?this.stacked||to.id!==this.currentFloor?.id:!this.stacked){if(to)void this.openFloor(to.id);else this.showHouse();}};
+    const move=(e:PointerEvent)=>{
+      const held=this.liftHeld;if(!held||held.pointer!==e.pointerId)return;
+      const way=e.currentTarget as HTMLElement;
+      if(!held.slid){if(Math.abs(e.clientY-held.y)<LIFT_SLIDE)return;held.slid=true;way.setPointerCapture(e.pointerId);}
+      const box=way.getBoundingClientRect(),k=Math.min(1,Math.max(0,(e.clientY-box.top)/box.height));
+      this.riding=Math.min(1-.5/stops.length,Math.max(.5/stops.length,k));go(Math.floor(Math.min(.999,k)*stops.length));this.requestUpdate();
+    };
+    const end=(e:PointerEvent)=>{const held=this.liftHeld;if(held?.pointer!==e.pointerId)return;this.liftHeld=undefined;this.riding=undefined;if(held.slid)this.liftSlid=performance.now();this.requestUpdate();};
+    return html`<div class="lift" role="group" aria-label=${tr('Niveau affiché')} data-way=${this.stage?.lift??'bare'} ?data-held=${!!this.liftHeld} style=${`--stops:${stops.length};--at:${at.toFixed(4)}`}>
+      <div class="way" @pointerdown=${(e:PointerEvent)=>{if(e.button||this.liftHeld)return;this.liftHeld={pointer:e.pointerId,y:e.clientY,slid:false};this.requestUpdate();}} @pointermove=${move} @pointerup=${end} @pointercancel=${end} @lostpointercapture=${(e:PointerEvent)=>{/* The stop touched hands the finger over to the thread. */if(e.target===e.currentTarget)end(e);}} @pointerleave=${(e:PointerEvent)=>{if(!this.liftHeld?.slid)end(e);}}
+        @click=${{handleEvent:(e:Event)=>{if(performance.now()-this.liftSlid<350){e.stopPropagation();e.preventDefault();}},capture:true}}>
+        ${stops.map((f,i)=>html`<button class="stop" data-floor=${f?.id??nothing} aria-pressed=${i===shown} @click=${()=>go(i)} @pointerenter=${()=>{if(f&&this.stacked)this.pointed=f.id;}} @pointerleave=${()=>{if(f&&this.pointed===f.id)this.pointed='';}}><span class="tell"><b>${f?.name??tr('Toute la maison')}</b><small>${f?this.floorReading([f],mode):this.floorReading(floors,mode)}</small></span></button>`)}
+        <i class="bead"></i>
+      </div></div>
+      ${this.stage?.lift==='titled'?html`<div class="deck" aria-hidden="true"><b>${here?.name??tr('Toute la maison')}</b><small>${this.floorReading(here?[here]:floors,mode)}</small></div>`:nothing}`;
+  }
+  private liftHeld?:{pointer:number;y:number;slid:boolean};
+  /** Where the finger is along the lift while it slides, from 0 at the top to 1. */
+  private riding?:number;
+  private liftSlid=-1e9;
   render() {
     const floor=this.currentFloor,room=this.room,plan=this.plan;
     if(!floor||!plan) return html`<div class="empty">${tr('Ajoutez votre plan dans Studio → Plan 3D.')}</div>`;
-    const stacked=this.stacked,floors=this.shownFloors,lit=this.litRooms(floor),modes=this.modes(floors),mode=this.planMode(floors),flows=this.hologram&&mode==='climate'?new Set(floors.flatMap(f=>f.rooms).map(r=>roomFlow(r,this.hass?.states??{}))):undefined,
+    const stacked=this.stacked,floors=this.shownFloors,lit=this.litRooms(floor),modes=this.modes(this.layeredFloors),mode=this.planMode(this.layeredFloors),flows=this.hologram&&mode==='climate'?new Set(floors.flatMap(f=>f.rooms).map(r=>roomFlow(r,this.hass?.states??{}))):undefined,
       legend=flows?[...legends(this.palette).climate!,...flows.has(1)?[[this.palette.hot,'Chauffage']]:[],...flows.has(-1)?[[this.palette.cold,'Climatisation']]:[]] as [string,string][]:legends(this.palette)[mode];
     // From above, the floors of the whole house would hide one another.
     const top=stacked?nothing:html`<button aria-label=${tr('Vue de dessus')} title=${tr('Vue de dessus')} aria-pressed=${this.topView} @click=${this.toggleTop}>${mpIcon('plan',18)}</button>`;
@@ -1238,10 +1322,10 @@ export class MPSpatialViewer extends LitElement {
         ${this.hologram&&this.bare&&!this.quiet?html`<div class="mist"></div>`:nothing}
         <div class="canvas"></div>${this.sun?this.sunHandle(this.sun):nothing}
         ${this.equipmentPopup()}
-        <div class="labels">${stacked?plan.floors.map(f=>this.levelLabel(f,mode)):floor.rooms.map(r=>this.planLabel(r,lit.has(r.id)&&mode==='lights',mode))}${this.placedDevices.map(d=>this.beaconBubble(d))}</div>
+        <div class="labels">${stacked?this.lifted?nothing:plan.floors.map(f=>this.levelLabel(f,mode)):floor.rooms.map(r=>this.planLabel(r,lit.has(r.id)&&mode==='lights',mode))}${this.placedDevices.map(d=>this.beaconBubble(d))}</div>
         ${this.preview||modes.length<2?nothing:html`<div class=${`modes glass ${modes.length>2?'many':''}`} role="group" aria-label=${tr('Ambiance du plan')}>${modes.map(m=>html`<button aria-pressed=${m.mode===mode} title=${tr(m.label)} @click=${()=>{this.mode=m.mode;this.engaged=true;}}>${mpIcon(m.icon,14)}<span class="label">${tr(m.label)}</span></button>`)}</div>
           ${legend?html`<div class="legend">${legend.map(([color,text],i)=>html`<span><b class=${flows&&i>3?'ring':''} style=${flows&&i>3?`border-color:${color}`:`background:${color}`}></b>${trText(text)}</span>`)}</div>`:nothing}`}
-        ${plan.floors.length>1
+        ${this.lifted?this.lift(plan.floors,mode):plan.floors.length>1
           ? html`<div class="floors glass" role="group" aria-label=${tr('Niveau affiché')}>${this.preview?nothing:html`<button aria-pressed=${stacked} aria-label=${tr('Tous les niveaux')} title=${tr('Tous les niveaux')} @click=${this.showHouse}>${mpIcon('layers',14)}${tr('Tous')}</button>`}${plan.floors.map(f=>html`<button aria-pressed=${!stacked&&f.id===floor.id} @click=${()=>this.openFloor(f.id)}>${f.name}</button>`)}</div>`
           : html`<div class="floor-tag glass">${mpIcon('rooms',13)}<span>${floor.name}</span></div>`}
         <div class="rail glass" role="toolbar" aria-label=${tr('Commandes du plan')} aria-orientation="vertical">

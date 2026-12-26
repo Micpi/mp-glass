@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.90.0 — Une maison à plusieurs étages, enfin lisible
+
+- **La maison rassemblée.** Sur la page Nexus en hologramme, les étages ne flottent plus loin les uns des autres : ils se posent l’un sur l’autre, à leur vraie place. La maison redevient une maison, bien plus grande à l’écran.
+- **Un étage en avant.** L’étage choisi s’ouvre en grand avec ses pièces, ses meubles et ses mesures ; les autres se replient en fines tranches au-dessus et en dessous. Le passage de l’un à l’autre est animé et garde l’angle de vue.
+- **L’ascenseur.** Un fil de lumière à gauche, avec un arrêt pour toute la maison et un par étage. On touche un arrêt, ou on glisse le long du fil et la maison change d’étage sous le doigt. Il remplace les étiquettes encadrées et la rangée « Tous / Sous-sol / … ».
+- **Chaque étage dit l’essentiel.** À côté de son arrêt : lumières, températures, ouvrants ou médias selon le bouton choisi en bas, les personnes présentes, et en doré une alerte de sécurité, un chauffage fenêtre ouverte ou un sauna prêt. Sur téléphone, seul l’étage affiché est écrit ; les autres apparaissent sous le doigt.
+- **Le bouton choisi reste choisi.** Climat, Ouvrants ou Médias ne disparaissent plus en passant par un étage qui n’en a pas.
+- **Studio.** « Placer le niveau dans la maison » décale un étage de gauche à droite et d’avant en arrière si son alignement n’est pas le bon.
+- **Limites.** Des étages dessinés chacun de leur côté, sans coins communs, sont centrés les uns sur les autres : à corriger dans le Studio si besoin. Le plan classique, hors hologramme pleine page, garde ses étages écartés et ses étiquettes.
+- **Validation.** Ascenseur touché et glissé du doigt en 320, 390, 820 et 844 px de large, à la souris et au clavier sur ordinateur ; images vérifiées de 390 à 3440 px, avec des étages de même taille et de tailles différentes.
+
 ## 0.89.1 — « Parler » et « Régler » répondent au toucher
 
 - **Au téléphone.** Quand les scènes étaient ouvertes, l’anneau des boutons, pourtant invisible, recevait le toucher à la place de « Parler » et de « Régler ». Il s’efface maintenant pour de bon.

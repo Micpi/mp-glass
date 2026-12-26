@@ -70,6 +70,11 @@ else if(spatial) {
       room('room-1','Suite parentale',0,0,6,4,['light.suite','sensor.suite_temperature']),room('room-2','Chambre Léo',6,0,4,4,['light.leo','sensor.leo_temperature']),
       room('room-3','Salle d’eau',10,0,3,4),room('room-4','Palier',0,4,6,4,['light.palier']),room('room-5','Bureau',6,4,7,4),
     ]});
+    // ?floors=uneven: a long basement and a small top floor, drawn each on its own sheet.
+    if(params.get('floors')==='uneven'){
+      project.spatial.floors[0]!.rooms=[room('garage','Garage',30,0,8,9,['light.garage']),room('cellar','Cave',38,0,7,4),room('laundry','Buanderie',38,4,7,5,['light.buanderie']),room('spa','Spa',45,1,6,6)];
+      project.spatial.floors[2]!.rooms=[room('room-1','Suite parentale',-20,0,5,4,['light.suite','sensor.suite_temperature']),room('room-2','Chambre Léo',-15,0,3.5,4,['light.leo','sensor.leo_temperature']),room('room-4','Palier',-20,4,8.5,2.5,['light.palier'])];
+    }
   }
   // With ?plan, the plan this tab keeps under that key: what the MCP tool built, drawn by the real 3D plan.
   if(params.has('plan')){const kept=sessionStorage.getItem('mp-glass-demo-plan');if(kept)project.spatial=parseSpatial(JSON.parse(kept));}

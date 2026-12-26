@@ -58,8 +58,11 @@ export interface SpatialRoom { id: string; name: string; polygon: Point[]; arcs?
  * pixels, and where it lies, pixel = metre / scale + origin.
  */
 export interface SpatialBackdrop { id: string; width: number; height: number; scale: number[]; origin: number[] }
-/** `buildingId`: the house of the domain the floor belongs to; without one (or one that no longer exists), the first house. */
-export interface SpatialFloor { id: string; name: string; elevation: number; height: number; buildingId?: string; backdrop?: SpatialBackdrop; rooms: SpatialRoom[] }
+/**
+ * `buildingId`: the house of the domain the floor belongs to; without one (or one that no longer exists), the first house.
+ * `shift`: how far the floor is moved in the house, in metres, from where `gatherFloors` puts it by itself.
+ */
+export interface SpatialFloor { id: string; name: string; elevation: number; height: number; buildingId?: string; shift?: Point; backdrop?: SpatialBackdrop; rooms: SpatialRoom[] }
 /**
  * A house of the domain (main house, guest house, pool house…), holding its own floors. `site`: where it stands on the
  * site plan, in metres like the site, and the outline of its walls there when the plan draws them.
@@ -453,16 +456,7 @@ function footprintCenter(rooms: SpatialRoom[]): Point | undefined {
  * Only the drawing uses these positions, never the saved plan.
  */
 export function stackFloors(floors: SpatialFloor[]): SpatialFloor[] {
-  const house = footprintCenter(floors.flatMap(f => f.rooms)) ?? [0, 0];
-  const centred = floors.map(floor => {
-    const middle = footprintCenter(floor.rooms);
-    if (!middle) return floor;
-    const dx = house[0] - middle[0], dy = house[1] - middle[1];
-    if (!dx && !dy) return floor;
-    // Televisions and speakers move with their room.
-    const move = ([x, y]: Point): Point => [x + dx, y + dy];
-    return { ...floor, rooms: floor.rooms.map(room => ({ ...room, polygon: room.polygon.map(move), ...(room.furniture ? { furniture: room.furniture.map(item => ({ ...item, at: move(item.at) })) } : {}), ...(room.laundry ? {laundry:room.laundry.map(item=>({...item,at:move(item.at)}))} : {}), ...(room.media ? { media: room.media.map(item => ({ ...item, at: move(item.at) })) } : {}) })) };
-  });
+  const centred = centreFloors(floors);
   // The house as it now stands, floors centred: what the stack takes up on screen, and so how far apart its floors sit.
   const points = centred.flatMap(f => f.rooms.flatMap(r => roomOutline(r))), xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   const span = points.length ? Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : 0;
@@ -470,6 +464,38 @@ export function stackFloors(floors: SpatialFloor[]): SpatialFloor[] {
   return centred.map((floor, index) => ({ floor, index }))
     .sort((a, b) => a.floor.elevation - b.floor.elevation || a.index - b.index)
     .map(({ floor }, level) => ({ ...floor, elevation: level * spacing }));
+}
+/** A floor drawn elsewhere: televisions, machines and furniture move with their room. */
+function moveFloor(floor: SpatialFloor, dx: number, dy: number): SpatialFloor {
+  if (!dx && !dy) return floor;
+  const move = ([x, y]: Point): Point => [x + dx, y + dy];
+  return { ...floor, rooms: floor.rooms.map(room => ({ ...room, polygon: room.polygon.map(move), ...(room.furniture ? { furniture: room.furniture.map(item => ({ ...item, at: move(item.at) })) } : {}), ...(room.laundry ? {laundry:room.laundry.map(item=>({...item,at:move(item.at)}))} : {}), ...(room.media ? { media: room.media.map(item => ({ ...item, at: move(item.at) })) } : {}) })) };
+}
+/** Every floor brought over the middle of the house. */
+function centreFloors(floors: SpatialFloor[]): SpatialFloor[] {
+  const house = footprintCenter(floors.flatMap(f => f.rooms)) ?? [0, 0];
+  return floors.map(floor => { const middle = footprintCenter(floor.rooms); return middle ? moveFloor(floor, house[0] - middle[0], house[1] - middle[1]) : floor; });
+}
+/** Whether the floors were drawn on one another: each shares at least three corners with the one below. */
+function drawnTogether(ordered: SpatialFloor[]): boolean {
+  const corners = ordered.map(f => [...new Map(f.rooms.flatMap(r => r.polygon).map(p => [`${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`, p])).values()]);
+  return corners.every((own, i) => !i || own.filter(a => corners[i - 1]!.some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < .08)).length >= 3);
+}
+/** A folded floor is this thick, and this far from its neighbours; floors standing on one another keep only a line between them. */
+const FOLDED = .32, FOLD_GAP = .5, STOREY_GAP = .06;
+/**
+ * The floors of the house where they really stand, lowest first: one on the other, without a gap. Floors drawn on one another
+ * keep their places; the others are brought over the middle of the house; each is then moved by its own `shift`. With `open`,
+ * that floor keeps its height and the others are folded to slabs above and below it. Only the drawing uses these positions.
+ */
+export function gatherFloors(floors: SpatialFloor[], open = ''): SpatialFloor[] {
+  const order = floors.map((floor, index) => ({ floor, index })).sort((a, b) => a.floor.elevation - b.floor.elevation || a.index - b.index).map(({ floor }) => floor);
+  let elevation = 0;
+  return (drawnTogether(order) ? order : centreFloors(order)).map(floor => {
+    const height = open && floor.id !== open ? FOLDED : floor.height, at = elevation;
+    elevation += height + (open ? FOLD_GAP : STOREY_GAP);
+    return { ...moveFloor(floor, floor.shift?.[0] ?? 0, floor.shift?.[1] ?? 0), elevation: at, height };
+  });
 }
 /** The house `floor` belongs to: its own when it exists, else the first one; '' on a plan without houses. */
 export function floorBuilding(plan: Pick<SpatialPlan, 'buildings'>, floor: Pick<SpatialFloor, 'buildingId'>): string {

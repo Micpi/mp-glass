@@ -2,6 +2,11 @@ import type { Messages } from './types';
 
 /** MP Nexus v2: its tabs, its pages, and the choice of interface in the Studio. */
 export const NEXUS = {
+  'Placer le niveau dans la maison': ['Place the floor in the house', 'Положение этажа в доме'],
+  'Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.': ['The floors stand on one another. If “{name}” is not in the right place above or below the others, move it here.', 'Этажи стоят друг на друге. Если «{name}» расположен неверно относительно других, сдвиньте его здесь.'],
+  'Remettre à sa place d’origine': ['Put it back in its original place', 'Вернуть на исходное место'],
+  'Vers l’avant ou l’arrière (m)': ['Forwards or backwards (m)', 'Вперёд или назад (м)'],
+  'Vers la gauche ou la droite (m)': ['To the left or right (m)', 'Влево или вправо (м)'],
   'Style de l’accueil': ['Home layout', 'Стиль главной страницы'],
   'Original': ['Original', 'Исходный'],
   'Immersion': ['Immersion', 'Погружение'],
@@ -700,6 +705,11 @@ export const NEXUS = {
 
 /** German and Italian for MP Nexus v2; anything missing falls back to English. */
 export const NEXUS_DE: Partial<Record<keyof typeof NEXUS, string>> = {
+  'Placer le niveau dans la maison': 'Etage im Haus platzieren',
+  'Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.': 'Die Etagen stehen übereinander. Falls „{name}“ über oder unter den anderen nicht richtig sitzt, verschieben Sie sie hier.',
+  'Remettre à sa place d’origine': 'An den ursprünglichen Platz zurücksetzen',
+  'Vers l’avant ou l’arrière (m)': 'Nach vorn oder hinten (m)',
+  'Vers la gauche ou la droite (m)': 'Nach links oder rechts (m)',
   'Style de l’accueil': 'Startansicht',
   'Original': 'Original',
   'Immersion': 'Immersion',
@@ -925,6 +935,11 @@ export const NEXUS_DE: Partial<Record<keyof typeof NEXUS, string>> = {
   'Régler': 'Einstellen',
 };
 export const NEXUS_IT: Partial<Record<keyof typeof NEXUS, string>> = {
+  'Placer le niveau dans la maison': 'Posiziona il piano nella casa',
+  'Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.': 'I piani sono appoggiati uno sull’altro. Se «{name}» non è al posto giusto sopra o sotto gli altri, spostalo qui.',
+  'Remettre à sa place d’origine': 'Rimetti al posto originale',
+  'Vers l’avant ou l’arrière (m)': 'Avanti o indietro (m)',
+  'Vers la gauche ou la droite (m)': 'A sinistra o a destra (m)',
   'Style de l’accueil': 'Stile della schermata iniziale',
   'Original': 'Originale',
   'Immersion': 'Immersione',

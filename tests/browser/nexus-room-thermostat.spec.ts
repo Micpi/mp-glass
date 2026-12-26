@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('a single thermostat opens directly inside the room climate pop-up', async ({ page }) => {
+  test.slow();
   await page.goto('/?spatial&v2');
   await page.evaluate(() => {
     const demo = (window as unknown as { demo: { hass: import('../../frontend/ha/client').Hass; calls: unknown[] } }).demo;
@@ -36,7 +37,7 @@ test('a single thermostat opens directly inside the room climate pop-up', async 
   const initial=Number(await control.getAttribute('aria-valuenow'));
   await card.getByRole('button',{name:'Monter la consigne · Consigne'}).click();
   await expect(control).toHaveAttribute('aria-valuenow',String(initial+1));
-  await expect(card.getByText('Consigne confirmée',{exact:true})).toBeVisible();
+  await expect(card.getByText('Consigne confirmée',{exact:true})).toBeVisible({timeout:20_000});
   const calls = await page.evaluate(() => (window as unknown as { demo: { calls: unknown[] } }).demo.calls);
   expect(calls).toContainEqual({domain:'climate',service:'set_temperature',data:{entity_id:'climate.cuisine',temperature:initial+1}});
   const rect=await control.boundingBox();

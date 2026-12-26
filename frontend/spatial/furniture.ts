@@ -89,7 +89,7 @@ export function glassFurniture(items:readonly GlassPiece[],ground:number,ceiling
   }));
   const mesh=new T.Mesh(geometry({position:[panes.position,3],normal:[panes.normal,3],body:[panes.body,1]}),new T.ShaderMaterial({
     ...GLASS,side:T.DoubleSide,forceSinglePass:true,defines:{MAX_LAMPS},uniforms:{...lit,strength:{value:1}},
-    vertexShader:'attribute float body;varying vec3 spot,face;varying float matter;void main(){vec4 w=modelMatrix*vec4(position,1.);spot=w.xyz;face=normal;matter=body;gl_Position=projectionMatrix*viewMatrix*w;}',
+    vertexShader:'attribute float body;varying vec3 spot,face;varying float matter;void main(){vec4 w=modelMatrix*vec4(position,1.);spot=w.xyz;face=mat3(modelMatrix)*normal;matter=body;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader:`${LAMPS}uniform float strength;varying vec3 spot,face;varying float matter;
       void main(){
         vec3 v=normalize(cameraPosition-spot),n=normalize(face);float ahead=dot(n,v),front=step(0.,ahead);n*=ahead<0.?-1.:1.;

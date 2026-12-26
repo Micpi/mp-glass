@@ -4,6 +4,7 @@ import { birthStrokes, HouseBirth } from './birth';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 import { glassFurniture } from './furniture';
+import { FurnitureArranger, type Arranging } from './arrange';
 import type { CoverStyle, RoomAmbient } from '../../shared/spatial-state';
 import { lampSpots, MAX_LAMPS } from './lamps';
 import { compass, sunArc, sunBeam, sunSpot, type PlanSun } from './sunlight';
@@ -55,8 +56,8 @@ export interface SceneOpening { key:string; room:string; kind:OpeningKind; cente
 export interface SceneMedia { key:string; room:string; kind:MediaKind; at:Point; facing:Point }
 /** A washing machine, positioned automatically in its room and shown when the laundry ambiance is selected. */
 export interface SceneLaundry { key:string; room:string; at:Point; running:boolean; kind:'washer'|'dryer'; rotation:number; elevation:number; width:number; height:number; depth:number }
-/** A piece of furniture, its sizes known; it dresses the plan without answering to touch. */
-export interface SceneFurniture { room:string; kind:FurnitureKind; at:Point; rotation:number; elevation:number; width:number; depth:number; height:number }
+/** A piece of furniture, its sizes known; it answers to touch only while its room is being arranged. */
+export interface SceneFurniture { id:string; room:string; kind:FurnitureKind; at:Point; rotation:number; elevation:number; width:number; depth:number; height:number }
 /** A floor to draw at its elevation, with its walls, doors and windows, televisions, speakers and laundry appliances. Room ids must be unique across the floors drawn together. */
 export interface SceneLevel { floor:SpatialFloor; segments:WallSegment[]; openings?:SceneOpening[]; media?:SceneMedia[]; laundry?:SceneLaundry[]; furniture?:SceneFurniture[] }
 /** A door or window open (its contact sensor says so), and how much of it each cover hides, 0 open to 1 closed, undefined unknown. */
@@ -249,7 +250,7 @@ export class SpatialScene {
     canvas.addEventListener('pointerup',this.pointerUp);
     canvas.addEventListener('pointermove',this.hoverCursor);
     canvas.addEventListener('pointerleave',this.leave);
-    this.scene.add(this.group);
+    this.scene.add(this.group);this.arranger=new FurnitureArranger(this.camera,canvas,()=>this.render());
     this.observer=new ResizeObserver(()=>{const {width,height}=this.host.getBoundingClientRect();if(!width||!height)return;this.renderer.setSize(width,height,false);this.camera.aspect=width/height;this.shift();this.reframe();this.render();});
     this.observer.observe(this.host);
   }
@@ -377,8 +378,43 @@ export class SpatialScene {
   private onPlan(x:number,y:number,slop:number){return !!this.cast(x,y,slop,this.solids);}
   private decide(x:number,y:number,slop:number){this.mode??=this.onPlan(x,y,slop)?'plan':'page';return this.mode;}
   private settle(){if(!this.pointers.size&&!this.touches)this.mode=undefined;}
+  private arranger:FurnitureArranger;
+  private arranging?:Arranging;
+  /** The furniture of each room as drawn, to draw one room again without the rest of the house. */
+  private furnished=new Map<string,{group:T.Group;floor:SpatialFloor;items:SceneFurniture[];objects:T.Object3D[]}>();
+  /** The room whose furniture is arranged by hand, with the piece chosen in it; undefined to leave the furniture alone. */
+  arrange(next?:Arranging){
+    const before=this.arranging;this.arranging=next;
+    if(before?.room===next?.room&&before?.selected===next?.selected)return;
+    for(const room of new Set([before?.room,next?.room]))if(room)this.furnishAgain(room);
+    this.render();
+  }
+  private furnishAgain(room:string){
+    const drawn=this.furnished.get(room);if(!drawn)return;
+    const {group,floor,items,objects}=drawn;
+    this.addFurniture(group,floor,items);
+    for(const object of this.furnished.get(room)!.objects)this.fading(object,[room],1);
+    // Drawn once with the new ones before the old ones go, so that their shaders are kept.
+    group.remove(...objects);this.render();
+    for(const object of objects)object.traverse(part=>{const {geometry,material}=part as T.Mesh;geometry?.dispose();if(material&&!Array.isArray(material))material.dispose();});
+  }
+  /** Whether a gesture belongs to a piece of furniture rather than to the house. */
+  private arrangeGate(e:PointerEvent){
+    const arranging=this.arranging,drawn=arranging&&this.furnished.get(arranging.room);
+    if(e.type==='pointerdown'){
+      if(!arranging||!drawn||e.target!==this.renderer.domElement||(!this.arranger.holding&&this.pointers.size))return false;
+      if(!this.arranger.down(e,arranging,drawn.items,drawn.floor.elevation))return false;
+      this.stopTween();this.engage();if(e.pointerType==='mouse')this.renderer.domElement.style.cursor='grabbing';
+      return true;
+    }
+    if(!this.arranger.holding)return false;
+    if(e.type==='pointermove'){if(arranging)this.arranger.move(e,arranging);}
+    else{this.arranger.up(e,arranging);this.renderer.domElement.style.cursor='';}
+    return true;
+  }
   /** Capture phase, before OrbitControls: pointers of a gesture started beside the house never reach it. */
   private gate=(e:PointerEvent)=>{
+    if(this.arrangeGate(e)){e.stopImmediatePropagation();return;}
     if(e.type==='pointerdown'){
       if(!this.pointers.size&&!this.touches)this.mode=undefined;
       const plan=this.decide(e.clientX,e.clientY,e.pointerType==='mouse'?0:SLOP)==='plan';
@@ -420,7 +456,7 @@ export class SpatialScene {
     }
     this.touches=e.targetTouches.length;
     // Two fingers pinch the plan wherever they are in its window, never the page.
-    if((e.type==='touchstart'||e.type==='touchmove')&&(this.mode==='plan'||e.targetTouches.length>1)&&e.cancelable)e.preventDefault();
+    if((e.type==='touchstart'||e.type==='touchmove')&&(this.arranger.holding||this.mode==='plan'||e.targetTouches.length>1)&&e.cancelable)e.preventDefault();
     if(e.type==='touchend'||e.type==='touchcancel')this.settle();
   };
   private wheelGate=(e:WheelEvent)=>{
@@ -435,7 +471,8 @@ export class SpatialScene {
     const {clientX:x,clientY:y}=e;
     this.hover=requestAnimationFrame(()=>{
       this.hover=0;const hit=this.cast(x,y,0,this.solids);
-      const surface=this.cast(x,y,0,this.surfaces);
+      const surface=this.cast(x,y,0,this.surfaces),drawn=this.arranging&&this.furnished.get(this.arranging.room);
+      if(drawn&&this.arranger.find(drawn.items,drawn.floor.elevation,x,y,false)){this.renderer.domElement.style.cursor='move';return;}
       this.renderer.domElement.style.cursor=hit?this.picking?'crosshair':surface?.userData.fixtureKey?'pointer':'grab':'';
       if(this.levels.size)this.point(String(hit?.userData.floorId??''));
     });
@@ -510,7 +547,7 @@ export class SpatialScene {
     cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;
     this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments || object instanceof T.Points){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
     for(const parts of this.mediaParts.values()){parts.art=undefined;parts.picture?.dispose();}
-    if(this.weather)this.airBefore=this.weather.now;this.weather=undefined;this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
+    if(this.weather)this.airBefore=this.weather.now;this.weather=undefined;this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.furnished.clear();this.arranger?.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
   }
   /** Soft light pool under the house so it does not float over the background. */
   /** A white spot fading to nothing, tinted by each material that uses it. */
@@ -751,8 +788,13 @@ export class SpatialScene {
   /** Furniture as quiet volumes of tinted glass with a fine edge: it tells the use of a room and lets its light come through. */
   private addFurniture(group:T.Group,floor:SpatialFloor,items:SceneFurniture[]){
     if(!items.length)return;
-    const glow=this.rooms.get(items[0]!.room)?.glow.material.uniforms;
-    group.add(...glassFurniture(items,floor.elevation,floor.elevation+(this.walls?floor.height*.9:2.2),this.hologram&&glow?glow as Parameters<typeof glassFurniture>[3]:undefined));
+    const room=items[0]!.room,glow=this.rooms.get(room)?.glow.material.uniforms,ceiling=floor.elevation+(this.walls?floor.height*.9:2.2);
+    const glass=(pieces:SceneFurniture[],ground:number)=>pieces.length?glassFurniture(pieces,ground,ceiling,this.hologram&&glow?glow as Parameters<typeof glassFurniture>[3]:undefined):[];
+    const mine=this.arranging?.room===room,chosen=mine?items.find(item=>item.id===this.arranging!.selected):undefined;
+    if(mine)this.arranger.clear();
+    // The piece chosen stands apart, to move without drawing the others again.
+    const objects=[...glass(items.filter(item=>item!==chosen),floor.elevation),...(chosen?[this.arranger.seat(chosen,glass([{...chosen,at:[0,0],rotation:0}],0),floor.elevation,this.colors.selected)]:[])];
+    group.add(...objects);this.furnished.set(room,{group,floor,items,objects});
   }
   /** The drum is the only continuously animated part, and runs only while a visible machine is active. */
   private spinLaundry=(time:number)=>{

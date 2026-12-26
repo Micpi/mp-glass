@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.87.0 — Les meubles se déplacent au doigt
+
+- **Glisser un meuble sur le plan.** Dans le Studio, onglet « Mobilier » d’une pièce, un meuble se prend au doigt ou à la souris et suit le geste. La maison ne tourne pas pendant ce temps ; à côté des meubles, elle se manipule comme avant.
+- **Il reste dans la pièce.** Le meuble s’arrête aux murs, glisse le long et s’y colle quand il en est proche, même dans une pièce de biais ou en L.
+- **Tourner avec l’anneau.** Le meuble choisi porte un anneau : son point se tire pour le tourner par pas de 15°, comptés depuis les murs. « Tourner » fait un quart de tour.
+- **Une petite barre sur le plan.** Elle nomme le meuble choisi et permet de le tourner, de le retirer ou d’annuler, jusqu’à trente changements en arrière.
+- **Corrigé.** Pendant l’ameublement automatique, les noms de pièces cachés bloquaient encore le toucher sur le plan.
+- **Limites.** Deux meubles peuvent se chevaucher, comme une chaise sous une table, et rien n’empêche de poser un meuble devant une porte. Pendant l’ameublement automatique, un meuble se déplace après avoir été accepté. Rien n’est gardé tant que le Studio n’est pas enregistré.
+- **Validation.** Gestes essayés à la souris et au toucher simulé d’un téléphone : déplacer, buter contre un mur, tourner, retirer, annuler, et tourner la maison à côté.
+
 ## 0.86.0 — La maison se meuble toute seule
 
 - **Des meubles proposés pièce par pièce.** Dans le Studio, onglet « Plan 3D », « Proposer des meubles » parcourt les pièces encore vides et montre chacune déjà meublée dans le plan. Vous acceptez, refusez ou demandez une autre disposition, jusqu’à quatre par pièce.

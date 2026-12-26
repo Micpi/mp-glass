@@ -97,7 +97,7 @@ function needs(use: RoomUse, area: number, shared: boolean, toilet: boolean): Ne
 
 /** A rectangle on the floor, turned by `angle` radians. */
 interface Rect { at: Point; w: number; d: number; cos: number; sin: number }
-const rect = (at: Point, w: number, d: number, angle: number): Rect => ({ at, w, d, cos: Math.cos(angle), sin: Math.sin(angle) });
+export const rect = (at: Point, w: number, d: number, angle: number): Rect => ({ at, w, d, cos: Math.cos(angle), sin: Math.sin(angle) });
 /** A point seen from a rectangle, and the reverse. */
 const local = (r: Rect, p: Point): Point => { const x = p[0] - r.at[0], y = p[1] - r.at[1]; return [x * r.cos + y * r.sin, y * r.cos - x * r.sin]; };
 const world = (r: Rect, x: number, y: number): Point => [r.at[0] + x * r.cos - y * r.sin, r.at[1] + x * r.sin + y * r.cos];
@@ -110,7 +110,7 @@ const meet = (a: Rect, b: Rect) => !apart(a, corners(b)) && !apart(b, corners(a)
 /** Distance from a point to a rectangle, 0 inside. */
 const gap = (r: Rect, p: Point) => { const [x, y] = local(r, p); return Math.hypot(Math.max(0, Math.abs(x) - r.w / 2), Math.max(0, Math.abs(y) - r.d / 2)); };
 /** Whether a wall crosses the rectangle. */
-function crossed(r: Rect, a: Point, b: Point): boolean {
+export function crossed(r: Rect, a: Point, b: Point): boolean {
   const p = local(r, a), q = local(r, b), half = [r.w / 2 - .01, r.d / 2 - .01];
   let from = 0, to = 1;
   for (const axis of [0, 1] as const) {

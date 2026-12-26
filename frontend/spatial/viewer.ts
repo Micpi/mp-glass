@@ -12,7 +12,8 @@ import { HARegistryReader } from '../ha/client';
 import { discoverLaundryUnits, laundryIsRunning, laundryRemaining, type LaundryUnit } from '../../shared/laundry';
 import type { HAState } from '../../shared/models';
 import { available, brightnessPercent, MPCapabilityEngine } from '../../shared/capabilities';
-import { alignRooms, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, stackFloors, wallFrame, wallSegments, type OpeningKind, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
+import { slide, stands, turned } from '../../shared/arrange';
+import { alignRooms, insideRoom, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, stackFloors, wallFrame, wallSegments, type OpeningKind, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
 import { mpIcon, type MPIconName } from '../icons';
 import { LanguageController, locale, tr, trText } from '../i18n';
 import type { MessageKey } from '../locales';
@@ -115,7 +116,7 @@ const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
 export class MPSpatialViewer extends LitElement {
-  static properties = { birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
+  static properties = { birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -148,7 +149,7 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .labels button.beacon{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host([bare][stage]) .labels button.beacon .face{background:color-mix(in srgb,var(--tone) 30%,#06182a);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 55%,transparent)}
     :host([bare][stage]) .labels .room-marker{transition:opacity .35s}:host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=false]:focus-visible){opacity:1}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=true]){opacity:0}
     :host([bare][stage]) :is(.labels,.floors,.legend){transition:opacity .9s}:host([dreaming]) :is(.labels,.floors,.legend){opacity:0;pointer-events:none}
-    :host([furnishing]) .labels{opacity:0;pointer-events:none}
+    :host(:is([furnishing],[arranging])) .labels,:host([arranging]) .modes{display:none}
     :host([arriving]) :is(.labels,.floors,.legend,.sun){opacity:0;pointer-events:none}
     :host([bare][stage][inside]) .sun span,:host([dreaming]) .sun span{display:none}
     :host([bare][stage][inside]) :is(.floors,.legend){display:none}
@@ -466,6 +467,8 @@ export class MPSpatialViewer extends LitElement {
   private asked = 0;
   /** Studio: while set, the next tap on the plan places a door, a window, a television or a speaker in this room. */
   placing?: {floorId:string;roomId:string;prompt:string;what?:string};
+  /** The Studio arranges the furniture of a room by hand: `selected` is the piece chosen, `name` what it is called. */
+  arranging?: {floorId:string;roomId:string;selected:string;name:string;undo:boolean};
   /** Room to bring into view once the plan is drawn. */
   private focusAfter = '';
   /** What the scene draws: its floors and their walls (a change frames the house again), and what stands in its walls and rooms. */
@@ -609,6 +612,7 @@ export class MPSpatialViewer extends LitElement {
     // Before a room is framed: waking up inside one flies there.
     if(this.scene&&(changed.has('dream')||this.dream!==undefined))this.scene.setDream(this.dream);
     if(this.scene){this.scene.picking=this.placing?this.picked:undefined;this.scene.equipment=this.equipmentPicked;}
+    this.arrangeRoom();
     this.scene?.autoSpin(this.spin);
     if(this.scene&&this.focusAfter&&this.currentFloor){ this.scene.focus(this.focusAfter); this.focusAfter=''; }
     if(this.scene&&this.currentFloor){
@@ -626,6 +630,29 @@ export class MPSpatialViewer extends LitElement {
       const readings=changed.has('hass')&&rooms.some(([,r])=>r.entityIds?.some(id=>previous?.states[id]!==this.hass?.states[id]));
       if(recoloured||styled||fixtures||beacons||readings||changed.has('nearby')||changed.has('mode')||changed.has('plan')||changed.has('floor')||changed.has('equipment')||changed.has('equipmentFilter')||changed.has('hass'))this.scene.render();
     }
+  }
+  /** The Studio brings a room into view, as if it had been touched on the plan. */
+  showRoom(id:string){this.focusOn(id);}
+  /** The room whose furniture is arranged, while it is on screen. */
+  private get arrangedRoom(){const a=this.placing?undefined:this.arranging;return a&&!this.stacked&&this.currentFloor?.id===a.floorId?this.currentFloor.rooms.find(r=>r.id===a.roomId):undefined;}
+  /** Hands the furniture of the room arranged to the scene, which moves it and gives back where it is let go. */
+  private arrangeRoom(){
+    const wanted=this.arranging,floor=this.currentFloor,room=this.arrangedRoom;
+    this.toggleAttribute('arranging',!!room);
+    if(!this.scene)return;
+    if(!wanted||!floor||!room){this.scene.arrange();return;}
+    const tell=(type:string,detail:object)=>this.dispatchEvent(new CustomEvent(type,{detail:{roomId:room.id,...detail}}));
+    this.scene.arrange({room:this.roomKey(floor,room),selected:wanted.selected,turn:degrees=>turned(room,degrees),
+      slide:(piece,at)=>{const {id,kind,width,depth,rotation}=piece,item={id,kind,width,depth,rotation,at:piece.at};return slide(room,item,at)??(stands(room,item)||!insideRoom(room,at)?undefined:at);},
+      select:id=>tell('furniture-select',{id}),drop:(id,at,rotation)=>tell('furniture-drop',{id,at,rotation})});
+  }
+  /** What can be done with the piece chosen, over the plan. */
+  private arrangeBar(){
+    const a=this.arranging;if(!a||!this.arrangedRoom)return nothing;
+    const act=(what:string)=>this.dispatchEvent(new CustomEvent('furniture-act',{detail:{what}}));
+    return html`<div class="picking arrange glass" role="toolbar" aria-label=${tr('Ranger les meubles')}><span role="status">${a.selected?a.name:tr('Glissez un meuble pour le déplacer')}</span>
+      ${a.selected?html`<button aria-label=${tr('Tourner {name}',{name:a.name})} title=${tr('Tourner d’un quart de tour · ou glissez le point de l’anneau')} @click=${()=>act('turn')}>${tr('Tourner')}</button><button aria-label=${tr('Retirer {name}',{name:a.name})} @click=${()=>act('remove')}>${tr('Retirer')}</button>`:nothing}
+      ${a.undo?html`<button @click=${()=>act('undo')}>${tr('Annuler#undo')}</button>`:nothing}</div>`;
   }
   private arrive(){
     if(!this.birth||!this.scene)return;
@@ -653,7 +680,7 @@ export class MPSpatialViewer extends LitElement {
       const openings=floor.rooms.flatMap((room,i)=>this.sceneOpenings(floor,room,roomOutline(aligned[i]!)));
       const media=floor.rooms.flatMap(room=>this.sceneMedia(floor,room));
       const laundry=floor.rooms.flatMap(room=>this.sceneLaundry(floor,room));
-      const furniture=floor.rooms.flatMap(room=>(room.furniture??[]).map(({kind,at,rotation=0,elevation=0,...size})=>({room:this.roomKey(floor,room),kind,at,rotation,elevation,width:size.width??FURNITURE_SIZES[kind].width,depth:size.depth??FURNITURE_SIZES[kind].depth,height:size.height??FURNITURE_SIZES[kind].height})));
+      const furniture=floor.rooms.flatMap(room=>(room.furniture??[]).map(({id,kind,at,rotation=0,elevation=0,...size})=>({id,room:this.roomKey(floor,room),kind,at,rotation,elevation,width:size.width??FURNITURE_SIZES[kind].width,depth:size.depth??FURNITURE_SIZES[kind].depth,height:size.height??FURNITURE_SIZES[kind].height})));
       return {floor:{...floor,rooms:drawn},segments:wallSegments(rooms),openings,media,laundry,furniture};
     };
     if(!this.scene||!this.currentFloor) return;
@@ -1204,7 +1231,8 @@ export class MPSpatialViewer extends LitElement {
           ${this.expandable?html`<span class="sep"></span><button aria-label=${tr('Plan en plein écran')} title=${tr('Plan en plein écran')} @click=${()=>this.dispatchEvent(new CustomEvent('plan-expand'))}>${mpIcon('expand',18)}</button>`:nothing}
         </div>
         ${this.placing?html`<div class="picking glass" role="status"><span>${this.placing.prompt}</span><button @click=${this.cancelPick}>${tr('Annuler')}</button></div>`:nothing}
-        <p class="hint glass" style=${this.preview?'':'top:56px;bottom:auto;max-width:calc(100% - 100px)'} aria-hidden="true" ?hidden=${this.engaged||this.hintSpent||!!this.error||!!this.placing}><span class="touch">${tr('Touchez la maison pour la manipuler')}</span><span class="fine">${tr('Glissez la maison pour la tourner · molette pour zoomer')}</span></p>
+        ${this.arrangeBar()}
+        <p class="hint glass" style=${this.preview?'':'top:56px;bottom:auto;max-width:calc(100% - 100px)'} aria-hidden="true" ?hidden=${this.engaged||this.hintSpent||!!this.error||!!this.placing||!!this.arranging}><span class="touch">${tr('Touchez la maison pour la manipuler')}</span><span class="fine">${tr('Glissez la maison pour la tourner · molette pour zoomer')}</span></p>
       </div>
       <div class="rooms">
         <button class="more before" tabindex="-1" aria-hidden="true" title=${stacked?tr('Niveaux précédents'):tr('Pièces précédentes')} @click=${()=>this.scrollRooms(-1)}>${mpIcon('arrow',16)}</button>

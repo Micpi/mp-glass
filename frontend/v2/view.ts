@@ -61,7 +61,7 @@ import { audioSession, canRecord, mediaVoiceEngine, micWhileSpeaking, onlyWakeWo
 import { addWakeWord, wakeGone, wakeLabels, learnWake, loadWakeModels, removeWakeWord, WakeListener, wakeModel, wakeWords, type WakeWord } from './wake';
 import { createVoiceWord, recordSamples, SENTENCE_MS, speechSpan, WORD_MS, WORD_TIMES } from './wake-enroll';
 import { askAssist, comfortSuggestions, diagnosticTarget, fold, nexusAgent, houseAlerts, houseSummary, wantsHouseSummary, roomOverview, roomOverviewRequest, inQuietHours, people, QUIET_FROM, QUIET_TO, readPrefs, unseen, writePrefs, type Alert, type AlertLevel, type NexusPrefs, type Person } from './assist';
-import { HOUSE_DRAWN_KEY, houseDay, automationId, automationOf, backupName, energySummary, projectTemplate, cycleStep, readSaver, routineReady, SAVER_DELAYS, SAVER_LAYER_SECONDS, SAVER_PHOTO_SECONDS, SAVER_SPIN, slideTransition, timerLeft, writeSaver, type Routine, type SaverContent, type SaverPhotos, type SaverPrefs, type SaverSpin, type SaverTransition, type SaverWidget } from './plus';
+import { HOUSE_DRAWN_KEY, houseDay, Visits, automationId, automationOf, backupName, energySummary, projectTemplate, cycleStep, readSaver, routineReady, SAVER_DELAYS, SAVER_LAYER_SECONDS, SAVER_PHOTO_SECONDS, SAVER_SPIN, slideTransition, timerLeft, writeSaver, type Routine, type SaverContent, type SaverPhotos, type SaverPrefs, type SaverSpin, type SaverTransition, type SaverWidget } from './plus';
 import { readProject, saveProject } from '../ha/client';
 import { parseProject, projectLogoMark } from '../../shared/project';
 import { createGuest, defaultUntil, endGuest, guestPassword, guestStatus, invite, listGuests, localInput, myAccess, networkCheck, qrCode, removeGuest, type Guest, type GuestDraft, type Invitation } from './guests';
@@ -202,6 +202,8 @@ const TABS: Record<Tab, { label: 'Accueil'|'Lumières'|'Pièces'|'Multimédia'|'
   media: { label: 'Multimédia', icon: 'music' }, plus: { label: 'Plus', icon: 'dots' },
 };
 /** Domains a touch switches; the others open their window. */
+/** Shared by the pages: Home Assistant gives each its own element. */
+const visits = new Visits();
 const SWITCHED = ['light', 'cover', ...TOGGLE_DOMAINS];
 const HOLD_MS = 520;
 /** The translated plan of the areas or of the example, made once per plan and language: the 3D plan redraws only when it changes. */
@@ -544,6 +546,7 @@ export class MPNexusView extends LitElement {
   }
   connectedCallback() {
     super.connectedCallback();
+    if (document.visibilityState === 'visible') visits.come(this);
     this.takeAskedRoom();
     this.header = claimHeader(this);
     // Home Assistant keeps each view and plugs it back in: the voice may have been changed in another one meanwhile.
@@ -570,6 +573,7 @@ export class MPNexusView extends LitElement {
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    visits.leave(this);
     clearTimeout(this.sunBack); this.sunAsked = undefined;
     this.announcementSpeech?.stop(); this.announcementSpeech = undefined; this.announcements.reset();
     void this.tabletVolume.set(false);
@@ -2970,7 +2974,7 @@ export class MPNexusView extends LitElement {
     this.wakeListener?.stop(); this.wakeListener = undefined; this.wakeFor = undefined;
     if (this.wakeState !== 'off') this.wakeState = 'off';
   }
-  private wakeVisibility = () => { if (document.visibilityState !== 'visible') this.stopWake(); else this.opening = true; this.requestUpdate(); };
+  private wakeVisibility = () => { if (document.visibilityState !== 'visible') { this.stopWake(); visits.leave(this); } else visits.come(this); this.requestUpdate(); };
   private woke = async () => {
     const listenerAtWake = this.wakeListener, generation = this.wakeGen, wordAtWake = this.voicePrefs.wake;
     if (!listenerAtWake || !wordAtWake || this.wakeGuard.remaining()) return;
@@ -3686,7 +3690,7 @@ export class MPNexusView extends LitElement {
           : html`<p class="note info">${tr('Vos choix s’appliquent à cet écran seulement.')}</p>`}
 
         <div class="rlab">${tr('Style du plan 3D')}</div>
-        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}${a.planStyle === 'hologram' ? row('home', tr('La maison se dessine à l’ouverture'), tr('En traits de lumière, à la première ouverture du jour'), a.houseDrawing !== false, () => this.setDrawing(a.houseDrawing === false)) : nothing}</div>
+        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}${a.planStyle === 'hologram' ? row('home', tr('La maison se dessine à l’ouverture'), tr('En traits de lumière, chaque fois que vous ouvrez Nexus'), a.houseDrawing !== false, () => this.setDrawing(a.houseDrawing === false)) : nothing}</div>
         ${a.planStyle === 'hologram' ? html`<div class="rsub">${tr('Nord du plan')}</div><div class="layers" role="group" aria-label=${tr('Nord du plan')}>${([[undefined, 'Non réglé'], [0, 'En haut'], [90, 'À droite'], [180, 'En bas'], [270, 'À gauche']] as const).map(([value, label]) => html`<button aria-pressed=${a.planNorth === value} @click=${() => this.setLook({ planNorth: value })}><span>${tr(label)}</span></button>`)}</div>
         ${a.planNorth === undefined ? nothing : html`<label class="rng"><span><b>${tr('Nord du plan')}</b><small>${Math.round(a.planNorth)}°</small></span><input type="range" min="0" max="355" step="5" .value=${String(a.planNorth)} @input=${(e: Event) => this.setLook({ planNorth: Number((e.target as HTMLInputElement).value) })}></label>`}
         <p class="hint-text">${tr('Indiquez où est le nord quand le plan est vu de dessus : le soleil entre alors par les bonnes fenêtres.')}</p>` : nothing}
@@ -3794,22 +3798,25 @@ export class MPNexusView extends LitElement {
   /** The screen at rest: a photo, the plan or a clock, with the few things worth seeing from across the room. */
   /** The living house needs the hologram: without it, the plan as it is drawn elsewhere. */
   private get saverContent(): SaverContent { return this.saver.content === 'house' && !(this.appearance.planStyle === 'hologram' && this.plan) ? 'plan' : this.saver.content; }
-  /** The page was just opened, brought back or woken: the house may draw itself, once a day, never while somebody is already looking at it. */
-  private opening = true;
+  /** The screen was just woken: the house may draw itself, once a day. */
+  private woken = false;
   private birth = '';
   private houseDrawn = () => { this.birth = ''; };
   private greet() {
-    if (!this.opening || !this.onStage || this.saving || this.full || document.visibilityState !== 'visible') return;
-    this.opening = false;
+    if (!visits.due && !this.woken || !this.onStage || this.saving || this.full || document.visibilityState !== 'visible') return;
+    const opened = visits.due; visits.due = this.woken = false;
     if (this.room || this.replay || this.appearance.houseDrawing === false || this.appearance.motion === false) return;
+    // Each time Nexus is opened, once a day when the screen wakes; a day still to come, as the browser tests keep, holds it back.
     const today = houseDay();
-    try { if ((localStorage.getItem(HOUSE_DRAWN_KEY) ?? '') >= today) return; localStorage.setItem(HOUSE_DRAWN_KEY, today); } catch { return; }
+    let last = ''; try { last = localStorage.getItem(HOUSE_DRAWN_KEY) ?? ''; } catch { last = today; /* Then only when opened. */ }
+    if (last > today || !opened && last === today) return;
+    try { localStorage.setItem(HOUSE_DRAWN_KEY, today); } catch { /* Not kept. */ }
     this.birth = today;
   }
   private setDrawing(on: boolean) {
     this.setLook({ houseDrawing: on ? undefined : false });
-    // Turned on, it is seen at the next return home rather than the day after.
-    if (on) { this.opening = true; try { localStorage.removeItem(HOUSE_DRAWN_KEY); } catch { /* Then tomorrow. */ } }
+    // Turned on, it is seen at the next return home.
+    if (on) { visits.due = true; try { localStorage.removeItem(HOUSE_DRAWN_KEY); } catch { /* Then tomorrow. */ } }
   }
   /** The page of the house itself rests: its controls fade away and the house starts to turn from where it stands. */
   private resting = false;
@@ -3849,7 +3856,7 @@ export class MPNexusView extends LitElement {
       ${dim ? html`<div class="sdim"></div>` : nothing}
     </div>`;
   }
-  private wake = () => { if (this.saverContent !== 'house') this.opening = true; this.saving = false; this.lastActivity = Date.now(); };
+  private wake = () => { if (this.saverContent !== 'house') this.woken = true; this.saving = false; this.lastActivity = Date.now(); };
   private activity = () => { this.lastActivity = Date.now(); };
   private checkIdle() {
     const saver = this.saver;

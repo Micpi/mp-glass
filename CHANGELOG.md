@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.88.2 — La maison se dessine à chaque ouverture
+
+- **À chaque ouverture.** La maison en hologramme se trace en lumière chaque fois que Nexus s’ouvre ou se recharge, et non plus une seule fois par jour. Toucher l’écran accélère toujours le dessin.
+- **Au retour aussi.** Revenir sur Nexus après au moins 30 secondes ailleurs compte comme une ouverture. Un coup d’œil à une notification ou le passage d’une page de Nexus à l’autre ne relance rien.
+- **Écran de veille.** Une tablette murale qui sort de veille ne redessine la maison qu’une fois par jour, pour répondre tout de suite le reste du temps.
+- **Limites.** Rien ne se dessine si le réglage « La maison se dessine à l’ouverture » est coupé dans Plus → Personnaliser, si les effets sont désactivés ou si l’appareil demande de réduire les animations.
+- **Validation.** Ouverture, rechargement, court passage ailleurs et retour après une minute essayés en tailles ordinateur et téléphone.
+
 ## 0.88.1 — Le plan se lit mieux sur la photo
 
 - **Un flou à la taille de l’écran.** Derrière la maison en hologramme, le flou de la photo restait à 22 px : trop faible sur un grand écran. Il grandit maintenant avec la largeur de l’écran, comme dans la démo.

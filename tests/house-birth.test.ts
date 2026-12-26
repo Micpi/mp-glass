@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { birthStrokes, HouseBirth } from '../frontend/spatial/birth';
-import { houseDay } from '../frontend/v2/plus';
+import { houseDay, Visits } from '../frontend/v2/plus';
 import { wallSegments, type Point, type SpatialRoom } from '../shared/spatial';
 
 const room = (id: string, polygon: Point[]) => ({ id, name: id, polygon, entityIds: [] }) as unknown as SpatialRoom;
@@ -37,6 +37,16 @@ describe('the house drawing itself', () => {
     const calm = run(false), fast = run(true);
     expect(calm.at[1]! - calm.at[0]!).toBeGreaterThan(.2); expect(calm.time).toBeLessThan(3.6);
     expect(fast.time).toBeLessThan(1);
+  });
+  it('knows an opening from a glance elsewhere or another page of Nexus', () => {
+    const visits = new Visits(30_000), home = {}, lights = {}, opened = () => { const due = visits.due; visits.due = false; return due; };
+    visits.come(home, 0); expect(opened()).toBe(true);
+    // Another page, whichever of the two Home Assistant plugs first, even long after.
+    visits.leave(home, 60_000); visits.come(lights, 60_010); expect(opened()).toBe(false);
+    visits.come(home, 200_000); visits.leave(lights, 200_010); expect(opened()).toBe(false);
+    // Hidden then removed counts once, from the moment it was hidden.
+    visits.leave(home, 300_000); visits.leave(home, 325_000); visits.come(home, 329_000); expect(opened()).toBe(false);
+    visits.leave(home, 400_000); visits.leave(home, 425_000); visits.come(home, 430_000); expect(opened()).toBe(true);
   });
   it('counts a late evening in the day it began', () => {
     expect(houseDay(new Date(2026, 11, 26, 23, 50))).toBe('2026-12-26');

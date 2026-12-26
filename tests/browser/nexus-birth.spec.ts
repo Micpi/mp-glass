@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 type Drawn = HTMLElement & { scene?: { born?: { age: number } } };
-/** Counts how often the house draws itself, on a screen where it has not done so yet; a reload keeps what the page wrote. */
+/** Counts how often the house draws itself, on a screen free to do so; a reload keeps what the page wrote. */
 const fresh = (page: Page, look: object = {}) => page.addInitScript(look => {
   if (!sessionStorage.getItem('fresh')) { sessionStorage.setItem('fresh', '1'); localStorage.removeItem('mp-nexus.house-drawn'); localStorage.setItem('mp-nexus.appearance', JSON.stringify({ planStyle: 'hologram', ...look })); }
   const w = window as unknown as { births: number }; w.births = 0;
@@ -13,7 +13,7 @@ const drawing = (page: Page) => stage(page).evaluate(el => !!(el as Drawn).scene
 const settled = async (page: Page) => { await expect(stage(page).locator('canvas')).toBeVisible({ timeout: 20_000 }); await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false); };
 
 for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
-  test(`the house draws itself once a day on a ${name}`, async ({ page }) => {
+  test(`the house draws itself each time Nexus is opened on a ${name}`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize(size); await fresh(page);
     await page.goto('/?spatial&v2');
@@ -21,11 +21,18 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     await settled(page);
     await expect(stage(page)).not.toHaveAttribute('arriving');
     await expect(stage(page).locator('.room-marker').first()).toBeVisible();
-    await page.reload(); await settled(page);
-    expect(await births(page)).toBe(0);
-    // A day later, the page brought back draws it again.
-    await page.evaluate(() => { localStorage.setItem('mp-nexus.house-drawn', '2020-01-01'); document.dispatchEvent(new Event('visibilitychange')); });
-    await expect.poll(() => births(page)).toBe(1);
+    await page.reload();
+    await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
+    await settled(page);
+    // A glance at another application leaves the house as it is; coming back after a while opens it again.
+    const away = (seconds: number) => page.evaluate(seconds => {
+      const turn = (state: string) => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: state }); document.dispatchEvent(new Event('visibilitychange')); };
+      turn('hidden'); const now = Date.now.bind(Date); Date.now = () => now() + seconds * 1000; turn('visible');
+    }, seconds);
+    await away(5); await page.waitForTimeout(600);
+    expect(await births(page)).toBe(1);
+    await away(60);
+    await expect.poll(() => births(page)).toBe(2);
     await settled(page);
   });
 }

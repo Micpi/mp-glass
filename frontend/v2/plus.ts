@@ -88,7 +88,23 @@ export const SAVER_PHOTO_SECONDS = [8, 15, 30, 60, 300];
 export const SAVER_LAYER_SECONDS = [10, 20, 30, 60];
 export const SAVER_TRANSITIONS = ['fade', 'slide', 'zoom', 'blur', 'wipe', 'circle'] as const;
 /** Degrees a second the house turns on itself: a full turn in two minutes, one, or half a minute. */
-/** The day the house last drew itself on this screen. */
+/**
+ * When Nexus is opened: the page loads, or somebody comes back to it after half a minute elsewhere. Going from one page of Nexus to
+ * another, or glancing at a notification, is not opening it.
+ */
+export class Visits {
+  /** An opening the house has not answered yet. */
+  due = false;
+  private pages = new Set<object>();
+  private left?: number;
+  constructor(private readonly away = 30_000) {}
+  come(page: object, now = Date.now()) {
+    if (!this.pages.size && (this.left === undefined || now - this.left >= this.away)) this.due = true;
+    this.pages.add(page);
+  }
+  leave(page: object, now = Date.now()) { if (this.pages.delete(page) && !this.pages.size) this.left = now; }
+}
+/** The day the house last drew itself on this screen. A screen that rests and wakes all day draws it at the first waking only. */
 export const HOUSE_DRAWN_KEY = 'mp-nexus.house-drawn';
 /** The day as lived rather than by the calendar: it starts at four in the morning, so a late evening does not use up the next one. */
 export const houseDay = (now = new Date()) => {

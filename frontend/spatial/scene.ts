@@ -83,6 +83,8 @@ const strokes=(points:number[][],material:T.LineBasicMaterial)=>new T.LineSegmen
 interface LevelParts { center:T.Vector3; radius:number; corners:T.Vector3[] }
 /** Extra pixels around the house still counted as "on the plan" for a finger. */
 const SLOP=14;
+/** From how high the resting house is seen, from the vertical, and how far it rises and sinks around that. */
+const DREAM_PHI=.98,DREAM_SWAY=.07;
 /** Field of view of the house in perspective; from above almost none, so that walls stand straight instead of leaning outwards. */
 /** Alone on the page the house is seen from a little farther with a longer lens: large, its lines stay calm. */
 const FOV=38,TOP_FOV=5,FILL_FOV=26;
@@ -276,7 +278,7 @@ export class SpatialScene {
   }
   private get still(){return !this.flowMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
   /** Frames again what was framed, at once; a flight under way only changes its end. */
-  private reframe(){if(!this.settled)return;if(this.aim)Object.assign(this.aim,this.framing(this.aim));else this.fillStage();}
+  private reframe(){if(this.dreaming){if(!this.dreamFrame)this.placeDream();return;}if(!this.settled)return;if(this.aim)Object.assign(this.aim,this.framing(this.aim));else this.fillStage();}
   /** The picture slides into the room kept free, and the rooms fade in or out, together with the flight of the camera. */
   private glide(){if(!this.glideFrame){this.glideAt=0;this.glideFrame=requestAnimationFrame(this.glideStep);}}
   private glideStep=(now:number)=>{
@@ -797,6 +799,76 @@ export class SpatialScene {
     }
     this.beaconFrame=requestAnimationFrame(this.moveBeacons);
   };
+  /**
+   * The house alone on a resting screen: it draws back to where every side of it fits, and turns there, `speed` degrees a second,
+   * rising and sinking a little. Undefined gives it back as it stood.
+   */
+  setDream(speed?:number){
+    if(speed===undefined){
+      const dream=this.dreaming;if(!dream)return;
+      cancelAnimationFrame(this.dreamFrame);this.dreamFrame=0;this.dreaming=undefined;this.letters(true);this.flyToFrame(dream.home,1400);return;
+    }
+    if(this.dreaming){if(this.dreaming.speed!==speed){this.dreaming.speed=speed;this.wakeDream();}return;}
+    if(this.camera.fov!==FILL_FOV)this.lens(FILL_FOV);
+    const seen=new T.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target)),back=this.aim??seen;
+    this.stopTween();this.framed='';this.home=undefined;this.settled=false;
+    this.dreaming={speed,home:back.phi<.2?{theta:.5,phi:.96}:{theta:back.theta,phi:back.phi},from:{target:this.controls.target.clone(),distance:seen.radius,phi:seen.phi},theta:seen.phi<.2?.5:seen.theta,age:0};
+    this.wakeDream();
+  }
+  private dreaming?:{speed:number;home:{theta:number;phi:number};from:{target:T.Vector3;distance:number;phi:number};theta:number;age:number};
+  private dreamFrame=0;
+  private dreamAt=0;
+  private orbitKey='';
+  private orbit={y:0,distance:1};
+  private wakeDream(){
+    if(!this.dreaming)return;
+    if(this.still){cancelAnimationFrame(this.dreamFrame);this.dreamFrame=0;this.dreaming.age=60;this.placeDream();return;}
+    if(!this.dreamFrame){this.dreamAt=0;this.dreamFrame=requestAnimationFrame(this.dreamStep);}
+  }
+  /** Some thirty pictures a second: at this pace nobody sees more, and a screen on a wall stays cool. */
+  private dreamStep=(now:number)=>{
+    this.dreamFrame=0;const dream=this.dreaming;if(!dream)return;
+    if(!this.dreamAt||now-this.dreamAt>=30){
+      const dt=this.dreamAt?Math.min(.1,(now-this.dreamAt)/1000):.016;this.dreamAt=now;dream.age+=dt;
+      dream.theta+=dream.speed*Math.PI/180*Math.min(1,dream.age/4)*dt;
+      this.placeDream();
+      if(!dream.speed&&dream.age>4)return;
+    }
+    this.dreamFrame=requestAnimationFrame(this.dreamStep);
+  };
+  private placeDream(){
+    const dream=this.dreaming;if(!dream)return;
+    // A flight started before the page fell asleep ends here.
+    if(this.tween){const {theta}=dream;this.stopTween();dream.theta=theta;}
+    const {y,distance}=this.turntable(),t=Math.min(1,dream.age/3.4),k=t*t*(3-2*t),{from}=dream,phi=DREAM_PHI+(dream.speed?DREAM_SWAY*Math.sin(dream.age*.09):0);
+    this.controls.target.lerpVectors(from.target,this.center.clone().setY(this.center.y+y),k);
+    this.camera.position.copy(this.controls.target).add(new T.Vector3().setFromSpherical(new T.Spherical(from.distance+(distance-from.distance)*k,from.phi+(phi-from.phi)*k,dream.theta)));
+    this.letters(false);
+    // Moving the camera draws the picture already.
+    if(!this.controls.update())this.render();
+  }
+  /** The letters of the compass, away while the house rests: they would pass under the hour. */
+  private letters(shown:boolean){for(const child of this.sunlit.children)if(child instanceof T.Sprite)child.visible=shown;}
+  /** How near the camera may stand for the house to fit the room left to it from every side, and how high it looks. */
+  private turntable(){
+    const w=this.host.clientWidth,h=this.host.clientHeight,key=[w,h,this.taken,this.band.top,this.band.bottom,this.radius,this.center.toArray(),this.outline.length].join();
+    if(key===this.orbitKey||!w||!h||!this.outline.length)return this.orbit;
+    const k=Math.max(.4,(h-this.band.top-this.band.bottom)/h),wide=Math.max(.3,(w-this.taken)/(w*k)),slope=Math.tan(T.MathUtils.degToRad(FILL_FOV/2)),across=slope*(w/h)*wide;
+    let best=Infinity,at=0;
+    for(let step=-8;step<=8;step++){
+      const y=step/20*this.radius;let need=0;
+      for(const phi of [DREAM_PHI-DREAM_SWAY,DREAM_PHI+DREAM_SWAY])for(let turn=0;turn<36;turn++){
+        const theta=turn/36*Math.PI*2,[st,ct,sp,cp]=[Math.sin(theta),Math.cos(theta),Math.sin(phi),Math.cos(phi)];
+        for(const corner of this.outline){
+          const dx=corner.x-this.center.x,dy=corner.y-this.center.y-y,dz=corner.z-this.center.z,flat=dx*st+dz*ct;
+          need=Math.max(need,flat*sp+dy*cp+Math.max(Math.abs(dx*ct-dz*st)/across,Math.abs(dy*sp-flat*cp)/slope));
+        }
+      }
+      // Where several heights do as well, the middle of the house stays in the middle of the room.
+      if(need+Math.abs(y)*.01<best+Math.abs(at)*.01){best=need;at=y;}
+    }
+    this.orbitKey=key;this.orbit={y:at,distance:T.MathUtils.clamp(best*1.02,this.controls.minDistance,this.controls.maxDistance)};return this.orbit;
+  }
   private spinFrame=0;
   private spinAt=0;
   private spinSpeed=0;
@@ -1140,7 +1212,7 @@ export class SpatialScene {
   }
   /** A room without light, heat nor a scene passing has nothing to draw over its floor. */
   private dress(glow:RoomParts['glow']){const {strength,flow,wave}=glow.material.uniforms;const wash=glow.userData.wash as T.Object3D|undefined;if(wash)wash.visible=!!(strength?.value&&glow.material.uniforms.lampCount?.value);glow.visible=!!(strength?.value||flow?.value||wave?.value);}
-  setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;this.scheduleFlow();}}
+  setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;this.scheduleFlow();this.wakeDream();}}
   /** The air moves only while a room of the hologram is heated or cooled, some twenty times a second. */
   private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&([...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value)||!!this.inner&&[...this.mediaParts.values()].some(p=>p.playing&&p.room===this.inner)||!!this.weather&&(this.weather.moving||this.weather.blowing&&this.draped));}
   private scheduleFlow(){
@@ -1156,7 +1228,7 @@ export class SpatialScene {
       for(const {glow} of this.rooms.values())glow.material.uniforms.clock!.value=now/1000%(Math.PI*2/1.6*1000);
       this.playersMove(now);
       // The waves of the tracked devices already draw the scene as often.
-      if(!this.beaconFrame)this.renderer.render(this.scene,this.camera);
+      if(!this.beaconFrame&&!this.dreamFrame)this.renderer.render(this.scene,this.camera);
     }
     this.flowFrame=requestAnimationFrame(this.moveFlow);
   };
@@ -1356,7 +1428,7 @@ export class SpatialScene {
     this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined,beacons);
   };
   dispose(){this.endWave();cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
-    this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.beaconFrame);cancelAnimationFrame(this.glideFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
+    this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.dreamFrame);this.dreaming=undefined;cancelAnimationFrame(this.beaconFrame);cancelAnimationFrame(this.glideFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
     const canvas=this.renderer.domElement;
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);
     this.host.removeEventListener('wheel',this.wheelGate,true);

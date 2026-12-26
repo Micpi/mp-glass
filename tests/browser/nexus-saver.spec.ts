@@ -129,3 +129,79 @@ test('the plan of the screensaver turns and shows its layers in turn', async ({ 
   expect(await camera()).not.toEqual(start);
   await expect.poll(() => chip.textContent(), { timeout: 15_000 }).not.toBe(before);
 });
+
+type Resting = HTMLElement & { dream?: number; scene?: { dreaming?: object; camera: { position: { toArray(): number[] } }; controls: { target: { toArray(): number[] } }; renderer: { render(...a: unknown[]): void }; outline: { clone(): { project(c: unknown): { x: number; y: number } } }[] } };
+const rest = (page: Page, look: object = {}, saver: object = {}) => page.addInitScript(([look, saver]) => {
+  localStorage.setItem('mp-nexus.appearance', JSON.stringify({ planStyle: 'hologram', ...look }));
+  localStorage.setItem('mp-nexus.screensaver', JSON.stringify({ content: 'house', spin: 'fast', nightDim: false, ...saver }));
+}, [look, saver]);
+const sleep = (page: Page) => page.locator('mp-nexus-view-v2').evaluate(el => (el as unknown as { fallAsleep(): void }).fallAsleep());
+/** How far the house reaches on the stage, 1 being its edge. */
+const reach = (page: Page) => page.locator('mp-nexus-view-v2 mp-spatial-viewer').last().evaluate(el => { const s = (el as Resting).scene!; return Math.max(...s.outline.flatMap(c => { const p = c.clone().project(s.camera); return [Math.abs(p.x), Math.abs(p.y)]; })); });
+const camera = (page: Page) => page.locator('mp-nexus-view-v2 mp-spatial-viewer').last().evaluate(el => (el as Resting).scene!.camera.position.toArray());
+
+for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`the living house turns on the page itself and gives it back on a ${name}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size); await rest(page);
+    await page.goto('/?spatial&v2');
+    const nexus = page.locator('mp-nexus-view-v2'), stage = nexus.locator('.stage-plan mp-spatial-viewer');
+    await expect(stage.locator('canvas')).toBeVisible({ timeout: 20_000 });
+    await stage.evaluate(el => { (el as unknown as { kept: boolean }).kept = true; });
+    await sleep(page);
+    // The same drawing goes on: no second one over it, no command left beside it.
+    await expect(nexus.locator('.saver.house .sclock')).toBeVisible();
+    await expect(nexus.locator('mp-spatial-viewer')).toHaveCount(1);
+    expect(await stage.evaluate(el => (el as unknown as { kept: boolean }).kept)).toBe(true);
+    await expect(nexus.locator('.sbar')).toBeHidden(); await expect(nexus.locator('.stools')).toBeHidden();
+    const start = await camera(page);
+    await expect.poll(async () => Math.hypot(...(await camera(page)).map((v, i) => v - start[i]!)), { timeout: 15_000 }).toBeGreaterThan(4);
+    await page.waitForTimeout(4000);
+    for (let i = 0; i < 4; i++) { expect(await reach(page)).toBeLessThan(1); await page.waitForTimeout(400); }
+    await page.mouse.click(size.width / 2, size.height / 2);
+    await expect(nexus.locator('.saver')).toHaveCount(0);
+    await expect(nexus.locator('.sbar')).toBeVisible();
+    await expect(stage).toHaveJSProperty('dream', undefined);
+    expect(await nexus.evaluate(el => (el as unknown as { room: string }).room)).toBe('');
+  });
+}
+
+test('the living house leaves a room and comes back to it', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 }); await rest(page);
+  await page.goto('/?spatial&v2');
+  const nexus = page.locator('mp-nexus-view-v2');
+  await nexus.locator('.room-marker[data-room="living"] button').first().click({ timeout: 20_000 });
+  await expect(nexus.locator('mp-nexus-room')).toBeVisible();
+  await sleep(page);
+  await expect(nexus.locator('mp-nexus-room')).toHaveCount(0);
+  await expect(nexus.locator('mp-spatial-viewer')).not.toHaveAttribute('inside');
+  await page.waitForTimeout(1500); await page.mouse.click(700, 450);
+  await expect(nexus.locator('mp-nexus-room')).toBeVisible();
+  await expect(nexus.locator('mp-spatial-viewer')).toHaveAttribute('inside');
+});
+
+test('the living house stands still with effects off, and is set from the page of the screensaver', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1180, height: 820 }); await rest(page, { motion: false }, { content: 'photos' });
+  await page.goto('/plus?spatial&v2');
+  const nexus = page.locator('mp-nexus-view-v2');
+  await nexus.locator('button.rw', { hasText: 'Écran de veille' }).click();
+  await nexus.locator('.layers button', { hasText: 'Maison vivante' }).click();
+  await nexus.getByRole('button', { name: 'Aperçu' }).click();
+  await expect(nexus.locator('.saver.house .dplan canvas')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => nexus.locator('.saver mp-spatial-viewer').evaluate(el => !!(el as Resting).scene?.dreaming), { timeout: 15_000 }).toBe(true);
+  await page.waitForTimeout(500); const start = await camera(page); await page.waitForTimeout(800);
+  expect(await camera(page)).toEqual(start); expect(await reach(page)).toBeLessThan(1);
+});
+
+test('without the hologram, the living house is the plan as it is drawn elsewhere', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mp-nexus.screensaver', JSON.stringify({ content: 'house' })));
+  await page.goto('/plus?spatial&v2');
+  const nexus = page.locator('mp-nexus-view-v2');
+  await nexus.locator('button.rw', { hasText: 'Écran de veille' }).click();
+  await expect(nexus.locator('.layers button', { hasText: 'Maison vivante' })).toHaveCount(0);
+  await expect(nexus.locator('.layers button', { hasText: 'Plan 3D' })).toHaveAttribute('aria-pressed', 'true');
+  await nexus.getByRole('button', { name: 'Aperçu' }).click();
+  await expect(nexus.locator('.saver.plan .splan')).toBeVisible();
+});

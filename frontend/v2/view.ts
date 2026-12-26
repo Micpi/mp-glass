@@ -788,11 +788,11 @@ export class MPNexusView extends LitElement {
     if (time < 380 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.7) this.stepRoom(dx < 0 ? 1 : -1);
   };
   private planDeselect = () => { this.roomAll = ''; if (this.kind !== 'area') this.room = ''; };
-  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; stage?: { top: number; right: number; bottom: number; left: number }; sun?: PlanSun; sunHour?: { hour: number; text: string; hint: boolean }; air?: Air; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
+  private viewer(opts: { focus?: string; expandable?: boolean; quiet?: boolean; key: string; layer?: PlanMode; spin?: number; hass?: Hass; stage?: { top: number; right: number; bottom: number; left: number }; sun?: PlanSun; sunHour?: { hour: number; text: string; hint: boolean }; air?: Air; dream?: number; ambiance?: (e: CustomEvent<{ mode: PlanMode; floorIds: string[]; modes?: PlanMode[] }>) => void }) {
     const plan = this.plan;
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} .hass=${opts.hass ?? this.hass} .areaHref=${this.areaHref}
-      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .sun=${opts.sun} .air=${opts.air} .sunHour=${opts.sunHour} .art=${opts.hass ? undefined : this.artOf} .artwork=${this.artwork} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
+      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .sun=${opts.sun} .air=${opts.air} .dream=${opts.dream} .sunHour=${opts.sunHour} .art=${opts.hass ? undefined : this.artOf} .artwork=${this.artwork} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
       @plan-expand=${() => { this.full = true; }}></mp-spatial-viewer>`);
   }
   /** The plan as a banner on a phone, a button to open it on the whole screen. */
@@ -3734,7 +3734,7 @@ export class MPNexusView extends LitElement {
     const saver = this.saver, set = (change: Partial<SaverPrefs>) => { this.saver = { ...saver, ...change }; writeSaver(this.saver); this.lastActivity = Date.now(); };
     const sensors = this.ofDomain('binary_sensor', s => ['motion', 'occupancy', 'presence'].includes(String(s.attributes.device_class ?? '')));
     const widgets: [SaverWidget, 'Heure'|'Météo'|'Minuteur'|'Musique'|'Alertes'|'Qui est là'][] = [['clock', 'Heure'], ['weather', 'Météo'], ['timer', 'Minuteur'], ['music', 'Musique'], ['alerts', 'Alertes'], ['people', 'Qui est là']];
-    const contents: [SaverContent, 'Photos'|'Plan 3D'|'Horloge'][] = [['photos', 'Photos'], ['plan', 'Plan 3D'], ['clock', 'Horloge']];
+    const contents: [SaverContent, 'Photos'|'Maison vivante'|'Plan 3D'|'Horloge'][] = [...(this.appearance.planStyle === 'hologram' && this.plan ? [['house', 'Maison vivante'] as [SaverContent, 'Maison vivante']] : []), ['photos', 'Photos'], ['plan', 'Plan 3D'], ['clock', 'Horloge']], showing = this.saverContent;
     const sources: [SaverPhotos, 'Toutes les photos'|'Mes photos'|'La bibliothèque'][] = [['all', 'Toutes les photos'], ['mine', 'Mes photos'], ['library', 'La bibliothèque']];
     const transitions: [SaverTransition, 'Au hasard'|'Fondu'|'Glissement'|'Zoom'|'Flou'|'Balayage'|'Cercle'][] = [['random', 'Au hasard'], ['fade', 'Fondu'], ['slide', 'Glissement'], ['zoom', 'Zoom'], ['blur', 'Flou'], ['wipe', 'Balayage'], ['circle', 'Cercle']];
     const spins: [SaverSpin, 'Arrêtée'|'Lente'|'Normale'|'Rapide'][] = [['off', 'Arrêtée'], ['slow', 'Lente'], ['normal', 'Normale'], ['fast', 'Rapide']];
@@ -3745,12 +3745,12 @@ export class MPNexusView extends LitElement {
     return html`${this.head(tr('Écran de veille'), saver.enabled ? tr('Après {n} min sans toucher l’écran', { n: saver.delayMinutes }) : tr('Désactivé sur cet écran'), html`<button class="end" role="switch" aria-checked=${saver.enabled} aria-label=${tr('Écran de veille')} @click=${() => set({ enabled: !saver.enabled })}><span class=${`tgl ${saver.enabled ? '' : 'off'}`}></span></button>`, this.back)}
       <div class="body">
         <div class="rlab">${tr('Contenu')}</div>
-        <div class="layers">${contents.map(([value, label]) => html`<button aria-pressed=${saver.content === value} @click=${() => set({ content: value })}><span>${tr(label)}</span></button>`)}</div>
-        ${saver.content === 'photos' ? html`<div class="sg">
+        <div class="layers">${contents.map(([value, label]) => html`<button aria-pressed=${showing === value} @click=${() => set({ content: value })}><span>${tr(label)}</span></button>`)}</div>
+        ${showing === 'photos' ? html`<div class="sg">
           <div class="rw"><span class="ib">${mpIcon('palette', 16)}</span><div><b>${tr('Diaporama')}</b><small>${mine ? tr('{n} photo importée|{n} photos importées', { n: mine }) : tr('Importez-les dans Apparence')}</small></div><span class="end">${choice(tr('Diaporama'), saver.photos, sources.map(([v, l]) => [v, tr(l)]), v => set({ photos: v as SaverPhotos }))}</span></div>
           <div class="rw"><span class="ib">${mpIcon('sparkle', 16)}</span><div><b>${tr('Transition')}</b><small>${tr('Entre deux photos')}</small></div><span class="end">${choice(tr('Transition'), saver.transition, transitions.map(([v, l]) => [v, tr(l)]), v => set({ transition: v as SaverTransition }))}</span></div>
           <div class="rw"><span class="ib">${mpIcon('repeat', 16)}</span><div><b>${tr('Photo suivante')}</b><small>${tr('après')}</small></div><span class="end">${choice(tr('Photo suivante'), saver.photoSeconds, SAVER_PHOTO_SECONDS.map(n => [n, every(n)]), v => set({ photoSeconds: Number(v) }))}</span></div>
-        </div>` : saver.content === 'plan' ? html`<div class="sg">
+        </div>` : showing === 'house' ? html`<p class="muted">${tr('La maison en grand, avec sa lumière et sa météo du moment')}</p><div class="sg"><div class="rw"><span class="ib">${mpIcon('orbit', 16)}</span><div><b>${tr('Rotation du plan')}</b><small>${tr('La maison tourne lentement sur elle-même')}</small></div><span class="end">${choice(tr('Rotation du plan'), saver.spin, spins.map(([v, l]) => [v, tr(l)]), v => set({ spin: v as SaverSpin }))}</span></div></div>` : showing === 'plan' ? html`<div class="sg">
           <div class="rw"><span class="ib">${mpIcon('orbit', 16)}</span><div><b>${tr('Rotation du plan')}</b><small>${tr('La maison tourne lentement sur elle-même')}</small></div><span class="end">${choice(tr('Rotation du plan'), saver.spin, spins.map(([v, l]) => [v, tr(l)]), v => set({ spin: v as SaverSpin }))}</span></div>
           <div class="rw"><span class="ib">${mpIcon('layers', 16)}</span><div><b>${tr('Changer de calque')}</b><small>${tr('Lumières, climat, ouvrants… à tour de rôle')}</small></div><button class="end" role="switch" aria-checked=${saver.cycleLayers} aria-label=${tr('Changer de calque')} @click=${() => set({ cycleLayers: !saver.cycleLayers })}><span class=${`tgl ${saver.cycleLayers ? '' : 'off'}`}></span></button></div>
           ${saver.cycleLayers ? html`<div class="rw"><span class="ib">${mpIcon('repeat', 16)}</span><div><b>${tr('Calque suivant')}</b><small>${tr('après')}</small></div><span class="end">${choice(tr('Calque suivant'), saver.layerSeconds, SAVER_LAYER_SECONDS.map(n => [n, every(n)]), v => set({ layerSeconds: Number(v) }))}</span></div>` : nothing}
@@ -3762,7 +3762,7 @@ export class MPNexusView extends LitElement {
           <div class="rw"><span class="ib">${mpIcon('moon', 16)}</span><div><b>${tr('Assombrir la nuit')}</b><small>${tr('23:00 – 7:00 · luminosité 15 %')}</small></div><button class="end" role="switch" aria-checked=${saver.nightDim} aria-label=${tr('Assombrir la nuit')} @click=${() => set({ nightDim: !saver.nightDim })}><span class=${`tgl ${saver.nightDim ? '' : 'off'}`}></span></button></div>
           <div class="rw"><span class="ib">${mpIcon('motion', 16)}</span><div><b>${tr('Réveil à l’approche')}</b><small>${tr('Un capteur de présence réveille l’écran')}</small></div><span class="end"><select aria-label=${tr('Réveil à l’approche')} @change=${(e: Event) => set({ wakeSensor: (e.target as HTMLSelectElement).value })}><option value="" .selected=${!saver.wakeSensor}>${tr('Aucun')}</option>${sensors.map(s => html`<option value=${s.entity_id} .selected=${saver.wakeSensor === s.entity_id}>${this.name(s.entity_id)}</option>`)}</select></span></div>
         </div>
-        <button class="btn primary" @click=${() => { this.saving = true; this.saverSince = Date.now(); }}>${mpIcon('play', 16)}${tr('Aperçu')}</button>
+        <button class="btn primary" @click=${() => this.fallAsleep()}>${mpIcon('play', 16)}${tr('Aperçu')}</button>
       </div>`;
   }
   /** The photos of the slideshow, as backgrounds: imported ones once fetched, then the library; the library alone while none is imported. */
@@ -3792,16 +3792,35 @@ export class MPNexusView extends LitElement {
     if (step !== this.saverStep) { this.saverStep = step; this.requestUpdate(); }
   };
   /** The screen at rest: a photo, the plan or a clock, with the few things worth seeing from across the room. */
-  private screensaver(background: string) {
+  /** The living house needs the hologram: without it, the plan as it is drawn elsewhere. */
+  private get saverContent(): SaverContent { return this.saver.content === 'house' && !(this.appearance.planStyle === 'hologram' && this.plan) ? 'plan' : this.saver.content; }
+  /** The page of the house itself rests: its controls fade away and the house starts to turn from where it stands. */
+  private resting = false;
+  private fallAsleep() {
+    this.saving = true; this.saverSince = Date.now();
+    if (this.saverContent !== 'house') return;
+    this.releaseSun(); this.stageMenu = ''; if (this.replay) this.stopReplay();
+  }
+  /** Room left around the resting house: beside the hour on a wide screen, under it on one held upright. */
+  private dreamRoom() {
+    const w = this.clientWidth, h = this.clientHeight, next = h > w ? { top: Math.round(h * .27), right: 10, bottom: Math.round(h * .07), left: 10 } : { top: Math.round(h * .04), right: Math.round(w * .03), bottom: Math.round(h * .05), left: Math.round(w * .15) };
+    if (JSON.stringify(next) !== JSON.stringify(this.stageKept)) this.stageKept = next;
+    return this.stageKept!;
+  }
+  private dreamer(key: string, weather: HAState | undefined) {
+    return this.viewer({ key, focus: '', layer: 'lights', stage: this.dreamRoom(), sun: this.planSun(Date.now(), weather), air: this.appearance.photoWeather !== false ? skyAir(weather) : undefined, dream: SAVER_SPIN[this.saver.spin], ambiance: () => undefined });
+  }
+  private screensaver(background: string, scenery: unknown, seen?: HAState) {
     const saver = this.saver, now = new Date(), states = this.hass?.states ?? {}, elapsed = Date.now() - this.saverSince;
     const has = (w: SaverWidget) => saver.widgets.includes(w);
     const weather = this.ofDomain('weather', s => available(s))[0], playing = this.media.find(id => mediaPlaying(states[id]));
     const timer = this.ofDomain('timer', s => s.state === 'active')[0], left = timerLeft(timer);
     const alerts = unseen(this.alerts, this.prefs), home = this.persons.filter(p => p.home);
-    const dim = saver.nightDim && inQuietHours(now), layer = saver.content === 'plan' ? this.saverLayer(elapsed) : undefined;
-    return html`<div class=${`saver ${saver.content}`} role="dialog" aria-label=${tr('Écran de veille')} @pointerdown=${this.wake}>
-      ${saver.content === 'photos' ? this.slideshow(background, elapsed) : saver.content === 'plan' ? html`<div class="backdrop" style=${`${background};filter:brightness(.4)`}></div><div class="splan">${this.viewer({ key: 'saver', quiet: true, layer, spin: SAVER_SPIN[saver.spin], ambiance: this.saverAmbiance })}${layer ? keyed(layer, html`<div class="slayer">${mpIcon(PLAN_LAYERS[layer].icon, 16)}<span>${layer === 'media' ? tr('Médias') : tr(PLAN_LAYERS[layer].label)}</span></div>`) : nothing}</div>` : nothing}
-      <div class="sl">
+    const content = this.saverContent, minute = Math.floor(now.getTime() / 60_000);
+    const dim = saver.nightDim && inQuietHours(now), layer = content === 'plan' ? this.saverLayer(elapsed) : undefined;
+    return html`<div class=${`saver ${content}`} ?data-own=${content === 'house' && !this.resting} role="dialog" aria-label=${tr('Écran de veille')} @pointerdown=${this.wake}>
+      ${saver.content === 'photos' ? this.slideshow(background, elapsed) : content === 'house' ? this.resting ? nothing : html`${scenery}<div class="plan3d dplan">${this.dreamer('dream', seen)}</div>` : content === 'plan' ? html`<div class="backdrop" style=${`${background};filter:brightness(.4)`}></div><div class="splan">${this.viewer({ key: 'saver', quiet: true, layer, spin: SAVER_SPIN[saver.spin], ambiance: this.saverAmbiance })}${layer ? keyed(layer, html`<div class="slayer">${mpIcon(PLAN_LAYERS[layer].icon, 16)}<span>${layer === 'media' ? tr('Médias') : tr(PLAN_LAYERS[layer].label)}</span></div>`) : nothing}</div>` : nothing}
+      <div class="sl" style=${content === 'house' ? `translate:${(9 * Math.sin(minute * .7)).toFixed(1)}px ${(9 * Math.cos(minute * .9)).toFixed(1)}px` : nothing}>
         ${has('clock') || saver.content === 'clock' ? html`<div class="sclock">${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(now)}</div><div class="sdate">${new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}</div>` : nothing}
         ${has('weather') && weather ? html`<div class="sw">${mpIcon(weatherIcon(weather.state), 22)}<div><b>${finite(weather.attributes.temperature) === undefined ? weather.state : `${this.format(finite(weather.attributes.temperature)!)}°`}</b><small>${weatherName(weather.state)}</small></div></div>` : nothing}
         ${has('timer') && timer && left !== undefined ? html`<div class="sw"><span class="ring">${clockTime(left)}</span><div><b>${tr('Minuteur')}</b><small>${this.name(timer.entity_id)}</small></div></div>` : nothing}
@@ -3817,7 +3836,7 @@ export class MPNexusView extends LitElement {
   private activity = () => { this.lastActivity = Date.now(); };
   private checkIdle() {
     const saver = this.saver;
-    if (saver.enabled && !this.saving && Date.now() - this.lastActivity > saver.delayMinutes * 60_000) { this.saving = true; this.saverSince = Date.now(); }
+    if (saver.enabled && !this.saving && Date.now() - this.lastActivity > saver.delayMinutes * 60_000) this.fallAsleep();
     const sensor = saver.wakeSensor ? this.state(saver.wakeSensor) : undefined;
     if (this.saving && sensor?.state === 'on' && Date.parse(sensor.last_changed ?? '') > this.saverSince) this.wake();
   }
@@ -3952,7 +3971,7 @@ export class MPNexusView extends LitElement {
           ${open('shortcuts', 'star', tr('Raccourcis'), tr('{n} sur {total}', { n: this.daily.shortcuts.length, total: SHORTCUT_MAX }))}
           ${open('customize', 'tune', tr('Personnaliser'), this.customizeSummary())}
           ${nexusAgent(this.hass) ? html`<button class="rw" aria-pressed=${this.sub?.type === 'educate'} @click=${() => { this.sub = { type: 'educate', id: '' }; void this.refreshFacts(); }}><span class="ib">${mpIcon('sparkle', 16)}</span><div><b>${tr('Éduquer Nexus')}</b><small>${this.facts ? tr('{n} fait appris|{n} faits appris', { n: this.facts.facts.length }) : tr('Leçons guidées pour mieux connaître la maison')}</small></div><span class="end">${mpIcon('arrow', 16)}</span></button>` : nothing}
-          ${open('saver', 'moon', tr('Écran de veille'), saver.enabled ? tr('{content} · après {n} min', { content: tr(saver.content === 'photos' ? 'Photos' : saver.content === 'plan' ? 'Plan 3D' : 'Horloge'), n: saver.delayMinutes }) : tr('Désactivé sur cet écran'))}
+          ${open('saver', 'moon', tr('Écran de veille'), saver.enabled ? tr('{content} · après {n} min', { content: tr(({ photos: 'Photos', house: 'Maison vivante', plan: 'Plan 3D', clock: 'Horloge' } as const)[this.saverContent]), n: saver.delayMinutes }) : tr('Désactivé sur cet écran'))}
           ${admin ? open('users', 'user', tr('Utilisateurs'), tr('Invités par lien ou QR code')) : nothing}
           ${admin ? open('backup', 'layers', tr('Sauvegarde & partage'), this.lastExport ? tr('Dernière exportation : {when}', { when: new Intl.DateTimeFormat(locale(), { dateStyle: 'short' }).format(this.lastExport) }) : tr('Exporter, restaurer, partager')) : nothing}
         </div>
@@ -4132,7 +4151,7 @@ export class MPNexusView extends LitElement {
   private playersOf(room: SpatialRoom) { return this.visible(roomEntityIds(room).filter(id => id.startsWith('media_player.'))); }
   private stageHome(weather?: HAState) {
     const replay = typeof this.replay === 'object' ? this.replay : undefined, hass = replay && this.hass ? { ...this.hass, states: replayStates(replay.rows, replay.at) } : undefined;
-    const phone = this.layout === 'phone', placed = this.room && !replay ? this.find(this.room) : undefined, sub = this.sub ? this.subPanel() : undefined;
+    const phone = this.layout === 'phone', placed = this.room && !replay && !this.resting ? this.find(this.room) : undefined, sub = this.sub ? this.subPanel() : undefined;
     const side = phone ? undefined : sub ?? (placed && this.roomAll === placed.room.id ? html`<section class="side panel card glass">${this.roomCard(placed, 'side')}</section>` : !placed && this.nowOpen && !replay ? this.now() : undefined), inside = !!placed && !side && this.roomAll !== placed.room.id;
     const { small, missing } = this.houseWords(hass?.states ?? this.hass?.states ?? {}, !!replay), count = unseen(this.alerts, this.prefs).length, asked = replay ? undefined : this.sunAsked, at = new Date(replay?.at ?? asked ?? Date.now());
     const timer = this.timerSnap.timers[0], asleep = this.prefs.quietNight && inQuietHours(), sung = replay ? undefined : this.players.find(id => mediaPlaying(this.hass?.states[id])),
@@ -4155,8 +4174,8 @@ export class MPNexusView extends LitElement {
     const insider = () => this.renderRoot.querySelector<MPNexusRoom>('mp-nexus-room');
     const every = this.ofDomain('scene', s => s.state !== 'unavailable'), sources = new Set(every.map(s => s.attributes.mp_nexus_source).filter(Boolean)), scenes = this.appearance.showScenes === false ? [] : every.filter(s => !sources.has(s.entity_id));
     const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
-    return html`<main class="shome" ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
-      <div class="plan3d hero stage-plan" ?inert=${!!replay} @pointerdown=${{ handleEvent: this.flickRoom, capture: true }} @pointerup=${{ handleEvent: this.flickRoom, capture: true }} @pointercancel=${{ handleEvent: this.flickRoom, capture: true }} @plan-drawn=${() => insider()?.follow()}>${this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), air: this.appearance.planStyle === 'hologram' && this.appearance.photoWeather !== false ? skyAir(weather) : undefined, sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
+    return html`<main class="shome" ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
+      <div class="plan3d hero stage-plan" ?inert=${!!replay} @pointerdown=${{ handleEvent: this.flickRoom, capture: true }} @pointerup=${{ handleEvent: this.flickRoom, capture: true }} @pointercancel=${{ handleEvent: this.flickRoom, capture: true }} @plan-drawn=${() => insider()?.follow()}>${this.resting ? this.dreamer('stage', weather) : this.viewer({ key: 'stage', hass, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), air: this.appearance.planStyle === 'hologram' && this.appearance.photoWeather !== false ? skyAir(weather) : undefined, sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
       ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} ?folds=${phone && this.roomPlace === 'sheet'} .still=${still} style=${`--high:${this.roomHeight}px;--edge:${this.roomEdge}px;--edge-right:${Math.max(96, this.roomEdge)}px;--top:${this.clientHeight < 780 ? 128 : 154}px`} .who=${this.whoIn(placed.room, plan())}
         .label=${(id: string) => this.name(id, placed.room.name)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)} .spots=${() => plan()?.spots(placed.room.id)}
         .art=${this.artOf} .artwork=${this.artwork} .players=${this.playersOf(placed.room)} .beside=${walk.length > 1 ? { before: walk[(step0 - 1 + walk.length) % walk.length]!.name, after: walk[(step0 + 1) % walk.length]!.name } : undefined} @room-step=${(e: CustomEvent<number>) => this.stepRoom(e.detail)} @room-music=${(e: CustomEvent<string>) => this.openMusic(e.detail)}
@@ -4218,7 +4237,10 @@ export class MPNexusView extends LitElement {
     const replay = this.onStage && typeof this.replay === 'object' ? this.replay : undefined, dusk = replay ? duskAt(replay.rows['sun.sun'], replay.at) : undefined;
     const asked = this.onStage && !this.saving && !this.full && !replay ? this.sunAsked : undefined, askedSun = asked === undefined ? undefined : this.sunNow(asked);
     const night = askedSun ? askedSun.elevation < -.83 : dusk === undefined ? isNight(this.hass?.states) : dusk > .5, background = this.photo(night);
-    const sun = this.onStage && a.photoWeather !== false && !this.saving && !this.full ? this.sunNow(replay?.at ?? asked ?? Date.now()) : undefined, photoName = activeWallpaper(a, night) ?? (a.backgroundUrl ? undefined : DEFAULT_WALLPAPER);
+    // The living house takes the page of the hologram as it is; from anywhere else, or over a window left open, it brings its own.
+    const living = this.saving && this.saverContent === 'house';
+    this.resting = living && this.onStage && !this.full && !this.musicFor && !this.scenesOpen && !this.detail && (!this.overlay || this.overlay === 'voice') && !(this.layout === 'phone' && (this.sub || this.roomAll || this.nowOpen));
+    const sun = (this.onStage && !this.saving && !this.full || living) && a.photoWeather !== false ? this.sunNow(replay?.at ?? asked ?? Date.now()) : undefined, photoName = activeWallpaper(a, night) ?? (a.backgroundUrl ? undefined : DEFAULT_WALLPAPER);
     const weather = replay ? Object.entries(replay.rows).filter(([id]) => id.startsWith('weather.')).map(([id, rows]) => replayStates({ [id]: rows }, replay.at)[id])[0] : this.weatherNow;
     const big = this.layout !== 'phone', placed = this.room ? this.find(this.room) : undefined;
     const sub = this.sub ? this.subPanel() : undefined, stage = this.onStage && !(sub && !big);
@@ -4233,8 +4255,8 @@ export class MPNexusView extends LitElement {
       : placed ? html`<section class="side panel card glass">${this.roomCard(placed, 'side')}</section>`
       : style === 'activite' ? this.folded ? nothing : html`<section class="side panel card glass"><div class="body">${this.activityPlayer()}</div></section>`
       : this.now());
-    return html`
-      <div class="backdrop" style=${background}></div>${sun ? html`<mp-nexus-daylight class="backdrop" .src=${wallpaperSource(a, this.hass, night, () => this.requestUpdate())} .name=${photoName ?? ''} .position=${a.backgroundPosition ?? libraryWallpaper(photoName)?.position ?? 'right'} .sun=${sun} .air=${skyAir(weather)} @mp-daylight=${(e: CustomEvent<boolean>) => { this.relit = e.detail; this.requestUpdate(); }}></mp-nexus-daylight>` : nothing}<div class=${`shade ${stage ? 'light' : ''}`} style=${`opacity:${stage ? Math.min(1, .45 + (a.backgroundDim ?? .44)) * (sun && this.relit ? 1 - .5 * Math.min(1, Math.max(0, (sun.elevation + 3) / 16)) : 1) : Math.min(1, (a.backgroundDim ?? .44) + .4)}`}></div>${this.saving || this.full ? nothing : this.sky(weather, dusk, !!sun && this.relit)}
+    const scenery = html`<div class="backdrop" style=${background}></div>${sun ? html`<mp-nexus-daylight class="backdrop" .src=${wallpaperSource(a, this.hass, night, () => this.requestUpdate())} .name=${photoName ?? ''} .position=${a.backgroundPosition ?? libraryWallpaper(photoName)?.position ?? 'right'} .sun=${sun} .air=${skyAir(weather)} @mp-daylight=${(e: CustomEvent<boolean>) => { this.relit = e.detail; this.requestUpdate(); }}></mp-nexus-daylight>` : nothing}<div class=${`shade ${stage || living ? 'light' : ''}`} style=${`opacity:${stage || living ? Math.min(1, .45 + (a.backgroundDim ?? .44)) * (sun && this.relit ? 1 - .5 * Math.min(1, Math.max(0, (sun.elevation + 3) / 16)) : 1) : Math.min(1, (a.backgroundDim ?? .44) + .4)}`}></div>${(this.saving || this.full) && !living ? nothing : this.sky(weather, dusk, !!sun && this.relit)}`;
+    return html`${living && !this.resting ? html`<div class="backdrop" style=${background}></div>` : scenery}
       ${stage ? this.stageHome(weather) : html`<div class="app" data-home=${style ?? nothing} ?data-wide=${side === nothing} ?data-panel=${!!sub || !!placed}>${this.layout === 'desk' ? this.navigationBar() : nothing}${main}${side}
         ${style === 'maison' && (this.layout === 'desk' || this.layout === 'rail') ? html`<section class="home-shelf">${this.favoritesRow()}</section>` : nothing}
         ${this.layout !== 'desk' ? this.navigationBar() : nothing}</div>`}
@@ -4243,7 +4265,7 @@ export class MPNexusView extends LitElement {
       ${this.musicFor && !this.saving ? this.musicPage() : nothing}
       ${this.overlay && !(this.saving && this.overlay === 'voice') ? this.overlayPanel() : nothing}
       ${this.scenesOpen && this.hass ? html`<mp-nexus-scenes .hass=${this.hass} @mp-scenes-close=${() => { this.scenesOpen = false; }}></mp-nexus-scenes>` : nothing}
-      ${this.saving ? this.screensaver(background) : nothing}
+      ${this.saving ? this.screensaver(background, scenery, weather) : nothing}
       ${this.saving && this.overlay === 'voice' ? html`<section class="svoice panel glass" role="dialog" aria-label="Nexus" @pointerdown=${(e: Event) => e.stopPropagation()}>${this.voicePanel()}</section>` : nothing}
       ${this.commands.render()}
       ${this.detail && this.hass ? html`<mp-glass-detail .room=${this.placedAll.find(p => roomEntityIds(p.room).includes(this.detail))?.room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>` : nothing}`;

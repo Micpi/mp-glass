@@ -479,6 +479,16 @@ export const nexusStyles = css`
   .svoice .nexus-voice{padding:12px 18px 22px;gap:8px}.svoice .vorb{width:92px;height:92px}.svoice .said{font-size:18px}
   .saver{position:absolute;inset:0;z-index:40;background:#02070d;overflow:hidden;cursor:none;animation:fade .6s ease-out}
   .saver .backdrop{z-index:0}
+  /* The living house: the page itself, its controls gone; the hour at its side, in bare light. */
+  .shome[data-resting]>:not(.stage-plan){opacity:0;visibility:hidden;transition:opacity 1.2s,visibility 1.2s}.shome>:is(.shead,.stools,.sbar){transition:opacity .8s}
+  .saver.house{background:none}.saver.house[data-own]{background:#02070d}.saver.house[data-own] .backdrop{z-index:-1}.saver.house>.dplan{position:absolute;inset:0;min-height:0}
+  .saver.house::after{content:"";position:absolute;left:0;bottom:0;width:min(900px,90%);height:75%;z-index:1;pointer-events:none;background:radial-gradient(closest-side at 22% 74%,rgba(3,12,22,.62),rgba(3,12,22,.28) 55%,transparent)}
+  .saver.house .sl{left:max(34px,env(safe-area-inset-left));top:auto;bottom:max(40px,env(safe-area-inset-bottom));transform:none;gap:6px;transition:translate 20s linear;text-shadow:0 1px 14px rgba(0,8,18,.85);animation:ss-hour 2.4s .5s ease-out both}@keyframes ss-hour{from{opacity:0}}
+  .saver.house .sclock{font-size:clamp(76px,9vw,150px)}.saver.house .sdate{color:#fff;margin:4px 0 8px}
+  .saver.house .sw{padding:3px 0;border:0;border-radius:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}.saver.house .sw small{color:#dbe7f2;font-size:13px}
+  :host(:is([layout=phone],[layout=portrait])) .saver.house .sl{top:max(26px,env(safe-area-inset-top),var(--safe-area-inset-top,0px));bottom:auto}
+  :host(:is([layout=phone],[layout=portrait])) .saver.house::after{top:0;bottom:auto;height:50%;background:radial-gradient(closest-side at 26% 30%,rgba(3,12,22,.6),rgba(3,12,22,.25) 55%,transparent)}
+  .saver.house .shint{animation:ss-hint 6s ease-in both}@keyframes ss-hint{0%,70%{opacity:1}to{opacity:0}}
   .saver .kb{animation:kb 60s ease-in-out infinite alternate}
   @keyframes kb{from{transform:scale(1.04) translate(0,0)}to{transform:scale(1.14) translate(-3%,-2%)}}
   .saver .kb2{animation:kb2 60s ease-in-out infinite alternate}

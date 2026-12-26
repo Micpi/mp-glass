@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.83.0 — La maison vivante en écran de veille
+
+- **Maison vivante.** Un nouvel écran de veille pour l’apparence Hologramme : la maison prend tout l’écran et tourne lentement, avec ses lampes allumées, la lumière de l’heure et la météo du moment.
+- **Sans coupure.** Depuis l’accueil, la même maison continue : les commandes s’effacent, elle recule un peu et se met à tourner. Au toucher, elle revient à sa place, et dans la pièce qui était ouverte.
+- **Toujours entière.** Quel que soit le côté montré, la maison tient dans l’écran, en paysage comme en portrait.
+- **L’heure à côté.** L’heure, la date et les informations choisies sont écrites sans cadre, et se décalent de quelques points chaque minute pour ménager l’écran.
+- **Où la choisir.** Plus → Écran de veille → « Maison vivante ». Le délai, la vitesse de rotation et l’assombrissement de nuit sont les réglages habituels. Les autres écrans de veille ne changent pas.
+- **Limites.** Sans l’apparence Hologramme, c’est le Plan 3D habituel qui s’affiche. La maison montre un niveau à la fois. Sans effets animés ou en mouvement réduit, elle reste immobile.
+- **Validation.** Essayé sur la maison de démonstration en 1600 × 900, 1280 × 800, 820 × 1180 et 390 × 844. Pas encore essayé des heures durant sur une vraie tablette murale.
+
 ## 0.82.0 — La météo sur la maison
 
 - **La pluie ruisselle.** Quand il pleut dehors, de fines gouttes coulent sur les murs extérieurs de l’hologramme, chacune à son allure, et de petits ronds s’ouvrent au sol. Une averse en montre plus qu’une petite pluie.

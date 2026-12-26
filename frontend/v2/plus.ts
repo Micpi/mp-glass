@@ -65,7 +65,8 @@ export function projectTemplate(project: ProjectConfig): ProjectConfig {
 export const backupName = (date = new Date()) => `mp-nexus-${date.toISOString().slice(0, 10)}.json`;
 
 // ——— Screensaver ———
-export type SaverContent = 'photos'|'plan'|'clock';
+/** `house`: the living house of the hologram, alone on its photo; without the hologram, the plan. */
+export type SaverContent = 'photos'|'house'|'plan'|'clock';
 export type SaverWidget = 'clock'|'weather'|'timer'|'music'|'alerts'|'people';
 /** Photos shown one after the other: those imported into this home, the library, or both. */
 export type SaverPhotos = 'mine'|'library'|'all';
@@ -94,7 +95,7 @@ export function readSaver(): SaverPrefs {
     const saved = JSON.parse(localStorage.getItem(SAVER_KEY) ?? '{}') as Partial<SaverPrefs>;
     const widgets: SaverWidget[] = ['clock', 'weather', 'timer', 'music', 'alerts', 'people'];
     return {
-      enabled: saved.enabled === true, content: pick(['photos', 'plan', 'clock'], saved.content, SAVER_DEFAULTS.content),
+      enabled: saved.enabled === true, content: pick(['photos', 'house', 'plan', 'clock'], saved.content, SAVER_DEFAULTS.content),
       widgets: Array.isArray(saved.widgets) ? widgets.filter(w => saved.widgets!.includes(w)) : SAVER_DEFAULTS.widgets,
       delayMinutes: SAVER_DELAYS.includes(Number(saved.delayMinutes)) ? Number(saved.delayMinutes) : SAVER_DEFAULTS.delayMinutes,
       nightDim: saved.nightDim !== false, wakeSensor: typeof saved.wakeSensor === 'string' ? saved.wakeSensor : '',

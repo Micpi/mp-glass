@@ -436,3 +436,15 @@ for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844]
     expect(errors).toEqual([]);
   });
 }
+
+test('the photo is blurred behind the whole house, on a wide screen too and whatever the blur of the other panes', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mp-nexus.appearance', JSON.stringify({ planStyle: 'hologram', glassBlur: 0 })));
+  for (const [width, height, least] of [[3440, 1300, 43], [390, 844, 14]] as const) {
+    await page.setViewportSize({ width, height }); await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+    const glass = await viewer(page).locator('.mist').evaluate(el => { const r = el.getBoundingClientRect(); return { blur: parseFloat(getComputedStyle(el).backdropFilter.slice(5)), x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width / 2, h: r.height / 2 }; });
+    expect(glass.blur).toBeGreaterThanOrEqual(least);
+    // Every room name stands where the glass is still thick.
+    await expect.poll(() => viewer(page).evaluate((el, g) => Math.max(...Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>('.labels [data-room]')).filter(e => e.style.visibility !== 'hidden').map(e => { const r = e.getBoundingClientRect(); return Math.hypot((r.left + r.width / 2 - g.x) / g.w, (r.top + r.height / 2 - g.y) / g.h); })), glass)).toBeLessThan(.73);
+  }
+});

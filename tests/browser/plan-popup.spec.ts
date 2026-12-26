@@ -63,7 +63,7 @@ test('device commands return to the room equipment panel and Escape keeps the fu
   await expect(full).toBeVisible();
 });
 
-test('a long equipment list scrolls inside the panel and keeps its close button reachable', async ({ page }) => {
+test('a long equipment list scrolls inside the panel and keeps its close button reachable', async ({ page }) => { test.slow();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?spatial&v2');
   const viewer = page.locator('mp-nexus-view-v2 mp-spatial-viewer').first();

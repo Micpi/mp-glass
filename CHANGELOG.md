@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.88.1 — Le plan se lit mieux sur la photo
+
+- **Un flou à la taille de l’écran.** Derrière la maison en hologramme, le flou de la photo restait à 22 px : trop faible sur un grand écran. Il grandit maintenant avec la largeur de l’écran, comme dans la démo.
+- **Un verre à la taille de la maison.** Il s’arrêtait avant les murs extérieurs, posés sur une photo nette. Il couvre maintenant toute la maison et fond toujours dans la photo, sans bord.
+- **Toujours lisible.** Le réglage « Flou du verre » s’applique aux autres panneaux ; derrière la maison, un flou minimum reste toujours.
+- **Limites.** Sur un écran très étroit ou très large, la photo est moins visible au centre qu’avant.
+- **Validation.** Comparaison en images avant et après à 3440, 1440 et 390 px de large, et contrôle que chaque nom de pièce est posé sur le verre.
+
 ## 0.88.0 — Portes, fenêtres et appareils se déplacent au doigt
 
 - **Tout se fait depuis le Studio.** Les onglets « Ouvertures » et « Médias et buanderie » d’une pièce permettent de déplacer leurs éléments sur le plan, comme les meubles. Le tableau de bord montre le résultat, sans jamais rien laisser déplacer.

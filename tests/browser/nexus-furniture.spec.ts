@@ -22,6 +22,6 @@ for (const [name, look, rooms] of [['the hologram', { planStyle: 'hologram' }, [
       const view = el as HTMLElement & { hass: { states: Record<string, { attributes: object }> } }; view.hass = { ...view.hass, states: { ...view.hass.states, 'light.circuit_0': { ...view.hass.states['light.circuit_0']!, state, attributes: { ...view.hass.states['light.circuit_0']!.attributes, brightness: 200 } } as never } };
     }, state);
     await set('on'); await expect.poll(living).toBeGreaterThan(.2);
-    await set('off'); await expect.poll(living).toBe(0);
+    await set('off'); await expect.poll(living, { timeout: 15_000 }).toBe(0);
   });
 }

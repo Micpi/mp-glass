@@ -115,7 +115,7 @@ const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
 export class MPSpatialViewer extends LitElement {
-  static properties = { dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
+  static properties = { birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -148,6 +148,7 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .labels button.beacon{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host([bare][stage]) .labels button.beacon .face{background:color-mix(in srgb,var(--tone) 30%,#06182a);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 55%,transparent)}
     :host([bare][stage]) .labels .room-marker{transition:opacity .35s}:host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=false]:focus-visible){opacity:1}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=true]){opacity:0}
     :host([bare][stage]) :is(.labels,.floors,.legend){transition:opacity .9s}:host([dreaming]) :is(.labels,.floors,.legend){opacity:0;pointer-events:none}
+    :host([arriving]) :is(.labels,.floors,.legend,.sun){opacity:0;pointer-events:none}
     :host([bare][stage][inside]) .sun span,:host([dreaming]) .sun span{display:none}
     :host([bare][stage][inside]) :is(.floors,.legend){display:none}
     :host([bare][stage]) .floors{padding:0;gap:4px;background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -410,6 +411,8 @@ export class MPSpatialViewer extends LitElement {
   /** The room the page brings into view, '' for none: opened on its floor and framed by the camera. */
   /** The house rests alone on the screen, turning by so many degrees a second. */
   dream?: number;
+  /** Set once to have the house draw itself in light, as soon as it is there; told by `plan-birth` when it starts. */
+  birth?: string;
   /** What falls and blows on the house of the hologram. */
   air?: { rain:number; snow:number; wind:number };
   focusRoom = '';
@@ -591,13 +594,14 @@ export class MPSpatialViewer extends LitElement {
         this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;});
         this.scene.setHand(this.hand);this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);
         if(this.stage)this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
-        this.draw();
+        this.draw();this.arrive();
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
       finally { this.loading=false; }
     } else if (this.scene && (changed.has('plan') || changed.has('floor') || changed.has('walls') || changed.has('hologram') || this.geometry()!==this.drawnGeometry || this.content()!==this.drawnContent)) {
       // An edit that leaves the outlines as they were (a name, a link, a window placed) keeps the camera where it is.
       this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry), changed.get('floor') as string|undefined);
     }
+    if(this.scene&&changed.has('birth')&&!this.loading)this.arrive();
     if(this.scene&&changed.has('sun'))this.scene.setSun(this.sun);
     if(this.scene&&changed.has('air'))this.scene.setAir(this.air);
     if(this.scene&&this.stage&&changed.has('stage'))this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
@@ -621,6 +625,14 @@ export class MPSpatialViewer extends LitElement {
       const readings=changed.has('hass')&&rooms.some(([,r])=>r.entityIds?.some(id=>previous?.states[id]!==this.hass?.states[id]));
       if(recoloured||styled||fixtures||beacons||readings||changed.has('nearby')||changed.has('mode')||changed.has('plan')||changed.has('floor')||changed.has('equipment')||changed.has('equipmentFilter')||changed.has('hass'))this.scene.render();
     }
+  }
+  private arrive(){
+    if(!this.birth||!this.scene)return;
+    this.scene.setFlowMotion(!this.calm);
+    // Once only, even when the plan is drawn again meanwhile.
+    this.birth='';
+    if(this.scene.birth(()=>this.removeAttribute('arriving')))this.setAttribute('arriving','');
+    this.dispatchEvent(new CustomEvent('plan-birth',{bubbles:true,composed:true}));
   }
   /** Lets a scene that just ran pass through the hologram, over the rooms of the devices it set. */
   playScene(entities:readonly string[],color:string){

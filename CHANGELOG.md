@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.84.0 — La maison se dessine en lumière
+
+- **En traits de lumière.** À la première ouverture du jour, la maison en hologramme se dessine : le trait part du coin le plus proche, court le long des murs, monte aux angles, puis la maison se remplit pendant qu’elle vient se placer.
+- **Les lampes, une à une.** Les pièces allumées s’éclairent ensuite l’une après l’autre, et les noms des pièces apparaissent.
+- **Une fois par jour et par écran.** La journée commence à 4 h du matin. Cela vaut aussi quand l’application revient au premier plan, ou quand la tablette sort d’un écran de veille Photos, Plan 3D ou Horloge.
+- **Jamais dans le passage.** Le dessin dure environ trois secondes, un peu plus avec plusieurs niveaux. Les commandes restent utilisables, et toucher la maison le termine aussitôt.
+- **Réglage.** Personnaliser → « La maison se dessine à l’ouverture ». L’éteindre puis le rallumer permet de la revoir au prochain retour à l’accueil.
+- **Correction.** La lumière du soleil au sol des autres pièces s’efface maintenant avec elles quand une pièce est ouverte.
+- **Limites.** Il faut l’apparence Hologramme. Sans effets animés ou en mouvement réduit, la maison est là tout de suite. Au réveil de l’écran « Maison vivante », elle ne se redessine pas.
+- **Validation.** Essayé sur la maison de démonstration en 1600 × 900, 1280 × 800 avec trois niveaux, 820 × 1180 et 390 × 844. Pas encore essayé sur un vrai téléphone ni sur la tablette murale.
+
 ## 0.83.0 — La maison vivante en écran de veille
 
 - **Maison vivante.** Un nouvel écran de veille pour l’apparence Hologramme : la maison prend tout l’écran et tourne lentement, avec ses lampes allumées, la lumière de l’heure et la météo du moment.

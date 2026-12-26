@@ -1,0 +1,66 @@
+import { test, expect, type Page } from '@playwright/test';
+
+type Drawn = HTMLElement & { scene?: { born?: { age: number } } };
+/** Counts how often the house draws itself, on a screen where it has not done so yet; a reload keeps what the page wrote. */
+const fresh = (page: Page, look: object = {}) => page.addInitScript(look => {
+  if (!sessionStorage.getItem('fresh')) { sessionStorage.setItem('fresh', '1'); localStorage.removeItem('mp-nexus.house-drawn'); localStorage.setItem('mp-nexus.appearance', JSON.stringify({ planStyle: 'hologram', ...look })); }
+  const w = window as unknown as { births: number }; w.births = 0;
+  addEventListener('plan-birth', () => { w.births++; }, true);
+}, look);
+const births = (page: Page) => page.evaluate(() => (window as unknown as { births: number }).births);
+const stage = (page: Page) => page.locator('mp-nexus-view-v2 .stage-plan mp-spatial-viewer');
+const drawing = (page: Page) => stage(page).evaluate(el => !!(el as Drawn).scene?.born);
+const settled = async (page: Page) => { await expect(stage(page).locator('canvas')).toBeVisible({ timeout: 20_000 }); await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false); };
+
+for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`the house draws itself once a day on a ${name}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size); await fresh(page);
+    await page.goto('/?spatial&v2');
+    await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
+    await settled(page);
+    await expect(stage(page)).not.toHaveAttribute('arriving');
+    await expect(stage(page).locator('.room-marker').first()).toBeVisible();
+    await page.reload(); await settled(page);
+    expect(await births(page)).toBe(0);
+    // A day later, the page brought back draws it again.
+    await page.evaluate(() => { localStorage.setItem('mp-nexus.house-drawn', '2020-01-01'); document.dispatchEvent(new Event('visibilitychange')); });
+    await expect.poll(() => births(page)).toBe(1);
+    await settled(page);
+  });
+}
+
+test('a touch while the house draws itself hurries it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await fresh(page);
+  await page.goto('/?spatial&v2');
+  await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
+  // Held at its beginning, then touched: it still ends, and the house answers.
+  await stage(page).evaluate(el => { (el as Drawn).scene!.born!.age = .1; });
+  await page.mouse.click(720, 430);
+  expect(await stage(page).evaluate(el => (el as unknown as { scene: { born?: { rush: boolean } } }).scene.born?.rush ?? true)).toBe(true);
+  await settled(page);
+});
+
+for (const [name, look, reduced] of [['effects off', { motion: false }, false], ['the setting off', { houseDrawing: false }, false], ['reduced motion', {}, true]] as const) {
+  test(`with ${name} the house is there at once`, async ({ page }) => {
+    if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await fresh(page, look);
+    await page.goto('/?spatial&v2');
+    await expect(stage(page).locator('.room-marker').first()).toBeVisible({ timeout: 20_000 });
+    expect(await drawing(page)).toBe(false);
+    await expect(stage(page)).not.toHaveAttribute('arriving');
+  });
+}
+
+test('the setting turns the drawing off for this screen, and on again for the next visit home', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mp-nexus.appearance', JSON.stringify({ planStyle: 'hologram' })));
+  await page.goto('/plus?spatial&v2');
+  const nexus = page.locator('mp-nexus-view-v2');
+  await nexus.getByRole('button', { name: /^Personnaliser/ }).click();
+  const row = nexus.getByRole('switch', { name: 'La maison se dessine à l’ouverture' });
+  await expect(row).toHaveAttribute('aria-checked', 'true');
+  await row.click(); await expect(row).toHaveAttribute('aria-checked', 'false');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance')!).houseDrawing)).toBe(false);
+  await row.click(); await expect(row).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('mp-nexus.house-drawn'))).toBeNull();
+});

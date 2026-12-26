@@ -275,6 +275,9 @@
         "photoWeather": {
           "type": "boolean"
         },
+        "houseDrawing": {
+          "type": "boolean"
+        },
         "planNorth": {
           "type": "number",
           "minimum": 0,

@@ -30,7 +30,7 @@ export function compass(sun:PlanSun,center:T.Vector3,radius:number,ground:number
   });
 }
 /** Light only adds to what is behind it, so it never veils the photo. */
-const additive={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;
+const additive={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor} as const;
 export interface SunWindow { center:readonly [number,number]; tangent:readonly [number,number]; inward:readonly [number,number]; width:number; height:number; sill:number; closed:number }
 /** The sun through a window: a shaft of light and the patch it leaves on the floor, cut at the walls of the room and by its shutters. */
 export function sunBeam(sun:PlanSun,o:SunWindow,room:SpatialRoom,ground:number){

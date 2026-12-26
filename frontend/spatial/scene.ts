@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { HouseWeather, type HouseAir } from './weather';
+import { birthStrokes, HouseBirth } from './birth';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 import { furnitureParts } from '../../shared/furniture';
@@ -276,6 +277,52 @@ export class SpatialScene {
     this.render();
     return true;
   }
+  private born?:HouseBirth;
+  private bornFrame=0;
+  private bornAt=0;
+  /**
+   * The house draws itself in light: its outline runs along the floor, climbs the walls, the house fills in behind it, then its
+   * lit rooms light up one after the other. `done` once the page may show its names. False when nothing may move.
+   */
+  birth(done:()=>void){
+    if(this.still||!this.hologram||this.dreaming||!this.outline.length)return false;
+    this.endBirth();
+    const eye=this.camera.position,ring=this.platform.radius?{x:this.center.x,y:this.platform.ground,z:this.center.z,radius:this.platform.radius}:undefined;
+    const {strokes,end}=birthStrokes(this.shownLevels.map(({floor,segments})=>({segments,elevation:floor.elevation,height:this.walls?floor.height:0})),eye,ring);
+    this.born=new HouseBirth(strokes,end,done);this.scene.add(this.born.mesh);
+    for(const parts of this.rooms.values())parts.light=undefined;
+    this.paint(0);
+    // It comes round to the side it is seen from while it is drawn.
+    if(this.filling&&this.settled&&!this.framed&&!this.aim){
+      const side=new T.Spherical().setFromVector3(eye.clone().sub(this.controls.target));
+      if(side.phi>=.2){
+        const aim=this.framing({theta:side.theta,phi:side.phi});
+        this.camera.position.copy(aim.target).add(new T.Vector3().setFromSpherical(new T.Spherical(aim.distance*1.1,side.phi+.1,side.theta-.5)));this.controls.target.copy(aim.target);this.controls.update();
+        this.swing(aim,(end+.9)*1000);
+      }
+    }
+    this.bornAt=0;this.moveBirth(performance.now());
+    return true;
+  }
+  /** Somebody wants the house now: what is left of its drawing goes by at once. */
+  private hurry(){if(this.born)this.born.rush=true;}
+  private moveBirth=(now:number)=>{
+    this.bornFrame=0;const born=this.born;if(!born)return;
+    const dt=this.bornAt?Math.min(.1,Math.max(0,now-this.bornAt)/1000):0,{width,height}=this.renderer.domElement;this.bornAt=now;
+    const waiting=[...this.rooms].filter(([id])=>{const state=this.look?.ambient.get(id);return !born.lit.has(id)&&!!(state?.strength||state?.flow);})
+      .map(([id,{anchor}])=>[id,anchor.x+anchor.z] as const).sort((a,b)=>a[1]-b[1]).map(([id])=>id);
+    if(born.step(dt,width,height,this.renderer.getPixelRatio(),waiting)){this.paint(0);this.glide();this.scheduleFlow();}
+    for(const {root} of this.beacons.values())root.visible=born.seen>.5;
+    if(born.over&&!waiting.length){this.endBirth();this.render();return;}
+    // The flight around the house and the lamps on their way draw the picture themselves.
+    if(!this.tween&&!this.glideFrame)this.renderer.render(this.scene,this.camera);
+    this.bornFrame=requestAnimationFrame(this.moveBirth);
+  };
+  private endBirth(){
+    cancelAnimationFrame(this.bornFrame);this.bornFrame=0;const born=this.born;if(!born)return;
+    this.born=undefined;born.dispose();for(const {root} of this.beacons.values())root.visible=true;
+    if(this.paint(0))this.glide();this.scheduleFlow();
+  }
   private get still(){return !this.flowMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
   /** Frames again what was framed, at once; a flight under way only changes its end. */
   private reframe(){if(this.dreaming){if(!this.dreamFrame)this.placeDream();return;}if(!this.settled)return;if(this.aim)Object.assign(this.aim,this.framing(this.aim));else this.fillStage();}
@@ -300,7 +347,7 @@ export class SpatialScene {
     object.traverse(part=>{
       const material=(part as T.Mesh).material as T.Material|undefined;if(!material||Array.isArray(material))return;
       const uniforms=(material as T.ShaderMaterial).uniforms;let kept:number[]|undefined;
-      const seen=()=>rooms.length?1-most*Math.min(...rooms.map(id=>this.fades.get(id)??0)):1;
+      const seen=()=>(rooms.length?1-most*Math.min(...rooms.map(id=>this.fades.get(id)??0)):1)*(this.born?.seen??1);
       part.onBeforeRender=()=>{
         const k=seen();kept=undefined;if(k>=1)return;
         if(uniforms?.strength){kept=[Number(uniforms.strength.value),Number(uniforms.flow?.value??0)];uniforms.strength.value=kept[0]!*k;if(uniforms.flow)uniforms.flow.value=kept[1]!*k;(material as T.ShaderMaterial).uniformsNeedUpdate=true;}
@@ -335,7 +382,7 @@ export class SpatialScene {
     if(e.type==='pointerdown'){
       if(!this.pointers.size&&!this.touches)this.mode=undefined;
       const plan=this.decide(e.clientX,e.clientY,e.pointerType==='mouse'?0:SLOP)==='plan';
-      this.pointers.set(e.pointerId,plan);
+      this.pointers.set(e.pointerId,plan);this.hurry();
       if(!plan){
         e.stopImmediatePropagation();
         if(e.pointerType==='touch'){this.pinch.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.pinch.size===2)this.engage();}
@@ -483,7 +530,7 @@ export class SpatialScene {
     // Nothing frames the hologram: its light ends before the edge of the picture, which would show as a cut.
     const [spread,margin]=this.hologram?[1.3,0]:[1.9,2];
     const plane=new T.Mesh(new T.PlaneGeometry(size.x*spread+margin,size.z*spread+margin),new T.MeshBasicMaterial({map:halo,color:this.colors.house,transparent:true,opacity:this.filling?.14:.3,depthWrite:false}));this.houseHalo=plane.material;
-    plane.rotation.x=-Math.PI/2;plane.position.set(this.center.x,elevation-.02,this.center.z);plane.renderOrder=-1;this.group.add(plane);
+    plane.rotation.x=-Math.PI/2;plane.position.set(this.center.x,elevation-.02,this.center.z);plane.renderOrder=-1;this.group.add(plane);this.fading(plane,[]);
   }
   /**
    * `levels`: the floors to draw at their elevations, one for a floor on its own, several for the whole house (each with its walls
@@ -491,6 +538,8 @@ export class SpatialScene {
    * `reset` frames the house again, from above when `top` is set.
    */
   setFloors(levels:SceneLevel[],walls:boolean,reset=true,top=false,hologram=false) {
+    // Another floor, or other walls: the lines under way are no longer those of the house.
+    if(reset)this.endBirth();
     this.clear();this.sunKey='';this.shownLevels=levels;this.walls=walls;this.hologram=hologram;this.stacked=levels.length>1;this.depth=this.stacked?1.25:hologram?1.08:1;
     for(const level of levels)this.addLevel(level,levels.length>1);
     const box=new T.Box3().setFromObject(this.group);box.getCenter(this.center);this.radius=Math.max(box.getSize(new T.Vector3()).length()/2,2);
@@ -538,7 +587,7 @@ export class SpatialScene {
     const size=box.getSize(new T.Vector3()),r=Math.hypot(size.x,size.z)/2*1.04,y=elevation-.03,steps=144;
     this.platform={radius:r,ground:y};
     const at=(k:number,radius:number)=>{const angle=k/steps*Math.PI*2;return [this.center.x+Math.cos(angle)*radius,y,this.center.z+Math.sin(angle)*radius];};
-    const line=(points:number[][],opacity:number)=>{const drawn=strokes(points,new T.LineBasicMaterial({color:0x8fd0ff,transparent:true,opacity,depthWrite:false}));drawn.renderOrder=-1;this.group.add(drawn);};
+    const line=(points:number[][],opacity:number)=>{const drawn=strokes(points,new T.LineBasicMaterial({color:0x8fd0ff,transparent:true,opacity,depthWrite:false}));drawn.renderOrder=-1;this.group.add(drawn);this.fading(drawn,[]);};
     const circle=(radius:number)=>Array.from({length:steps},(_,k)=>[at(k,radius),at(k+1,radius)]).flat();
     line(circle(r),.36);line(circle(r*1.045),.14);
     line(Array.from({length:steps/2},(_,k)=>[at(k*2,r),at(k*2,r*(k%6?1.012:1.03))]).flat(),.42);
@@ -808,6 +857,7 @@ export class SpatialScene {
       const dream=this.dreaming;if(!dream)return;
       cancelAnimationFrame(this.dreamFrame);this.dreamFrame=0;this.dreaming=undefined;this.letters(true);this.flyToFrame(dream.home,1400);return;
     }
+    this.hurry();
     if(this.dreaming){if(this.dreaming.speed!==speed){this.dreaming.speed=speed;this.wakeDream();}return;}
     if(this.camera.fov!==FILL_FOV)this.lens(FILL_FOV);
     const seen=new T.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target)),back=this.aim??seen;
@@ -1148,7 +1198,7 @@ export class SpatialScene {
     const {selected,ambient,level}=this.look,trace=this.filling&&this.hologram&&!!selected;let moving=false;
     const ease=(from:number,to:number)=>{if(from===to)return to;const next=to+(from-to)*Math.exp(-dt*(to>from?9:5));if(Math.abs(to-next)<.004)return to;moving=true;return next;};
     for(const [id,parts] of this.rooms){
-      const {floor,surface,glow}=parts,state=ambient.get(id),picked=id===selected,muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
+      const {floor,surface,glow}=parts,held=!!this.born&&!this.born.lit.has(id),asked=ambient.get(id),state=held&&asked?{...asked,strength:0,flow:0,lamps:asked.lamps?.map(()=>0)}:asked,picked=id===selected,muted=!trace&&(!!selected&&!picked||!!level&&floor!==level);
       const goal=state?.strength??0,goals=this.hologram?(state?.lamps??[]).slice(0,MAX_LAMPS):[],before=parts.light;
       const tone=(i:number)=>new T.Color(state?.tints?.[i]??state?.color??'#ffd080');
       let light:RoomLight;
@@ -1212,7 +1262,7 @@ export class SpatialScene {
   }
   /** A room without light, heat nor a scene passing has nothing to draw over its floor. */
   private dress(glow:RoomParts['glow']){const {strength,flow,wave}=glow.material.uniforms;const wash=glow.userData.wash as T.Object3D|undefined;if(wash)wash.visible=!!(strength?.value&&glow.material.uniforms.lampCount?.value);glow.visible=!!(strength?.value||flow?.value||wave?.value);}
-  setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;this.scheduleFlow();this.wakeDream();}}
+  setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;if(!moving)this.endBirth();this.scheduleFlow();this.wakeDream();}}
   /** The air moves only while a room of the hologram is heated or cooled, some twenty times a second. */
   private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&([...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value)||!!this.inner&&[...this.mediaParts.values()].some(p=>p.playing&&p.room===this.inner)||!!this.weather&&(this.weather.moving||this.weather.blowing&&this.draped));}
   private scheduleFlow(){
@@ -1271,6 +1321,7 @@ export class SpatialScene {
   }
   /** Brings a room to the centre, closer when the camera is far away. */
   focus(id:string){
+    this.hurry();
     const room=this.rooms.get(id);if(!room)return;
     if(this.filling){
       const seen=new T.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
@@ -1427,7 +1478,7 @@ export class SpatialScene {
     }
     this.project(positions,levels,anchor?{x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2,visible:anchor.z>=-1&&anchor.z<=1&&Math.abs(anchor.x)<=1&&Math.abs(anchor.y)<=1}:undefined,beacons);
   };
-  dispose(){this.endWave();cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
+  dispose(){this.endWave();cancelAnimationFrame(this.bornFrame);this.born?.dispose();this.born=undefined;cancelAnimationFrame(this.flowFrame);this.flowFrame=0;
     this.stopTween();cancelAnimationFrame(this.hover);cancelAnimationFrame(this.laundryFrame);cancelAnimationFrame(this.spinFrame);cancelAnimationFrame(this.dreamFrame);this.dreaming=undefined;cancelAnimationFrame(this.beaconFrame);cancelAnimationFrame(this.glideFrame);this.spinSpeed=0;this.observer.disconnect();this.controls.dispose();
     const canvas=this.renderer.domElement;
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);

@@ -7,6 +7,7 @@ export default defineConfig({
   // The first attempt is the one recorded, since the second one has every chance to pass and would tell nothing.
   // Actions and console only: page snapshots doubled the length of the suite and made other tests time out.
   retries: ci ? 1 : 0,
-  use: { baseURL: 'http://127.0.0.1:5178', browserName: 'chromium', ...(ci ? { trace: { mode: 'retain-on-first-failure', screenshots: false, snapshots: false, sources: false }, screenshot: 'only-on-failure' } as const : {}) },
+  // The house already drew itself today, on every screen: the tests that watch it do so forget it first.
+  use: { storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5178', localStorage: [{ name: 'mp-nexus.house-drawn', value: '9999-12-31' }] }] }, baseURL: 'http://127.0.0.1:5178', browserName: 'chromium', ...(ci ? { trace: { mode: 'retain-on-first-failure', screenshots: false, snapshots: false, sources: false }, screenshot: 'only-on-failure' } as const : {}) },
   reporter: [['list'], ['html', { open: 'never' }]],
 });

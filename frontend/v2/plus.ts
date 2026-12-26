@@ -88,6 +88,13 @@ export const SAVER_PHOTO_SECONDS = [8, 15, 30, 60, 300];
 export const SAVER_LAYER_SECONDS = [10, 20, 30, 60];
 export const SAVER_TRANSITIONS = ['fade', 'slide', 'zoom', 'blur', 'wipe', 'circle'] as const;
 /** Degrees a second the house turns on itself: a full turn in two minutes, one, or half a minute. */
+/** The day the house last drew itself on this screen. */
+export const HOUSE_DRAWN_KEY = 'mp-nexus.house-drawn';
+/** The day as lived rather than by the calendar: it starts at four in the morning, so a late evening does not use up the next one. */
+export const houseDay = (now = new Date()) => {
+  const at = new Date(now.getTime() - 4 * 3_600_000), two = (n: number) => String(n).padStart(2, '0');
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+};
 export const SAVER_SPIN: Record<SaverSpin, number> = { off: 0, slow: 3, normal: 6, fast: 12 };
 const pick = <T extends string>(values: readonly T[], value: unknown, fallback: T) => values.find(v => v === value) ?? fallback;
 export function readSaver(): SaverPrefs {

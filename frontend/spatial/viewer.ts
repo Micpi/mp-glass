@@ -115,7 +115,7 @@ const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
 export class MPSpatialViewer extends LitElement {
-  static properties = { art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
+  static properties = { air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -407,6 +407,8 @@ export class MPSpatialViewer extends LitElement {
   /** Entities the person keeps out of MP Nexus: a washing machine among them is neither drawn nor counted. */
   hiddenEntities: ReadonlySet<string> = new Set();
   /** The room the page brings into view, '' for none: opened on its floor and framed by the camera. */
+  /** What falls and blows on the house of the hologram. */
+  air?: { rain:number; snow:number; wind:number };
   focusRoom = '';
   /** A button of the rail asks the page to show the plan on the whole screen. */
   expandable = false;
@@ -584,7 +586,7 @@ export class MPSpatialViewer extends LitElement {
         const host=this.renderRoot.querySelector<HTMLElement>('.canvas');
         if (!this.isConnected || !host || !this.currentFloor) return;
         this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;});
-        this.scene.setHand(this.hand);this.scene.filling=!!this.stage;this.scene.setSun(this.sun);
+        this.scene.setHand(this.hand);this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);
         if(this.stage)this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
         this.draw();
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
@@ -594,6 +596,7 @@ export class MPSpatialViewer extends LitElement {
       this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry), changed.get('floor') as string|undefined);
     }
     if(this.scene&&changed.has('sun'))this.scene.setSun(this.sun);
+    if(this.scene&&changed.has('air'))this.scene.setAir(this.air);
     if(this.scene&&this.stage&&changed.has('stage'))this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
     if(this.scene){this.scene.picking=this.placing?this.picked:undefined;this.scene.equipment=this.equipmentPicked;}
     this.scene?.autoSpin(this.spin);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { HouseWeather, type HouseAir } from './weather';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 import { furnitureParts } from '../../shared/furniture';
@@ -170,6 +171,9 @@ export class SpatialScene {
   private hologram = false;
   /** Heat and cool air move in the hologram, unless animations are off. */
   private flowMotion = true;
+  private air?:HouseAir;
+  private weather?:HouseWeather;
+  private airBefore?:HouseAir;
   private flowFrame = 0;
   private flowAt = 0;
   private wave?: { began:number; from:T.Vector3; reach:number; rooms:Map<string,number>; ring:T.Mesh<T.RingGeometry,T.MeshBasicMaterial> };
@@ -455,9 +459,9 @@ export class SpatialScene {
   private fit(){return this.span(this.radius)*this.depth;}
   private clear() {
     cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;
-    this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
+    this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments || object instanceof T.Points){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
     for(const parts of this.mediaParts.values()){parts.art=undefined;parts.picture?.dispose();}
-    this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
+    if(this.weather)this.airBefore=this.weather.now;this.weather=undefined;this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
   }
   /** Soft light pool under the house so it does not float over the background. */
   /** A white spot fading to nothing, tinted by each material that uses it. */
@@ -491,10 +495,42 @@ export class SpatialScene {
     this.outline=levels.flatMap(({floor})=>floor.rooms.flatMap(room=>room.polygon.flatMap(([x,z])=>[new T.Vector3(x,floor.elevation,z),new T.Vector3(x,floor.elevation+(walls?floor.height:.1),z)])));
     this.addHalo(box,Math.min(...levels.map(l=>l.floor.elevation)));
     if(hologram)this.addPlatform(box,Math.min(...levels.map(l=>l.floor.elevation)));
+    this.addWeather();
     this.applyFixtures();this.seatBeacons(false);
     this.lightSun();
     if(!reset)this.render();else if(top)this.top();else this.reset();
   }
+  /** The weather comes on one floor seen with its walls, and only once there is some. */
+  private addWeather(){
+    const level=this.shownLevels[0];
+    if(this.weather||!level||this.stacked||!this.hologram||!this.walls||!this.air||Math.max(this.air.rain,this.air.snow,this.air.wind)<=.02)return;
+    this.weather=new HouseWeather(level.floor,level.segments,this.center,this.platform.radius||this.radius,(object,room)=>this.fading(object,[room],room?1:.75));
+    this.group.add(this.weather.group);if(this.airBefore)this.weather.resume(this.airBefore);this.weather.set(this.air,this.still);
+  }
+  /** What falls and blows on the house; undefined for none. */
+  setAir(air?:HouseAir){
+    if(JSON.stringify(air)===JSON.stringify(this.air))return;
+    this.air=air;if(!this.weather)this.addWeather();else this.weather.set(air,this.still);
+    this.scheduleFlow();this.render();
+  }
+  /** Curtains lean into their room with the wind: widely when their window is open, barely when it is closed. */
+  private drapesMove(t:number,wind:number){
+    const gust=.7+.3*Math.sin(t*.7)*Math.sin(t*.31+1);
+    for(const [key,parts] of this.openingParts)for(const {group,style} of parts.covers.values()){
+      if(style!=='curtain')continue;
+      const force=Math.min(.6,wind*(this.openingStates.get(key)?.open?1.1:.17))*gust,into=Math.sign(group.position.z)||1;
+      for(const child of group.children){
+        const drape=child.userData.drape as {rest:Float32Array;high:number;low:number;x:number;y:number}|undefined;if(!drape)continue;
+        const at=(child as T.Mesh).geometry.getAttribute('position') as T.BufferAttribute;
+        for(let i=0;i<at.count;i++){
+          const x=drape.rest[i*3]!+drape.x,hang=Math.max(0,drape.high-(drape.rest[i*3+1]!+drape.y))/(drape.high-drape.low);
+          at.setZ(i,drape.rest[i*3+2]!+into*force*hang**1.3*(.6+.4*Math.sin(t*1.7+x*2.2))+force*.22*hang*Math.sin(t*3.3+x*7));
+        }
+        at.needsUpdate=true;
+      }
+    }
+  }
+  private get draped(){return [...this.openingParts.values()].some(parts=>[...parts.covers.values()].some(cover=>cover.style==='curtain'));}
   /** The disc a hologram stands on: two fine circles as wide as the house, and their graduations. */
   private addPlatform(box:T.Box3,elevation:number){
     const size=box.getSize(new T.Vector3()),r=Math.hypot(size.x,size.z)/2*1.04,y=elevation-.03,steps=144;
@@ -575,12 +611,14 @@ export class SpatialScene {
     const {width}=parts.opening,{top,bottom}=parts;
     if(cover.style==='curtain'){
       // Gathered at the sides when open, meeting in the middle when closed; from above the opening to near the floor.
-      const high=top+.08,low=Math.max(0,bottom-.15),each=.12+(width/2-.04)*closed,x0=width/2+.08;
+      const high=top+.08,low=Math.max(0,bottom-.15),each=.12+(width/2-.04)*closed,x0=width/2+.08,bends=this.hologram?8:1;
+      // Kept as they hang without wind, to be moved from there.
+      const hang=(object:T.Mesh|T.LineSegments,x:number,y:number)=>{if(this.hologram)object.userData.drape={rest:Float32Array.from(object.geometry.getAttribute('position').array),high,low,x,y};};
       for(const side of [-1,1]){
-        const panel=new T.Mesh(new T.PlaneGeometry(each,high-low),cover.fill);
-        panel.position.set(side*(x0-each/2),(high+low)/2,0);cover.group.add(panel);register(panel);
-        const folds:number[][]=[];for(let x=.06;x<each;x+=.12)folds.push([side*(x0-x),low,0],[side*(x0-x),high,0]);
-        if(folds.length)cover.group.add(strokes(folds,cover.lines));
+        const panel=new T.Mesh(new T.PlaneGeometry(each,high-low,this.hologram?6:1,this.hologram?8:1),cover.fill);
+        panel.position.set(side*(x0-each/2),(high+low)/2,0);hang(panel,panel.position.x,panel.position.y);cover.group.add(panel);register(panel);
+        const folds:number[][]=[];for(let x=.06;x<each;x+=.12)for(let k=0;k<bends;k++)folds.push([side*(x0-x),low+(high-low)*k/bends,0],[side*(x0-x),low+(high-low)*(k+1)/bends,0]);
+        if(folds.length){const lines=strokes(folds,cover.lines);hang(lines,0,0);cover.group.add(lines);}
       }
       cover.group.add(strokes([[-x0-.04,high+.02,0],[x0+.04,high+.02,0]],cover.lines));
       return;
@@ -1104,16 +1142,17 @@ export class SpatialScene {
   private dress(glow:RoomParts['glow']){const {strength,flow,wave}=glow.material.uniforms;const wash=glow.userData.wash as T.Object3D|undefined;if(wash)wash.visible=!!(strength?.value&&glow.material.uniforms.lampCount?.value);glow.visible=!!(strength?.value||flow?.value||wave?.value);}
   setFlowMotion(moving:boolean){if(moving!==this.flowMotion){this.flowMotion=moving;this.scheduleFlow();}}
   /** The air moves only while a room of the hologram is heated or cooled, some twenty times a second. */
-  private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&([...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value)||!!this.inner&&[...this.mediaParts.values()].some(p=>p.playing&&p.room===this.inner));}
+  private get flowing(){return this.hologram&&this.flowMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&([...this.rooms.values()].some(r=>r.glow.material.uniforms.flow?.value)||!!this.inner&&[...this.mediaParts.values()].some(p=>p.playing&&p.room===this.inner)||!!this.weather&&(this.weather.moving||this.weather.blowing&&this.draped));}
   private scheduleFlow(){
-    if(!this.flowing){cancelAnimationFrame(this.flowFrame);this.flowFrame=0;}
+    if(!this.flowing){cancelAnimationFrame(this.flowFrame);this.flowFrame=0;if(this.weather&&this.still)this.weather.set(this.air,true);}
     else if(!this.flowFrame)this.flowFrame=requestAnimationFrame(this.moveFlow);
   }
   private moveFlow=(now:number)=>{
     this.flowFrame=0;
     if(!this.flowing)return;
     if(now-this.flowAt>=48){
-      this.flowAt=now;
+      const dt=Math.min(.1,(now-this.flowAt)/1000);this.flowAt=now;
+      if(this.weather){this.weather.step(dt,this.renderer.domElement.height);if(this.weather.blowing)this.drapesMove(now/1000,this.weather.wind);}
       for(const {glow} of this.rooms.values())glow.material.uniforms.clock!.value=now/1000%(Math.PI*2/1.6*1000);
       this.playersMove(now);
       // The waves of the tracked devices already draw the scene as often.

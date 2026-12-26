@@ -154,3 +154,41 @@ test('fog stays in the distance: the foreground of the photo keeps its blacks', 
   expect(hazy.middle).toBeGreaterThan(open0.middle + 8);
   expect(await nexus(page).locator('mp-nexus-sky .fog').evaluate(el => (el as HTMLElement).style.opacity)).toBe('0');
 });
+
+type Stage = HTMLElement & { scene: { flowing: boolean; weather?: { now: { rain: number; snow: number; wind: number }; group: { children: { visible: boolean }[] } }; openingStates: Map<string, { open: boolean }>; openingParts: Map<string, { covers: Map<string, { style: string; group: { children: { userData: { drape?: object }; geometry: { getAttribute(name: string): { count: number; getZ(i: number): number } } }[] } }> }> } };
+const house = (page: Page) => nexus(page).locator('.plan3d mp-spatial-viewer').first();
+const onHouse = (page: Page) => house(page).evaluate(el => { const { scene } = el as unknown as Stage; return { moving: scene.flowing, shown: scene.weather?.group.children.filter(c => c.visible).length ?? 0, ...scene.weather?.now }; });
+
+test('the weather reaches the house: rain on its walls, then snow that settles', async ({ page }) => {
+  await open(page);
+  expect((await onHouse(page)).shown).toBe(0);
+  await set(page, [weather('pouring')]);
+  await expect.poll(async () => (await onHouse(page)).rain ?? 0).toBeGreaterThan(.3);
+  expect((await onHouse(page)).moving).toBe(true);
+  await set(page, [weather('snowy')]);
+  await expect.poll(async () => (await onHouse(page)).snow ?? 0, { timeout: 40_000 }).toBeGreaterThan(.2);
+  await set(page, [weather('sunny')]);
+  await expect.poll(async () => (await onHouse(page)).shown, { timeout: 60_000 }).toBe(0);
+});
+
+test('with effects off the snow lies on the house and nothing moves', async ({ page }) => {
+  await open(page, { planStyle: 'hologram', motion: false });
+  await set(page, [weather('snowy')]);
+  await expect.poll(async () => (await onHouse(page)).snow ?? 0).toBe(1);
+  expect((await onHouse(page)).shown).toBeGreaterThan(0);
+  expect((await onHouse(page)).moving).toBe(false);
+});
+
+test('the curtains move with the wind, more at an open window', async ({ page }) => {
+  await open(page);
+  const sway = () => house(page).evaluate(el => Math.max(...[...(el as unknown as Stage).scene.openingParts.values()].flatMap(p => [...p.covers.values()]).filter(c => c.style === 'curtain').flatMap(c => c.group.children).filter(c => c.userData.drape).flatMap(c => { const at = c.geometry.getAttribute('position'); return Array.from({ length: at.count }, (_, i) => Math.abs(at.getZ(i))); })));
+  expect(await sway()).toBeLessThan(.001);
+  await set(page, [weather('windy')]);
+  await expect.poll(sway).toBeGreaterThan(.02);
+  expect(await sway()).toBeLessThan(.25);
+  // The demo's bay window has no contact sensor: it is told open here, again each time since the page may tell the scene anew.
+  await expect.poll(async () => {
+    await house(page).evaluate(async el => { const { scene } = el as unknown as Stage; for (let i = 0; i < 20; i++) { for (const state of scene.openingStates.values()) state.open = true; await new Promise(done => setTimeout(done, 25)); } });
+    return sway();
+  }).toBeGreaterThan(.25);
+});

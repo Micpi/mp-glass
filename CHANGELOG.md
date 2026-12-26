@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.82.0 — La météo sur la maison
+
+- **La pluie ruisselle.** Quand il pleut dehors, de fines gouttes coulent sur les murs extérieurs de l’hologramme, chacune à son allure, et de petits ronds s’ouvrent au sol. Une averse en montre plus qu’une petite pluie.
+- **La neige se pose.** Elle s’amasse peu à peu sur le haut des murs et à leur pied, avec quelques flocons autour, puis fond quand la météo change. Rien ne tombe dans les pièces.
+- **Les rideaux au vent.** À partir d’environ 16 km/h, les rideaux du plan bougent doucement ; ils se gonflent si le capteur de leur fenêtre la dit ouverte. Les volets et les stores ne bougent pas.
+- **Dans l’Historique aussi.** La météo de l’heure regardée est celle que montre la maison.
+- **Le même réglage.** « Lumière et météo sur la photo » coupe aussi la météo sur la maison. Sans effets animés ou en mouvement réduit, la neige est posée et rien ne bouge.
+- **Limites.** Il faut une entité météo dans Home Assistant et l’apparence Hologramme avec les murs, un niveau à la fois. La neige suit la météo annoncée, pas l’épaisseur réelle dehors. Les rideaux doivent être placés dans le plan.
+- **Validation.** Essayé sur la maison de démonstration en 1600 × 900 et 390 × 844, de jour et de nuit, par pluie, neige et vent. Pas encore essayé sur un vrai téléphone ni sur la tablette murale.
+
 ## 0.81.0 — De pièce en pièce, et une sphère vivante
 
 - **Passer d’une pièce à l’autre.** Depuis une pièce, un glissement vif du doigt sur la maison fait voler la caméra jusqu’à la pièce voisine, dont les réglages arrivent du même côté. Un glissement lent tourne toujours la maison.

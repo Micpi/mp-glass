@@ -13,7 +13,7 @@ export class MPNexusArc extends LitElement {
   static styles = css`
     :host{position:absolute;inset:0;display:block;pointer-events:none}
     :host([turns]){pointer-events:auto;touch-action:none;cursor:grab}
-    svg{position:absolute;left:50%;bottom:0;transform:translateX(-50%);overflow:visible;pointer-events:none;fill:none;stroke:#9fd6ff;stroke-width:1.1;-webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 38%,transparent 43%,transparent 57%,#000 62%,#000 86%,transparent);mask:linear-gradient(90deg,transparent,#000 14%,#000 38%,transparent 43%,transparent 57%,#000 62%,#000 86%,transparent)}
+    svg{opacity:var(--way,1);transition:opacity .3s;position:absolute;left:50%;bottom:0;transform:translateX(-50%);overflow:visible;pointer-events:none;fill:none;stroke:#9fd6ff;stroke-width:1.1;-webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 38%,transparent 43%,transparent 57%,#000 62%,#000 86%,transparent);mask:linear-gradient(90deg,transparent,#000 14%,#000 38%,transparent 43%,transparent 57%,#000 62%,#000 86%,transparent)}
     .line{opacity:.6}.tick{opacity:.32}
     ::slotted(button){position:absolute!important;left:50%;bottom:0;pointer-events:auto;touch-action:none;will-change:transform}
     ::slotted([slot=orb]){z-index:2}`;

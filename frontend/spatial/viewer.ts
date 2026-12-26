@@ -155,7 +155,7 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .labels .room-marker{transition:opacity .35s}:host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=false]:focus-visible){opacity:1}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=true]){opacity:0}
     :host([bare][stage]) :is(.labels,.floors,.legend){transition:opacity .9s}:host([dreaming]) :is(.labels,.floors,.legend){opacity:0;pointer-events:none}
     :host(:is([furnishing],[arranging])) .labels,:host([arranging]) .modes{display:none}
-    :host([arriving]) :is(.labels,.floors,.legend,.sun){opacity:0;pointer-events:none}
+    :host([arriving]) :is(.labels,.floors,.legend,.sun),:host([data-aside]) :is(.labels,.floors,.legend,.sun){opacity:0;pointer-events:none}:host([data-aside=shown]) .labels{opacity:1}:host([data-aside]) .sun{transition:opacity .3s}
     :host([bare][stage][inside]) .sun span,:host([dreaming]) .sun span{display:none}
     :host([bare][stage][inside]) :is(.floors,.legend){display:none}
     :host([bare][stage]) .floors{padding:0;gap:4px;background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}

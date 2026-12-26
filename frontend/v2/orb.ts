@@ -34,11 +34,13 @@ const POINTS = Array.from({ length: 620 }, (_, i) => { const y = 1 - 2 * (i + .5
 
 /** The Nexus: a sphere of light points. Some twenty-five pictures a second while it is in sight, a single one with effects off. */
 export class MPNexusOrb extends LitElement {
-  static properties = { mood: {}, art: {}, still: { type: Boolean } };
+  static properties = { mood: {}, art: {}, tint: { attribute: false }, still: { type: Boolean } };
   static styles = css`:host{display:block;position:relative;pointer-events:none}canvas{position:absolute;inset:0;width:100%;height:100%}`;
   mood: OrbMood = 'calm';
   /** The picture of what plays: the sphere takes its colour. */
   art = '';
+  /** The colour of the scene shown or just run, whatever the mood; an alarm keeps its red. */
+  tint?: number;
   still = false;
   private cover?: { hue: number; tint: number };
   private now = { ...MOODS.calm };
@@ -49,7 +51,7 @@ export class MPNexusOrb extends LitElement {
   disconnectedCallback() { super.disconnectedCallback(); document.removeEventListener('visibilitychange', this.watch); this.quiet.removeEventListener('change', this.watch); cancelAnimationFrame(this.frame); this.frame = 0; }
   private get moving() { return this.isConnected && !this.still && !this.quiet.matches && !document.hidden; }
   protected render() { return html`<canvas aria-hidden="true"></canvas>`; }
-  private get goal() { return { ...MOODS[this.mood], ...this.mood === 'music' ? this.cover : undefined }; }
+  private get goal() { return { ...MOODS[this.mood], ...this.mood === 'music' ? this.cover : undefined, ...this.tint !== undefined && this.mood !== 'alert' ? { hue: this.tint, tint: 95 } : undefined }; }
   protected willUpdate(changed: Map<string, unknown>) {
     if (!changed.has('art')) return;
     const art = this.art; if (!art) { this.cover = undefined; return; }

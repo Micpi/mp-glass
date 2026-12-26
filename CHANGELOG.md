@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.89.0 — La sphère Nexus prend vie
+
+- **Les scènes sortent de la sphère.** Touchez-la : vos scènes se posent sur un arc de lumière au-dessus d’elle, sans boîte ni nuage sombre. La maison recule et les autres boutons s’effacent. Au-delà de cinq scènes, l’arc glisse sous le doigt.
+- **Un geste, une action.** Toucher ouvre les scènes ; rester appuyé lance tout de suite la parole. La réponse de Nexus s’écrit au-dessus de la sphère. « Parler » et « Régler » restent à portée, en petit, de chaque côté.
+- **Voir avant de lancer.** Gardez le doigt sur une scène, ou posez la souris dessus : la maison montre ce qu’elle deviendrait, sans rien commander. Relâchez pour lancer, glissez ailleurs pour renoncer.
+- **La bonne scène au milieu.** Selon l’heure, le film en cours ou la maison vide, la scène qui convient vient au centre. Si tout le monde est parti en laissant des lumières, « Tout éteindre » y est proposé.
+- **Nexus répond.** La sphère prend la couleur de la scène, une onde part vers la maison, puis Nexus dit ce qui a changé : « Bonne nuit — 2 lumières éteintes », avec « Annuler » pour revenir à l’état d’avant.
+- **Tourner pour la lumière.** Un doigt qui sort de la sphère par le haut et tourne autour règle ensemble toutes les lumières allumées, ou celles de la pièce ouverte, chacune gardant sa proportion. L’ordre part quand le doigt se lève. La molette et les flèches haut et bas font de même.
+- **Limites.** Home Assistant ne dit pas ce que contiennent ses propres scènes : pour elles, l’aperçu éclaire seulement les pièces concernées ; il est complet pour les scènes créées dans Nexus. « Annuler » ne touche ni aux serrures ni à l’alarme. Sur téléphone, un glissement de côté depuis la sphère fait toujours tourner l’anneau des boutons.
+- **Validation.** Gestes, aperçu, lancement, annulation et réglage des lumières essayés en tailles ordinateur et téléphone ; comparaison avec les maquettes de 390 à 3440 px de large.
+
 ## 0.88.2 — La maison se dessine à chaque ouverture
 
 - **À chaque ouverture.** La maison en hologramme se trace en lumière chaque fois que Nexus s’ouvre ou se recharge, et non plus une seule fois par jour. Toucher l’écran accélère toujours le dessin.

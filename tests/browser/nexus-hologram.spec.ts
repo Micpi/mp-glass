@@ -365,7 +365,7 @@ for (const [width, height] of [[390, 844], [320, 568]] as const) {
     await slide(width * .75, -50); await expect(past).toHaveCSS('opacity', '1'); await expect(button('Lumières')).toHaveCSS('opacity', '0'); await expect(button('Médias')).toHaveAttribute('aria-pressed', 'true');
     // Slid from the sphere, it turns back without opening the scenes, which a touch still opens.
     await slide(width / 2, 60); await expect(past).toHaveCSS('opacity', '0'); await expect(nexus(page).locator('.sscenes')).toHaveCount(0);
-    await button('Nexus : parler ou choisir une scène').click(); await expect(nexus(page).locator('.sscenes')).toBeVisible(); await page.keyboard.press('Escape');
+    await button('Nexus : parler ou choisir une scène').click(); await expect(nexus(page).locator('.sscenes')).toHaveCount(1); await page.keyboard.press('Escape'); await expect(nexus(page).locator('.sscenes')).toHaveCount(0);
     // The keyboard brings what it reaches into sight.
     await button('Lumières').focus(); await page.keyboard.press('ArrowLeft'); await expect(past).toBeFocused(); await expect(past).toHaveCSS('opacity', '1');
     await rest(); const at = (await past.boundingBox())!; expect(at.x).toBeGreaterThanOrEqual(0); expect(at.x + at.width).toBeLessThanOrEqual(width);

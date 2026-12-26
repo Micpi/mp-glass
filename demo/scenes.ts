@@ -51,6 +51,8 @@ export function installScenesDemo(hass: Hass, publish: () => void, fixtures = fa
   hass.callService = async (domain, service, data) => {
     if (domain !== 'scene') return originalService(domain, service, data);
     if (readonly) throw { code: 'forbidden' };
+    // As Home Assistant does: states given on the spot, without any scene.
+    if (service === 'apply') { apply({ name: '', icon: 'sparkle', transition: 0, entities: Object.entries(data.entities as Record<string, { state: string }>).map(([entity_id, { state, ...attributes }]) => ({ entity_id, state, attributes })) }); return undefined as never; }
     const saved = scenes.find(s => s.entity_id === data.entity_id);
     if (saved) apply(saved);
     const result = await originalService(domain, service, data);

@@ -28,10 +28,10 @@ export const nexusStyles = css`
   .spulse{margin:0;font-size:17px;line-height:1.35;text-wrap:balance}.spulse b{font-weight:400}.spulse b::first-letter{text-transform:uppercase}.spulse button{text-align:left;color:#ffd98a;text-decoration:underline;text-decoration-color:rgba(255,217,138,.4);text-underline-offset:4px}.spulse small{display:block;margin-top:2px;font-size:15px;color:#dbe7f2}
   .stools{position:absolute;right:20px;top:max(20px,env(safe-area-inset-top),var(--safe-area-inset-top,0px));z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
   /* The controls are signs of light like the house, without a box: the photo shows around them, a soft shadow keeps them readable. */
-  .stool,.smode,.sscenes button{color:#e4f1fd;white-space:nowrap;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}
-  :is(.stool,button.smode,.sscenes button) svg{filter:drop-shadow(0 0 5px rgba(0,10,22,.95));transition:color .25s,filter .25s}
-  :is(.stool,button.smode,.sscenes button):is(:hover,:focus-visible,[aria-expanded=true],[aria-pressed=true]){color:#fff}
-  :is(.stool,button.smode,.sscenes button):is(:hover,[aria-expanded=true],[aria-pressed=true]) svg{color:#d5efff;filter:drop-shadow(0 0 3px rgba(0,10,22,.8)) drop-shadow(0 0 9px var(--accent))}
+  .stool,.smode,.sscenes>button{color:#e4f1fd;white-space:nowrap;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}
+  :is(.stool,button.smode,.sscenes>button) svg{filter:drop-shadow(0 0 5px rgba(0,10,22,.95));transition:color .25s,filter .25s}
+  :is(.stool,button.smode,.sscenes>button):is(:hover,:focus-visible,[aria-expanded=true],[aria-pressed=true]){color:#fff}
+  :is(.stool,button.smode,.sscenes>button):is(:hover,[aria-expanded=true],[aria-pressed=true]) svg{color:#d5efff;filter:drop-shadow(0 0 3px rgba(0,10,22,.8)) drop-shadow(0 0 9px var(--accent))}
   .stools::before{content:"";position:absolute;z-index:-1;right:-20px;top:-40px;width:190px;height:calc(100% + 120px);background:radial-gradient(closest-side at 72% 45%,rgba(3,12,22,.62),transparent);pointer-events:none}
   .stool{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px}
   .stool .txt{position:absolute;right:46px;font-size:15px;opacity:0;transform:translateX(6px);transition:opacity .2s,transform .2s;pointer-events:none}
@@ -50,8 +50,30 @@ export const nexusStyles = css`
   .sring path{opacity:.6}.sring .tick{opacity:.32}
   mp-nexus-arc .sorb{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
   .sorb{position:relative;width:112px;height:112px;border-radius:50%}.sorb mp-nexus-orb{position:absolute;inset:-22px}
-  .sscenes{position:absolute;left:50%;bottom:calc(var(--foot) + var(--dock) + 124px);transform:translateX(-50%);z-index:5;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 26px;width:min(680px,calc(100% - 28px));max-height:46vh;overflow:auto;padding:46px 70px;box-sizing:border-box;scrollbar-width:none;background:radial-gradient(closest-side,rgba(3,12,22,.9),rgba(3,12,22,.72) 60%,transparent)}
-  .sscenes button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 6px;font-size:17px;animation:rise .28s ease-out both}
+  .sorb{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;z-index:1}
+  /* While the sphere is at work the house steps back and the other signs leave it the place. */
+  .stage-plan{transition:transform .55s cubic-bezier(.2,.8,.25,1),opacity .4s;transform-origin:50% 40%}
+  .shome:is([data-sphere=scenes],[data-sphere=voice]) .stage-plan{opacity:.55;pointer-events:none}.shome[data-sphere=scenes] .stage-plan{transform:translateY(-6%) scale(.82)}.shome[data-sphere=scenes][data-peek] .stage-plan{opacity:1;transform:translateY(-10%) scale(.78)}
+  .shome[data-sphere] :is(.smode,.sring){opacity:0!important;pointer-events:none!important}.smode,.sring{transition:opacity .3s}.shome[data-sphere] mp-nexus-arc{--way:0}
+  .shome[data-sphere=scenes] .smenu{display:none}mp-nexus-room{transition:opacity .3s}.shome[data-sphere=scenes] mp-nexus-room{opacity:0;pointer-events:none}
+  .shalo,.sdial{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible;fill:none;pointer-events:none;z-index:0}
+  .shalo .echo{stroke:#8fe3f5;stroke-width:1.4;opacity:calc(.6 - var(--i)*.17);transform:scale(calc(1 + var(--lvl)*.12*(1 + var(--i))));transition:transform .12s}
+  .shalo .hold{stroke:#fff;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 6px #9fe6ff)}.shalo.press .hold{animation:sfill .36s linear .12s both}.shalo.listening .hold{stroke-dasharray:62 38;animation:sturn 2.6s linear infinite}.shalo.thinking .hold{stroke-dasharray:18 32;animation:sturn 1s linear infinite}.shalo:is(.idle,.speaking) .hold{opacity:.35;stroke-width:1.5}
+  @keyframes sfill{from{stroke-dashoffset:100;opacity:0}15%{opacity:1}to{stroke-dashoffset:0;opacity:1}}@keyframes sturn{from{rotate:0deg}to{rotate:360deg}}
+  .sdial line{stroke:#9fc6e6;stroke-width:2;opacity:.4}.sdial line.on{stroke:#ffd08a;opacity:.95}.sdial .lit{stroke:#ffcf87;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 7px #ffae4a)}.sdial .knob{fill:#fff;filter:drop-shadow(0 0 9px #ffc56e)}
+  .sdial .grab{stroke:transparent;stroke-width:44;pointer-events:stroke;touch-action:none;cursor:grab}
+  :is(.stalk,.sreply){position:absolute;left:50%;transform:translateX(-50%);z-index:6;display:grid;justify-items:center;text-align:center;text-shadow:0 1px 10px rgba(0,8,18,.95),0 0 3px rgba(0,8,18,.9);bottom:calc(var(--foot) + var(--dock) + 172px);width:min(720px,calc(100% - 32px));animation:fade .3s ease-out}
+  :is(.stalk,.sreply)::before{content:"";position:absolute;z-index:-1;inset:-60px -40px;background:radial-gradient(closest-side,rgba(3,12,22,.6),rgba(3,12,22,.34) 55%,transparent);pointer-events:none}
+  .stalk{gap:8px;max-height:46%}.stalk small{font-size:15px;color:#a9dcec}.stalk p{margin:0;font-size:32px;line-height:1.25;text-wrap:balance}.stalk .said{font-size:26px;overflow:auto;max-height:30vh;scrollbar-width:none}.stalk .heard:has(~.said){font-size:18px;color:#c9dbec}
+  .stalk .note{font-family:inherit;font-size:14px}.stalk .touched{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 20px}.stalk button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 8px;font-size:15px;color:#e4f1fd}.stalk .quit{color:#a9c4da;font-size:14px}
+  .sreply{pointer-events:none;gap:4px;bottom:calc(var(--foot) + var(--dock) + 128px)}.sreply.dial{bottom:calc(var(--foot) + var(--dock) + 152px)}.sreply b{font-size:38px;font-weight:400;line-height:1.15}.sreply small{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 14px;font-size:16px;color:#d6e2f3}.sreply button{pointer-events:auto;min-height:44px;padding:0 6px;font-size:16px;color:#fff;text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:4px}
+  .swaves{position:absolute;left:50%;bottom:calc(var(--foot) + var(--dock) + 56px);width:0;height:0;z-index:3;pointer-events:none}.swaves i{position:absolute;left:-46vw;top:-33vw;width:92vw;height:66vw;border-radius:50%;border:2px solid hsl(var(--hue) 95% 80%);opacity:0;animation:swave 1.9s cubic-bezier(.15,.6,.4,1) calc(var(--i)*.2s) both}
+  @keyframes swave{0%{transform:scale(.06);opacity:0}12%{opacity:.75}100%{transform:scale(1);opacity:0}}
+  :host([layout=phone]) :is(.stalk){bottom:calc(var(--foot) + var(--dock) + 140px)}:host([layout=phone]) .stalk p{font-size:25px}:host([layout=phone]) .stalk .said{font-size:21px}:host([layout=phone]) .sreply{bottom:calc(var(--foot) + var(--dock) + 104px)}:host([layout=phone]) .sreply.dial{bottom:calc(var(--foot) + var(--dock) + 124px)}:host([layout=phone]) .sreply b{font-size:30px}:host([layout=phone]) .sreply small{font-size:14px}:host([layout=phone]) .swaves{bottom:calc(var(--foot) + var(--dock) + 44px)}
+  @media(prefers-reduced-motion:reduce){.stage-plan,.smode,.sring{transition:none}.swaves{display:none}.shalo .hold,:is(.stalk,.sreply){animation:none!important}}
+  .sscenes{position:absolute;left:50%;width:0;height:0;bottom:calc(var(--foot) + var(--dock) + 56px);z-index:5}.sscenes>button{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:84px;min-height:56px;font-size:13px;top:-22px;animation:fade .4s ease-out both}
+  .sscenes .talk{right:74px}.sscenes .set{left:74px}.sscenes .first{left:-120px;top:-170px;width:240px;font-size:18px;gap:10px}
+  .sscenes .tip{position:absolute;left:-150px;width:300px;bottom:62px;margin:0;text-align:center;font-size:14px;color:#c3d6e8;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85);pointer-events:none}
   .sday{position:absolute;left:16px;right:16px;bottom:var(--foot);z-index:3;padding:14px 20px 8px 14px;border-radius:24px}
   .sside{position:absolute;left:20px;top:190px;bottom:calc(var(--foot) + var(--dock) + 14px);width:390px;z-index:4;display:flex;flex-direction:column;justify-content:flex-start;pointer-events:none}.sside>.panel{pointer-events:auto;max-height:100%;min-height:0}
   .shome:has(.sside) .shead>:not(.hclock,.spulse){display:none}
@@ -59,13 +81,14 @@ export const nexusStyles = css`
   :host([layout=phone]) .shome[data-history]{--dock:128px}
   :host([layout=phone]) .sbar{height:88px;grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:3px}
   :host([layout=phone]) .sbar .smode{width:72px;height:60px;padding-bottom:18px;gap:3px;font-size:12px}
-  :host([layout=phone]) .sscenes{padding:36px 26px;gap:0 20px}:host([layout=phone]) .sscenes button{font-size:16px}
+  :host([layout=phone]) .sscenes .talk{right:46px}:host([layout=phone]) .sscenes .set{left:46px}:host([layout=phone]) .sscenes>button:not(.first){width:72px;top:-14px;font-size:12px}:host([layout=phone]) .sscenes .tip{font-size:13px;bottom:52px;left:-130px;width:260px}
   .shome:is([data-inside=sheet],[data-inside=left]) .sbar{display:none}.shome[data-inside=left] .shead{display:none}
   .shome[data-inside] .shead>:not(.hclock,.spulse){display:none}mp-nexus-room{z-index:3}.shome[data-inside=sheet] .spulse{display:none}
   @media(max-height:779px){.shome[data-inside=sides] .spulse small{display:none}}
-  :host([layout=phone]) .sorb{width:84px;height:84px}:host([layout=phone]) .sorb mp-nexus-orb{inset:-18px}:host([layout=phone]) .sscenes{bottom:calc(var(--foot) + var(--dock) + 98px)}
+  :host([layout=phone]) .sorb{width:84px;height:84px}:host([layout=phone]) .sorb mp-nexus-orb{inset:-18px}:host([layout=phone]) .sscenes{bottom:calc(var(--foot) + var(--dock) + 44px)}
   :host([layout=phone]) .sday{left:10px;right:10px;padding:14px 14px 8px 10px}
-  @media(prefers-reduced-motion:reduce){.sscenes button{animation:none}}
+  @media(prefers-reduced-motion:reduce){.sscenes>button{animation:none}}
+  @media(max-height:480px){.shome:not([data-peek]) .sscenes:not(:has(.first)) .tip{display:none}}
   mp-nexus-daylight.backdrop{background:none}
   mp-nexus-sky{z-index:-1}.full mp-nexus-sky{z-index:0}
   .shade{z-index:-1;background:linear-gradient(180deg,rgba(4,14,26,.35),rgba(4,14,26,.75))}

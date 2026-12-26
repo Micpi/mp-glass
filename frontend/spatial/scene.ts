@@ -707,7 +707,7 @@ export class SpatialScene {
     const size=box.getSize(new T.Vector3()),r=Math.hypot(size.x,size.z)/2*1.04,y=elevation-.03,steps=144;
     this.platform={radius:r,ground:y};
     const at=(k:number,radius:number)=>{const angle=k/steps*Math.PI*2;return [this.center.x+Math.cos(angle)*radius,y,this.center.z+Math.sin(angle)*radius];};
-    const line=(points:number[][],opacity:number)=>{const drawn=strokes(points,new T.LineBasicMaterial({color:0x8fd0ff,transparent:true,opacity,depthWrite:false}));drawn.renderOrder=-1;this.group.add(drawn);this.fading(drawn,[]);};
+    const line=(points:number[][],opacity:number)=>{const drawn=strokes(points,new T.LineBasicMaterial({color:0x8fd0ff,transparent:true,opacity,depthWrite:false}));drawn.renderOrder=this.solid?5.6:-1;this.group.add(drawn);this.fading(drawn,[]);};
     const circle=(radius:number)=>Array.from({length:steps},(_,k)=>[at(k,radius),at(k+1,radius)]).flat();
     line(circle(r),.36);line(circle(r*1.045),.14);
     line(Array.from({length:steps/2},(_,k)=>[at(k*2,r),at(k*2,r*(k%6?1.012:1.03))]).flat(),.42);
@@ -1132,6 +1132,8 @@ export class SpatialScene {
       parts.rings?.children.forEach((ring,i)=>{const u=(t*.38+i*.5)%1;ring.scale.setScalar(.6+u*(i?1.6:2.9));(ring as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material.opacity=.6*Math.min(1,u*6)*(1-u)**1.4;});
     }
   }
+  /** The whole house of the hologram: its floors hide what stands behind them. */
+  private get solid(){return this.stacked&&this.hologram&&this.walls;}
   private addLevel({floor,segments:walls,openings=[],media=[],laundry=[],furniture=[]}:SceneLevel,stacked:boolean) {
     const group=new T.Group();this.group.add(group);
     this.addWalls(group,floor,walls);
@@ -1146,6 +1148,7 @@ export class SpatialScene {
       for(const room of new Set(furniture.map(item=>item.room)))within(room,()=>this.addFurniture(group,floor,furniture.filter(item=>item.room===room)));
     }
     if(stacked)this.addStack(group,floor);
+    if(this.solid)this.addBody(group,floor,walls);
     return group;
   }
   private addWalls(group:T.Group,floor:SpatialFloor,segments:WallSegment[]) {
@@ -1235,7 +1238,7 @@ export class SpatialScene {
         `,
       }));
       if(this.hologram)glow.material.setValues(LIGHT);
-      if(this.hologram&&this.walls)this.addWash(group,floor,room,glow);
+      if(this.hologram&&this.walls&&!this.stacked)this.addWash(group,floor,room,glow);
       glow.rotation.x=-Math.PI/2;glow.position.y=floor.elevation+.008;glow.renderOrder=1;group.add(glow);
       this.rooms.set(room.id,{floor:floor.id,surface,glow,anchor:new T.Vector3(center.x,floor.elevation+.2,center.y),radius:Math.max(size.length()/2,1),outline:room,ceiling:floor.elevation+(this.walls?floor.height*.9:.35),bulbs:[]});
       this.fading(surface,[room.id],.8);this.fading(glow,[room.id],.9);
@@ -1279,6 +1282,22 @@ export class SpatialScene {
       const post=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([x,y,z,x,y+floor.height,z],3)),corner.lines);
       this.fading(post,corner.rooms);group.add(post);
     }
+  }
+  /** The body of a floor of the whole house: nothing to see of it, but it hides the walls and the lines behind it. The light inside still shows through. */
+  private addBody(group:T.Group,floor:SpatialFloor,segments:WallSegment[]) {
+    // Drawn after the floors and their light, before the walls and the lines; set back a little so that the floor keeps its own outline.
+    group.traverse(object=>{if(object instanceof T.LineSegments)object.renderOrder=6;});
+    for(const part of this.wallParts)if(part.floor===floor.id)part.mesh.renderOrder=5.5;
+    const material=new T.MeshBasicMaterial({colorWrite:false,transparent:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:8});
+    const add=(geometry:T.BufferGeometry)=>{const mesh=new T.Mesh(geometry,material);mesh.renderOrder=5;mesh.raycast=()=>undefined;group.add(mesh);return mesh;};
+    // The colour of a room lies on its roof, within the lines that draw it there.
+    for(const parts of this.rooms.values())if(parts.floor===floor.id){parts.surface.position.y+=floor.height;parts.glow.position.y+=floor.height;parts.ceiling=floor.elevation+floor.height;}
+    const low=floor.elevation,high=low+floor.height,faces:number[]=[];
+    for(const {a,b,rooms,path} of segments)if(rooms.length===1)[a,...path??[],b].forEach((q,i,along)=>{
+      const p=along[i-1];if(p)faces.push(p[0],low,p[1],q[0],low,q[1],q[0],high,q[1],p[0],low,p[1],q[0],high,q[1],p[0],high,p[1]);
+    });
+    add(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(faces,3)));
+    for(const room of floor.rooms){const roof=add(new T.ShapeGeometry(new T.Shape(room.polygon.map(p=>new T.Vector2(p[0],-p[1])))));roof.rotation.x=-Math.PI/2;roof.position.y=high;}
   }
   /** A floor of a stack: where it stands, to fly into it and to label it. */
   private addStack(group:T.Group,floor:SpatialFloor) {
@@ -1355,7 +1374,7 @@ export class SpatialScene {
     if(parts.bulbs.length!==lamps.length){
       for(const bulb of parts.bulbs){bulb.material.dispose();bulb.removeFromParent();}
       const spots=lampSpots(parts.outline,lamps.length,[parts.anchor.x,parts.anchor.z]);
-      parts.bulbs=spots.map(([x,z])=>{const bulb=new T.Sprite(new T.SpriteMaterial({map:this.haloTexture()??null,...LIGHT}));bulb.position.set(x,parts.ceiling,z);bulb.renderOrder=6;this.group.add(bulb);this.fading(bulb,[id]);return bulb;});
+      parts.bulbs=spots.map(([x,z])=>{const bulb=new T.Sprite(new T.SpriteMaterial({map:this.haloTexture()??null,...LIGHT}));bulb.position.set(x,parts.ceiling,z);bulb.renderOrder=this.solid?4:6;this.group.add(bulb);this.fading(bulb,[id]);return bulb;});
       spots.forEach(([x,z],i)=>(uniforms.lamps!.value as T.Vector2[])[i]!.set(x,-z));
       uniforms.reach!.value=1.3+Math.max(0,...spots.flatMap(([x,z])=>parts.outline.polygon.map(p=>Math.hypot(p[0]-x,p[1]-z))));
     }

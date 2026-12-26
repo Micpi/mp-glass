@@ -84,3 +84,18 @@ test('a floor is placed in the house from the Studio', async ({ page }) => {
   await expect(editor.locator('.workspace mp-spatial-viewer [data-floor]')).toHaveCount(3);
   await editor.getByRole('button', { name: 'Remettre à sa place d’origine' }).click(); expect((await shift())[2]).toBeUndefined();
 });
+
+test('the whole house hides the lines behind its floors, an open floor shows its inside', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  // The bodies that hide without being seen, and how high the colour of a room lies on its floor.
+  const seen = (room: string) => viewer(page).evaluate((el, id) => {
+    const scene = (el as unknown as { scene: { group: { traverse(visit: (o: { isMesh?: boolean; material: { colorWrite: boolean; depthWrite: boolean } }) => void): void }; rooms: Map<string, { surface: { position: { y: number } } }> } }).scene; let bodies = 0;
+    scene.group.traverse(o => { if (o.isMesh && o.material.colorWrite === false && o.material.depthWrite) bodies++; });
+    return { bodies: bodies > 0, height: Math.round([...scene.rooms].find(([key]) => key.endsWith(id))![1].surface.position.y * 100) / 100 };
+  }, room);
+  const whole = await seen('living'); expect(whole.bodies).toBe(true);
+  const at = await middle(page, 2); await page.mouse.click(at.x, at.y);
+  await expect(shown(page)).toHaveText('Rez-de-chaussée');
+  const alone = await seen('living'); expect(alone.bodies).toBe(false); expect(whole.height).toBeGreaterThan(alone.height + 2);
+});

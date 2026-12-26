@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.90.1 — La maison entière, sans traits qui se croisent
+
+- **Des volumes nets.** Dans la vue « Toute la maison » de l’hologramme, les murs de devant cachent ceux de derrière. Il ne reste que le contour des étages et le dessin des pièces sur le dessus.
+- **Chaque couleur dans sa pièce.** Lumières et températures remplissent exactement la pièce dessinée, au lieu de flotter au niveau du sol. Celles d’un étage recouvert se voient encore, en transparence.
+- **Le cadran passe derrière la maison** au lieu de la traverser.
+- **Limites.** Un étage ouvert seul garde ses murs transparents, pour voir l’intérieur. Le plan classique ne change pas.
+- **Validation.** Images comparées avant et après sur deux maisons fictives à trois étages, dont une aux contours irréguliers avec un mur courbe, de 390 à 3440 px de large.
+
 ## 0.90.0 — Une maison à plusieurs étages, enfin lisible
 
 - **La maison rassemblée.** Sur la page Nexus en hologramme, les étages ne flottent plus loin les uns des autres : ils se posent l’un sur l’autre, à leur vraie place. La maison redevient une maison, bien plus grande à l’écran.

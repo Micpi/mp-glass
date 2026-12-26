@@ -190,5 +190,6 @@ test('the curtains move with the wind, more at an open window', async ({ page })
   await expect.poll(async () => {
     await house(page).evaluate(async el => { const { scene } = el as unknown as Stage; for (let i = 0; i < 20; i++) { for (const state of scene.openingStates.values()) state.open = true; await new Promise(done => setTimeout(done, 25)); } });
     return sway();
-  }).toBeGreaterThan(.25);
+    // A slow machine draws few frames, and the wind rises frame after frame.
+  }, { timeout: 20_000 }).toBeGreaterThan(.25);
 });

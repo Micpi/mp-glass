@@ -68,6 +68,8 @@ function words(name: string) {
   for (const [pattern, word] of WORDS) text = text.replace(pattern, word);
   return { text, tokens: new Set(text.trim().split(' ')), kind: KINDS.findIndex(pattern => pattern.test(text)) };
 }
+/** A room name in plain words, its abbreviations spelled out, between two spaces. */
+export const roomText = (name: string) => words(name).text;
 type Words = ReturnType<typeof words>;
 /** 3 same name, 2 one name contains the other ("Chambre" and "Chambre parentale"), 1 same kind of room, 0 unrelated. */
 function score(a: Words, b: Words) {

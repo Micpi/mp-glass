@@ -148,6 +148,7 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .labels button.beacon{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host([bare][stage]) .labels button.beacon .face{background:color-mix(in srgb,var(--tone) 30%,#06182a);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 55%,transparent)}
     :host([bare][stage]) .labels .room-marker{transition:opacity .35s}:host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=false]:focus-visible){opacity:1}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=true]){opacity:0}
     :host([bare][stage]) :is(.labels,.floors,.legend){transition:opacity .9s}:host([dreaming]) :is(.labels,.floors,.legend){opacity:0;pointer-events:none}
+    :host([furnishing]) .labels{opacity:0;pointer-events:none}
     :host([arriving]) :is(.labels,.floors,.legend,.sun){opacity:0;pointer-events:none}
     :host([bare][stage][inside]) .sun span,:host([dreaming]) .sun span{display:none}
     :host([bare][stage][inside]) :is(.floors,.legend){display:none}

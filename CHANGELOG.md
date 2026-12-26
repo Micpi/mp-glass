@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.86.0 — La maison se meuble toute seule
+
+- **Des meubles proposés pièce par pièce.** Dans le Studio, onglet « Plan 3D », « Proposer des meubles » parcourt les pièces encore vides et montre chacune déjà meublée dans le plan. Vous acceptez, refusez ou demandez une autre disposition, jusqu’à quatre par pièce.
+- **Selon la pièce.** Canapé tourné vers le téléviseur, table et chaises, cuisine avec réfrigérateur, évier et plaque, lit et armoire, bureau, baignoire ou douche : le choix suit le nom de la pièce et sa surface. Une cuisine ouverte sur le salon reçoit les meubles des deux.
+- **Sans gêner.** Les portes restent dégagées, y compris celles dessinées dans la pièce voisine ; les meubles hauts évitent les fenêtres ; un passage reste libre d’une porte à l’autre ; téléviseur, enceintes et machines déjà placés sont contournés.
+- **À votre main.** Un meuble dont vous ne voulez pas se décoche avant d’accepter. Si le nom ne dit rien (« Léo »), MP Nexus demande à quoi sert la pièce. « Accepter celle-ci et les suivantes » meuble tout le reste d’un coup, et « Mobilier » propose aussi des meubles pour une seule pièce.
+- **Limites.** Une pièce qui a déjà des meubles n’est jamais modifiée ; couloirs, escaliers, jardins et saunas restent vides. Sans porte placée sur le niveau, le passage ne peut pas être vérifié, et le Studio le signale. Rien n’est gardé tant que le Studio n’est pas enregistré.
+- **Validation.** Calcul vérifié sur 13 usages, 5 tailles et des pièces de biais : rien ne dépasse, ne se chevauche ni ne bloque une porte. Parcours complet essayé sur ordinateur et téléphone. Un test des rideaux, trop court pour un serveur lent, reçoit plus de temps.
+
 ## 0.85.0 — Des meubles en verre
 
 - **Du verre fin.** Les meubles placés dans le plan ont maintenant des coins arrondis, des arêtes lumineuses et des reflets qui glissent quand la maison tourne. Une ombre douce les pose au sol.

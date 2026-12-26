@@ -3,7 +3,7 @@ import { HouseWeather, type HouseAir } from './weather';
 import { birthStrokes, HouseBirth } from './birth';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
-import { furnitureParts } from '../../shared/furniture';
+import { glassFurniture } from './furniture';
 import type { CoverStyle, RoomAmbient } from '../../shared/spatial-state';
 import { lampSpots, MAX_LAMPS } from './lamps';
 import { compass, sunArc, sunBeam, sunSpot, type PlanSun } from './sunlight';
@@ -751,23 +751,8 @@ export class SpatialScene {
   /** Furniture as quiet volumes of tinted glass with a fine edge: it tells the use of a room and lets its light come through. */
   private addFurniture(group:T.Group,floor:SpatialFloor,items:SceneFurniture[]){
     if(!items.length)return;
-    const edges:number[][]=[],faces:number[]=[];
-    for(const item of items){
-      const angle=item.rotation*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle),foot=floor.elevation+item.elevation+.012;
-      const place=(x:number,y:number,z:number)=>[item.at[0]+x*cos-z*sin,foot+y,item.at[1]+x*sin+z*cos];
-      for(const ring of furnitureParts(item)){
-        const low=ring.points.map(([x,z])=>place(x,ring.from,z)),high=ring.points.map(([x,z])=>place(x,ring.to,z)),n=low.length,middle=place(ring.points.reduce((s,p)=>s+p[0],0)/n,ring.to,ring.points.reduce((s,p)=>s+p[1],0)/n);
-        for(let i=0;i<n;i++){
-          const j=(i+1)%n;
-          faces.push(...low[i]!,...low[j]!,...high[j]!,...low[i]!,...high[j]!,...high[i]!,...middle,...high[i]!,...high[j]!);
-          edges.push(high[i]!,high[j]!);
-          if(n<=6)edges.push(low[i]!,high[i]!,low[i]!,low[j]!);
-        }
-      }
-    }
-    const mesh=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(faces,3)),new T.MeshBasicMaterial({color:0xa9c6dc,transparent:true,opacity:.13,side:T.DoubleSide,depthWrite:false}));
-    const lines=strokes(edges,new T.LineBasicMaterial({color:0xd6e8f5,transparent:true,opacity:.42,depthWrite:false}));
-    mesh.renderOrder=2;lines.renderOrder=2;mesh.userData.furniture=true;group.add(mesh,lines);
+    const glow=this.rooms.get(items[0]!.room)?.glow.material.uniforms;
+    group.add(...glassFurniture(items,floor.elevation,floor.elevation+(this.walls?floor.height*.9:2.2),this.hologram&&glow?glow as Parameters<typeof glassFurniture>[3]:undefined));
   }
   /** The drum is the only continuously animated part, and runs only while a visible machine is active. */
   private spinLaundry=(time:number)=>{

@@ -1,4 +1,4 @@
-import { examplePlan, parseSpatial } from '../shared/spatial';
+import { examplePlan, parseSpatial, type FurnitureKind } from '../shared/spatial';
 import '../frontend/index';
 import { home } from '../tests/fixtures';
 import { MPDiscoveryEngine } from '../shared/discovery';
@@ -49,6 +49,16 @@ else if(spatial) {
   rooms[2]!.media=[{id:'enceinte',kind:'speaker',at:[12.3,3.3],entityId:'media_player.cuisine'}];
   rooms[3]!.openings=[{id:'fenetre',kind:'window',side:2,at:.5,width:1.4,entityIds:['binary_sensor.chambre_fenetre','cover.chambre']}];
   rooms[4]!.openings=[{id:'porte',kind:'door',name:'Porte d’entrée',side:2,at:.5,width:1,entityIds:['binary_sensor.entree_porte']}];
+  // With ?spatial&furnished, the example floor has its furniture.
+  if(params.has('furnished')){
+    const put=(room:number,...items:[string,number,number,number?,object?][])=>{rooms[room]!.furniture=items.map(([kind,x,z,rotation=0,size={}],i)=>({id:`${kind}-${i}`,kind:kind as FurnitureKind,at:[x,z] as [number,number],...(rotation?{rotation}:{}),...size}));};
+    put(0,['sofa',2.5,1.35,0,{width:2.4}],['armchair',4.2,2.1,75],['coffee_table',2.5,2.45],['shelf',.3,2.6,270],['plant',.5,.5]);
+    put(1,['table',7,2,0,{width:2}],...[-.6,0,.6].flatMap((x):[string,number,number,number?][]=>[['chair',7+x,1.35,0],['chair',7+x,2.65,180]]));
+    put(2,['worktop',10.6,.35,0,{width:2.2}],['sink',12.1,.35],['fridge',12.65,1.1,90],['round_table',11,2.6,0,{width:1.1,depth:1.1}]);
+    put(3,['bed',2,5.1],['wardrobe',3.65,6.6,90],['armchair',.7,7.3,225]);
+    put(5,['desk',8.5,4.5],['chair',8.5,5.1,180],['shelf',9.75,6.5,90]);
+    put(6,['bath',11.9,7.5,180],['basin',10.8,4.3],['toilet',12.6,4.4]);
+  }
   if(floors){
     const room=(id:string,name:string,x:number,z:number,w:number,d:number,entityIds?:string[])=>({id,name,polygon:[[x,z],[x+w,z],[x+w,z+d],[x,z+d]] as [number,number][],...(entityIds?{entityIds}:{})});
     project.spatial.floors.unshift({id:'basement',name:'Sous-sol',elevation:-2.4,height:2.2,rooms:[room('garage','Garage',0,0,7,8,['light.garage']),room('cellar','Cave',7,0,6,4),room('laundry','Buanderie',7,4,6,4,['light.buanderie',...(params.has('laundry')?laundryDemoEntities:[])])]});

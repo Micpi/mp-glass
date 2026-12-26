@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.85.0 — Des meubles en verre
+
+- **Du verre fin.** Les meubles placés dans le plan ont maintenant des coins arrondis, des arêtes lumineuses et des reflets qui glissent quand la maison tourne. Une ombre douce les pose au sol.
+- **Éclairés par leur pièce.** Dans l’hologramme, ils prennent la couleur et l’intensité des lampes proches. Quand une lampe s’allume, sa lumière les atteint en passant ; éteinte, ils redeviennent bleutés.
+- **Mieux dessinés.** Le canapé et le fauteuil ont leurs coussins, le lit a son matelas, sa couette et ses oreillers.
+- **Partout où le plan s’affiche.** Le Plan 3D habituel montre les mêmes meubles, sans la lumière des lampes.
+- **Où les placer.** Studio → la pièce → Mobilier, comme avant. Les meubles déjà placés changent d’eux-mêmes, sans rien refaire.
+- **Limites.** Un plan sans meubles reste sans meubles. La vue de toute la maison sur plusieurs niveaux ne les montre pas : ils apparaissent en ouvrant un niveau.
+- **Validation.** Essayé sur la maison de démonstration meublée en 1600 × 900, 1440 × 900, 820 × 1180 et 390 × 844, de jour et de nuit. Pas encore essayé sur un vrai téléphone ni sur la tablette murale.
+
 ## 0.84.0 — La maison se dessine en lumière
 
 - **En traits de lumière.** À la première ouverture du jour, la maison en hologramme se dessine : le trait part du coin le plus proche, court le long des murs, monte aux angles, puis la maison se remplit pendant qu’elle vient se placer.

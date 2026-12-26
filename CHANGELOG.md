@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.89.1 — « Parler » et « Régler » répondent au toucher
+
+- **Au téléphone.** Quand les scènes étaient ouvertes, l’anneau des boutons, pourtant invisible, recevait le toucher à la place de « Parler » et de « Régler ». Il s’efface maintenant pour de bon.
+- **Lumières.** Pour la même raison, le cercle de réglage autour de la sphère ne pouvait pas être repris du doigt sur téléphone. C’est corrigé aussi.
+- **Validation.** Chaque bouton autour de la sphère est désormais touché du doigt en 320, 390, 820 et 844 px de large.
+
 ## 0.89.0 — La sphère Nexus prend vie
 
 - **Les scènes sortent de la sphère.** Touchez-la : vos scènes se posent sur un arc de lumière au-dessus d’elle, sans boîte ni nuage sombre. La maison recule et les autres boutons s’effacent. Au-delà de cinq scènes, l’arc glisse sous le doigt.

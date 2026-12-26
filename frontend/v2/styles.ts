@@ -54,7 +54,7 @@ export const nexusStyles = css`
   /* While the sphere is at work the house steps back and the other signs leave it the place. */
   .stage-plan{transition:transform .55s cubic-bezier(.2,.8,.25,1),opacity .4s;transform-origin:50% 40%}
   .shome:is([data-sphere=scenes],[data-sphere=voice]) .stage-plan{opacity:.55;pointer-events:none}.shome[data-sphere=scenes] .stage-plan{transform:translateY(-6%) scale(.82)}.shome[data-sphere=scenes][data-peek] .stage-plan{opacity:1;transform:translateY(-10%) scale(.78)}
-  .shome[data-sphere] :is(.smode,.sring){opacity:0!important;pointer-events:none!important}.smode,.sring{transition:opacity .3s}.shome[data-sphere] mp-nexus-arc{--way:0}
+  .shome[data-sphere] :is(.smode,.sring){opacity:0!important;pointer-events:none!important}.smode,.sring{transition:opacity .3s}.shome[data-sphere] mp-nexus-arc{--way:0;pointer-events:none}
   .shome[data-sphere=scenes] .smenu{display:none}mp-nexus-room{transition:opacity .3s}.shome[data-sphere=scenes] mp-nexus-room{opacity:0;pointer-events:none}
   .shalo,.sdial{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible;fill:none;pointer-events:none;z-index:0}
   .shalo .echo{stroke:#8fe3f5;stroke-width:1.4;opacity:calc(.6 - var(--i)*.17);transform:scale(calc(1 + var(--lvl)*.12*(1 + var(--i))));transition:transform .12s}

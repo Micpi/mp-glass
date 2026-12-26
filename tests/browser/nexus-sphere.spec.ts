@@ -96,3 +96,25 @@ test('the keyboard reaches the voice, the scenes and the lights', async ({ page 
   await page.keyboard.press('Escape'); await expect(fan(page)).toHaveCount(0);
   await sphere(page).focus(); await page.keyboard.press('Enter'); await nexus(page).locator('.sscenes').getByRole('button', { name: 'Parler à Nexus' }).press('Enter'); await expect(nexus(page).locator('.stalk')).toBeVisible();
 });
+
+for (const [width, height] of [[390, 844], [320, 568], [844, 390], [820, 1180]] as const) {
+  test.describe(`touched at ${width} × ${height}`, () => {
+    test.use({ hasTouch: true, viewport: { width, height } });
+    test('everything around the open sphere answers the finger', async ({ page }) => {
+      await open(page); await sphere(page).tap(); const around = nexus(page).locator('.sscenes');
+      await around.getByRole('button', { name: 'Parler à Nexus' }).tap(); await expect(nexus(page).locator('.stalk')).toBeVisible();
+      await nexus(page).locator('.stalk').getByRole('button', { name: 'Fermer' }).tap(); await expect(nexus(page).locator('.stalk')).toHaveCount(0);
+      await sphere(page).tap(); await around.getByRole('button', { name: 'Gérer les scènes' }).tap(); await expect(page.locator('mp-nexus-scenes').getByRole('dialog', { name: 'Scènes', exact: true })).toBeVisible();
+      await page.keyboard.press('Escape'); await expect(page.locator('mp-nexus-scenes')).toHaveCount(0);
+      // Each scene is reached at its sign, and the sphere folds them back.
+      await sphere(page).tap(); await page.waitForTimeout(800); const signs = fan(page).getByRole('button');
+      for (let i = 0; i < 5; i++) await signs.nth(i).locator('.sign').tap({ trial: true });
+      await sphere(page).tap(); await expect(fan(page)).toHaveCount(0);
+      // The ring of the lights can be taken again beside the sphere.
+      await sphere(page).focus(); await page.keyboard.press('ArrowDown'); await expect(nexus(page).locator('.sdial')).toBeVisible();
+      expect(await nexus(page).evaluate(el => { const o = el.shadowRoot!.querySelector('.sorb')!.getBoundingClientRect(); return el.shadowRoot!.elementFromPoint(o.x + o.width / 2 + Number(el.shadowRoot!.querySelector('.sdial .lit')!.getAttribute('r')), o.y + o.height / 2)?.getAttribute('class'); })).toBe('grab');
+      await expect(nexus(page).locator('.sdial')).toHaveCount(0); const before = (await calls(page)).length;
+      await sphere(page).tap(); await signs.nth(4).locator('.sign').tap(); await expect.poll(async () => (await calls(page)).slice(before).map(c => c[1])).toEqual(['turn_on']);
+    });
+  });
+}

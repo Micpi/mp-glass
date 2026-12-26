@@ -4,7 +4,7 @@ import { birthStrokes, HouseBirth } from './birth';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 import { glassFurniture } from './furniture';
-import { FurnitureArranger, type Arranging } from './arrange';
+import { FurnitureArranger, type Arranging, type MovablePiece } from './arrange';
 import type { CoverStyle, RoomAmbient } from '../../shared/spatial-state';
 import { lampSpots, MAX_LAMPS } from './lamps';
 import { compass, sunArc, sunBeam, sunSpot, type PlanSun } from './sunlight';
@@ -385,9 +385,35 @@ export class SpatialScene {
   /** The room whose furniture is arranged by hand, with the piece chosen in it; undefined to leave the furniture alone. */
   arrange(next?:Arranging){
     const before=this.arranging;this.arranging=next;
-    if(before?.room===next?.room&&before?.selected===next?.selected)return;
-    for(const room of new Set([before?.room,next?.room]))if(room)this.furnishAgain(room);
-    this.render();
+    const moved=before?.room!==next?.room||before?.selected!==next?.selected||!before?.fixtures!==!next?.fixtures;
+    if(moved){
+      this.arranger.clear();this.unmark();
+      for(const room of new Set([before,next].flatMap(a=>a&&!a.fixtures?[a.room]:[])))this.furnishAgain(room);
+    }
+    if(this.markFixture()||moved)this.render();
+  }
+  /** Doors, windows and devices as drawn, by their key, to move them without drawing the floor again. */
+  private holders=new Map<string,{object:T.Object3D;group:T.Group;floor:SpatialFloor}>();
+  private marked?:{key:string;mark:T.Group};
+  private unmark(){
+    if(!this.marked)return;
+    const {mark}=this.marked;this.marked=undefined;mark.removeFromParent();
+    for(const part of mark.children as T.Mesh[]){part.geometry.dispose();(part.material as T.Material).dispose();}
+  }
+  /** Marks the door, the window or the device chosen, which then follows the finger. */
+  private markFixture(){
+    const chosen=this.arranging?.fixtures?.find(piece=>piece.id===this.arranging!.selected),held=chosen?.keys.flatMap(key=>this.holders.get(key)??[])??[],key=chosen&&held.length?JSON.stringify(chosen):'';
+    if(key===(this.marked?.key??''))return false;
+    this.unmark();if(!chosen||!held.length){this.arranger.clear();return true;}
+    const {group,floor}=held[0]!,mark=this.arranger.seat(chosen,[],floor.elevation,this.colors.selected,held.map(h=>h.object));
+    group.add(mark);this.marked={key,mark};return true;
+  }
+  /** What a gesture can take in the room arranged, and the height of its floor. Lowered walls leave only the foot of a door or a window. */
+  private get movables(){
+    const arranging=this.arranging;if(!arranging)return undefined;
+    if(!arranging.fixtures){const drawn=this.furnished.get(arranging.room);return drawn&&{items:drawn.items as MovablePiece[],ground:drawn.floor.elevation};}
+    const held=arranging.fixtures.flatMap(piece=>this.holders.get(piece.keys[0]!)??[])[0];
+    return held&&{items:arranging.fixtures.map(piece=>piece.bar&&!this.walls?{...piece,elevation:0,height:0}:piece) as MovablePiece[],ground:held.floor.elevation};
   }
   private furnishAgain(room:string){
     const drawn=this.furnished.get(room);if(!drawn)return;
@@ -400,10 +426,10 @@ export class SpatialScene {
   }
   /** Whether a gesture belongs to a piece of furniture rather than to the house. */
   private arrangeGate(e:PointerEvent){
-    const arranging=this.arranging,drawn=arranging&&this.furnished.get(arranging.room);
+    const arranging=this.arranging,drawn=this.movables;
     if(e.type==='pointerdown'){
       if(!arranging||!drawn||e.target!==this.renderer.domElement||(!this.arranger.holding&&this.pointers.size))return false;
-      if(!this.arranger.down(e,arranging,drawn.items,drawn.floor.elevation))return false;
+      if(!this.arranger.down(e,arranging,drawn.items,drawn.ground))return false;
       this.stopTween();this.engage();if(e.pointerType==='mouse')this.renderer.domElement.style.cursor='grabbing';
       return true;
     }
@@ -471,8 +497,8 @@ export class SpatialScene {
     const {clientX:x,clientY:y}=e;
     this.hover=requestAnimationFrame(()=>{
       this.hover=0;const hit=this.cast(x,y,0,this.solids);
-      const surface=this.cast(x,y,0,this.surfaces),drawn=this.arranging&&this.furnished.get(this.arranging.room);
-      if(drawn&&this.arranger.find(drawn.items,drawn.floor.elevation,x,y,false)){this.renderer.domElement.style.cursor='move';return;}
+      const surface=this.cast(x,y,0,this.surfaces),drawn=this.movables;
+      if(drawn&&this.arranger.find(drawn.items,drawn.ground,x,y,false)){this.renderer.domElement.style.cursor='move';return;}
       this.renderer.domElement.style.cursor=hit?this.picking?'crosshair':surface?.userData.fixtureKey?'pointer':'grab':'';
       if(this.levels.size)this.point(String(hit?.userData.floorId??''));
     });
@@ -547,7 +573,7 @@ export class SpatialScene {
     cancelAnimationFrame(this.laundryFrame);this.laundryFrame=0;
     this.group.traverse(object=>{if(object instanceof T.Mesh || object instanceof T.LineSegments || object instanceof T.Points){object.geometry.dispose();for(const material of Array.isArray(object.material)?object.material:[object.material])material.dispose();}});
     for(const parts of this.mediaParts.values()){parts.art=undefined;parts.picture?.dispose();}
-    if(this.weather)this.airBefore=this.weather.now;this.weather=undefined;this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.furnished.clear();this.arranger?.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
+    if(this.weather)this.airBefore=this.weather.now;this.weather=undefined;this.group.clear();this.rooms.clear();this.levels.clear();this.openingParts.clear();this.mediaParts.clear();this.laundryParts.clear();this.furnished.clear();this.holders.clear();this.unmark();this.arranger?.clear();this.surfaces=[];this.solids=[];this.wallParts=[];this.fades.clear();this.inner='';this.styled='';this.look=undefined;this.fixtureKey='';
   }
   /** Soft light pool under the house so it does not float over the background. */
   /** A white spot fading to nothing, tinted by each material that uses it. */
@@ -649,7 +675,7 @@ export class SpatialScene {
     const holder=new T.Group();holder.position.set(center[0],floor.elevation,center[1]);holder.rotation.y=-Math.atan2(tangent[1],tangent[0]);
     // The holder's z axis points to the left of the wall's direction: `into` is +1 when that is the inside of the room.
     const into=inward[0]*-tangent[1]+inward[1]*tangent[0]>=0?1:-1;
-    group.add(holder);
+    group.add(holder);this.holders.set(opening.key,{object:holder,group,floor});
     const frame=new T.LineBasicMaterial({color:FRAME,transparent:true,opacity:.95});
     const parts:OpeningParts={room:opening.room,opening,frame,leaves:[],covers:new Map(),bottom:0,top:0,swing:SWING[kind]};
     this.openingParts.set(opening.key,parts);
@@ -741,7 +767,7 @@ export class SpatialScene {
   }
   /** A television on its foot, turned towards the room, or a speaker standing on the floor; lit while on, glowing while playing. */
   private addMedia(group:T.Group,floor:SpatialFloor,media:SceneMedia){
-    const holder=new T.Group();holder.position.set(media.at[0],floor.elevation,media.at[1]);holder.rotation.y=Math.atan2(media.facing[0],media.facing[1]);group.add(holder);
+    const holder=new T.Group();holder.position.set(media.at[0],floor.elevation,media.at[1]);holder.rotation.y=Math.atan2(media.facing[0],media.facing[1]);group.add(holder);this.holders.set(media.key,{object:holder,group,floor});
     const screen=new T.MeshBasicMaterial({color:0x08131f,transparent:true,opacity:.9,side:T.DoubleSide,depthWrite:false});
     const frame=new T.LineBasicMaterial({color:FRAME,transparent:true,opacity:.7});
     const parts:MediaParts={room:media.room,kind:media.kind,screen,frame};
@@ -765,7 +791,7 @@ export class SpatialScene {
   }
   /** A compact front-loading washer: enamel cabinet, dark porthole and a fabric marker rotating inside its drum. */
   private addLaundry(group:T.Group,floor:SpatialFloor,item:SceneLaundry){
-    const root=new T.Group();root.position.set(item.at[0],floor.elevation+item.elevation,item.at[1]);root.rotation.y=item.rotation*Math.PI/180;root.scale.set(item.width/.62,item.height/.85,item.depth/.57);root.visible=this.laundryMode;group.add(root);
+    const root=new T.Group();root.position.set(item.at[0],floor.elevation+item.elevation,item.at[1]);root.rotation.y=item.rotation*Math.PI/180;root.scale.set(item.width/.62,item.height/.85,item.depth/.57);root.visible=this.laundryMode;group.add(root);this.holders.set(item.key,{object:root,group,floor});
     const enamel=new T.MeshBasicMaterial({color:item.kind==='dryer'?0xf0d8ac:0xd9e4e2,transparent:true,opacity:.98});
     const edge=new T.LineBasicMaterial({color:0xf0f7f4,transparent:true,opacity:.72});
     const cabinet=new T.Mesh(new T.BoxGeometry(.62,.82,.54),enamel);cabinet.position.y=.42;root.add(cabinet);this.fixture(cabinet,item.key,item.room,floor.id);
@@ -790,7 +816,7 @@ export class SpatialScene {
     if(!items.length)return;
     const room=items[0]!.room,glow=this.rooms.get(room)?.glow.material.uniforms,ceiling=floor.elevation+(this.walls?floor.height*.9:2.2);
     const glass=(pieces:SceneFurniture[],ground:number)=>pieces.length?glassFurniture(pieces,ground,ceiling,this.hologram&&glow?glow as Parameters<typeof glassFurniture>[3]:undefined):[];
-    const mine=this.arranging?.room===room,chosen=mine?items.find(item=>item.id===this.arranging!.selected):undefined;
+    const mine=this.arranging?.room===room&&!this.arranging.fixtures,chosen=mine?items.find(item=>item.id===this.arranging!.selected):undefined;
     if(mine)this.arranger.clear();
     // The piece chosen stands apart, to move without drawing the others again.
     const objects=[...glass(items.filter(item=>item!==chosen),floor.elevation),...(chosen?[this.arranger.seat(chosen,glass([{...chosen,at:[0,0],rotation:0}],0),floor.elevation,this.colors.selected)]:[])];

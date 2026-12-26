@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 type Piece = { id: string; kind: string; at: [number, number]; rotation?: number };
-type Room = { id: string; name: string; furniture?: Piece[] };
+type Room = { id: string; name: string; furniture?: Piece[]; openings?: { id: string; side: number; at: number }[]; media?: { id: string; at: [number, number] }[]; laundry?: { id: string; at: [number, number]; rotation?: number }[]; polygon: [number, number][] };
 type Editor = HTMLElement & { draft: { floors: { rooms: Room[] }[] } };
 type Vector = { x: number; y: number; z: number; set(x: number, y: number, z: number): Vector; clone(): Vector; project(c: unknown): Vector };
 type Viewer = HTMLElement & { scene: { camera: { position: Vector }; tween: number; renderer: { domElement: HTMLCanvasElement } } };
@@ -72,4 +72,31 @@ test.describe('with a finger', () => {
     const after = await living(page), floor = await screen(page, [1.2, 3.6]);
     await swipe(floor, { x: floor.x + 70, y: floor.y + 6 }); await expect.poll(() => camera(page)).not.toBe(still); expect(await living(page)).toEqual(after);
   });
+});
+
+test('doors, windows, televisions and machines are moved from the Studio, never from the dashboard', async ({ page }) => {
+  test.slow(); await page.setViewportSize({ width: 1440, height: 1000 }); await open(page);
+  const viewer = page.locator('.workspace mp-spatial-viewer'), bar = viewer.getByRole('toolbar', { name: 'Déplacer au doigt' });
+  const room = () => page.locator('mp-spatial-editor').evaluate(el => (el as Editor).draft.floors[0]!.rooms[0]!);
+  const drag = async (a: { x: number; y: number }, b: { x: number; y: number }) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 }); await page.mouse.move(b.x, b.y, { steps: 4 }); };
+  await page.getByRole('tab', { name: /^Ouvertures/ }).click(); await expect(bar).toContainText('le long des murs');
+  const { openings, polygon } = await room(), window = openings![0]!, a = polygon[window.side]!, b = polygon[(window.side + 1) % polygon.length]!, spot = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const still = await camera(page), to = window.at > .5 ? .3 : .7;
+  await drag(await screen(page, spot(window.at), 1.1), await screen(page, spot(to), 1.1)); await page.screenshot({ path: test.info().outputPath('window.png') }); await page.mouse.up();
+  await expect.poll(async () => (await room()).openings![0]!.at).toBeCloseTo(to, 1); expect(await camera(page)).toBe(still);
+  await expect(bar.getByRole('button', { name: 'Tourner' })).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Annuler' }).click(); await expect.poll(async () => (await room()).openings![0]!.at).toBe(window.at);
+  await page.getByRole('tab', { name: /^Médias/ }).click(); await expect(bar).toContainText('Glissez un appareil');
+  const tv = (await room()).media![0]!; await drag(await screen(page, tv.at, 1.1), await screen(page, [3.6, 3.4], 1.1)); await page.screenshot({ path: test.info().outputPath('tv.png') }); await page.mouse.up();
+  await expect.poll(async () => (await room()).media![0]!.at[0]).toBeCloseTo(3.6, 0); expect((await room()).media![0]!.at[1]).toBeGreaterThan(3);
+  await page.getByRole('button', { name: 'Lave-linge', exact: true }).click(); await viewer.getByRole('button', { name: 'Annuler' }).click(); await expect(bar).toBeVisible(); await page.waitForTimeout(700);
+  await viewer.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' })); await page.waitForTimeout(300);
+  const washer = (await room()).laundry![0]!; await drag(await screen(page, washer.at, .5), await screen(page, [1.2, 3], .5)); await page.screenshot({ path: test.info().outputPath('washer.png') }); await page.mouse.up();
+  await expect.poll(async () => (await room()).laundry![0]!.at[1]).toBeCloseTo(3, 0);
+  await bar.getByRole('button', { name: /^Tourner/ }).click(); await expect.poll(async () => (await room()).laundry![0]!.rotation).toBe(270);
+  await bar.getByRole('button', { name: /^Retirer/ }).click(); await expect.poll(async () => (await room()).laundry?.length ?? 0).toBe(0);
+  await bar.getByRole('button', { name: 'Annuler' }).click(); await expect.poll(async () => (await room()).laundry?.[0]?.rotation).toBe(270);
+  // The dashboard shows the same plan without anything to move.
+  await page.goto('/?spatial&furnished'); const shown = page.locator('mp-spatial-viewer').first(); await expect(shown).toBeVisible();
+  await expect(shown.getByRole('toolbar', { name: /Ranger|Déplacer/ })).toHaveCount(0); expect(await shown.evaluate(el => el.hasAttribute('arranging'))).toBe(false);
 });

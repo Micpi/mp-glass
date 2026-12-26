@@ -20,7 +20,7 @@ import { language, LanguageController, locale, tr, trPlan, trText } from '../i18
 import type { MessageKey } from '../locales';
 import { defineElement } from '../registry';
 import './viewer';
-import type { MPSpatialViewer } from './viewer';
+import { splitRef, type ArrangedList, type MPSpatialViewer } from './viewer';
 import './site';
 import { detectWalls, snapBox, snapOutline, type DetectionRoom, type Source, type Walls } from './zones';
 
@@ -1083,10 +1083,10 @@ export class MPSpatialEditor extends LitElement {
     }else{
       if(!insideRoom(room,point)&&(placing.what!=='media'||near.distance>.3)){this.message=tr('Touchez le sol de « {room} », ou Annuler.',{room:room.name});return;}
       if(placing.what==='laundry')this.editLaundry(placing.id,m=>{m.at=[round(point[0]),round(point[1])];});
-      else if(placing.what==='furniture'){this.movable=placing.id;this.editFurniture(placing.id,m=>{m.at=[round(point[0]),round(point[1])];});}
+      else if(placing.what==='furniture')this.editFurniture(placing.id,m=>{m.at=[round(point[0]),round(point[1])];});
       else this.editMedia(placing.id,m=>{m.at=[round(point[0]),round(point[1])];});
     }
-    this.placing=undefined;
+    this.movable=`${placing.what==='opening'?'openings':placing.what}:${placing.id}`;this.placing=undefined;
   };
   /** A door or a window on the longest wall of the room, in its middle, then placed with a tap on the plan. */
   private addOpening(kind:OpeningKind){
@@ -1125,7 +1125,7 @@ export class MPSpatialEditor extends LitElement {
   private openingsEditor(room:SpatialRoom){
     const openings=room.openings??[];
     return html`<section class="fixtures" aria-label=${tr('Portes et fenêtres de la pièce')}><div class="equipment-head"><strong>${tr('Portes et fenêtres · {n}',{n:openings.length})}</strong><div class="adders">${(['door','window','french_window'] as const).map(kind=>html`<button ?disabled=${openings.length>=24} @click=${()=>this.addOpening(kind)}>${mpIcon(OPENING_ICONS[kind],16)}${tr(OPENING_NAMES[kind])}</button>`)}</div></div>
-      <p class="muted">${tr('Placez-les sur les murs de la pièce puis reliez-y leurs volets roulants, stores, rideaux et capteurs d’ouverture : le plan les montre ouverts ou fermés et les commande.')}</p>
+      <p class="muted">${tr('Placez-les sur les murs de la pièce puis reliez-y leurs volets roulants, stores, rideaux et capteurs d’ouverture : le plan les montre ouverts ou fermés et les commande.')}${openings.length?` ${tr('Glissez-les le long des murs pour les déplacer.')}`:''}</p>${openings.length?this.toPlan('Déplacer au doigt'):nothing}
       ${repeat(openings,o=>o.id,o=>this.openingEditor(room,o))}</section>`;
   }
   private openingEditor(room:SpatialRoom,opening:SpatialOpening){
@@ -1136,7 +1136,7 @@ export class MPSpatialEditor extends LitElement {
     const kind=(id:string)=>tr(id.startsWith('cover.')?COVER_NAMES[String(states[id]?.attributes.device_class??'')]??'Volet':'Capteur d’ouverture');
     const candidates=[...new Set([...linked,...Object.keys(states).filter(id=>id.startsWith('cover.')||(id.startsWith('binary_sensor.')&&contact(states[id]?.attributes.device_class)))])]
       .sort((a,b)=>Number(linked.includes(b))-Number(linked.includes(a))||Number(own.has(b)||area.has(b))-Number(own.has(a)||area.has(a))||label(a).localeCompare(label(b)));
-    return html`<div class=${`fixture${placing?' placing':''}`} role="group" aria-label=${name}>
+    return html`<div class=${`fixture${placing||this.movable===`openings:${opening.id}`?' placing':''}`} @focusin=${()=>{this.movable=`openings:${opening.id}`;}} role="group" aria-label=${name}>
       <div class="fixture-head">${mpIcon(OPENING_ICONS[opening.kind],18)}
         <select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>{const next=(e.target as HTMLSelectElement).value as OpeningKind;this.editOpening(opening.id,o=>{if(o.width===size.width)o.width=OPENING_SIZES[next].width;o.kind=next;delete o.height;delete o.sill;});}}>${(['door','window','french_window'] as const).map(k=>html`<option value=${k} .selected=${k===opening.kind}>${tr(OPENING_NAMES[k])}</option>`)}</select>
         <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${opening.name??''} @change=${(e:Event)=>{const value=(e.target as HTMLInputElement).value.trim();this.editOpening(opening.id,o=>{if(value)o.name=value;else delete o.name;});}}>
@@ -1164,10 +1164,10 @@ export class MPSpatialEditor extends LitElement {
     const media=room.media??[],states=this.hass?.states??{},own=new Set(this.shownRoom(room)?.entityIds??[]);
     const players=Object.keys(states).filter(id=>id.startsWith('media_player.')).sort((a,b)=>Number(own.has(b))-Number(own.has(a))||String(states[a]?.attributes.friendly_name??a).localeCompare(String(states[b]?.attributes.friendly_name??b)));
     return html`<section class="fixtures" aria-label=${tr('Audio et vidéo de la pièce')}><div class="equipment-head"><strong>${tr('Audio et vidéo · {n}',{n:media.length})}</strong><div class="adders">${(['tv','speaker'] as const).map(kind=>html`<button ?disabled=${media.length>=12} @click=${()=>this.addMedia(kind)}>${mpIcon(kind,16)}${tr(MEDIA_NAMES[kind])}</button>`)}</div></div>
-      <p class="muted">${tr('Placez téléviseurs et enceintes dans la pièce et reliez-les à leur lecteur Home Assistant : le plan les montre allumés ou en lecture, et la fiche de la pièce les commande.')}</p>
+      <p class="muted">${tr('Placez téléviseurs et enceintes dans la pièce et reliez-les à leur lecteur Home Assistant : le plan les montre allumés ou en lecture, et la fiche de la pièce les commande.')}${media.length?` ${tr('Glissez-les sur le plan pour les déplacer.')}`:''}</p>${media.length?this.toPlan('Déplacer au doigt'):nothing}
       ${repeat(media,m=>m.id,item=>{
         const name=this.mediaName(room,item),placing=this.placing?.id===item.id;
-        return html`<div class=${`fixture${placing?' placing':''}`} role="group" aria-label=${name}>
+        return html`<div class=${`fixture${placing||this.movable===`media:${item.id}`?' placing':''}`} @focusin=${()=>{this.movable=`media:${item.id}`;}} role="group" aria-label=${name}>
           <div class="fixture-head">${mpIcon(item.kind,18)}
             <select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>{const kind=(e.target as HTMLSelectElement).value as MediaKind;this.editMedia(item.id,m=>{m.kind=kind;});}}>${(['tv','speaker'] as const).map(k=>html`<option value=${k} .selected=${k===item.kind}>${tr(MEDIA_NAMES[k])}</option>`)}</select>
             <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${item.name??''} @change=${(e:Event)=>{const value=(e.target as HTMLInputElement).value.trim();this.editMedia(item.id,m=>{if(value)m.name=value;else delete m.name;});}}>
@@ -1273,36 +1273,69 @@ export class MPSpatialEditor extends LitElement {
       <div class="row">${left?html`<button @click=${this.acceptAll}>${tr('Accepter celle-ci et la suivante|Accepter celle-ci et les {n} suivantes',{n:left})}</button>`:nothing}<button @click=${()=>this.endFurnishing()}>${tr('Arrêter')}</button></div>
       <p class="muted">${tr('Chaque meuble se déplace, se tourne ou se retire ensuite dans « Mobilier ».')}</p></section>`;
   }
-  /** The piece of furniture chosen on the plan, and the furniture of its room before each change made there. */
-  private movable='';private moves:{room:string;items:SpatialFurniture[]}[]=[];private arrangedRoom='';
-  /** While the furniture of a room is listed, it is moved on the plan. */
+  /** What was chosen on the plan, as `list:id`, and how to undo each change made there. */
+  private movable='';private moves:{room:string;undo:(room:SpatialRoom)=>void}[]=[];private arrangedRoom='';
+  /** While the furniture, the openings or the devices of a room are listed, they are moved on the plan. */
   private get arranging(){
-    const room=this.room,floor=this.floor;
-    if(this.roomTab!=='furniture'||this.furnishing||this.placing||this.busy||!this.hass?.user?.is_admin||!room?.furniture?.length&&!this.moves.some(m=>m.room===room?.id)||!room||!floor)return undefined;
-    const item=room.furniture?.find(i=>i.id===this.movable);
-    return {floorId:floor.id,roomId:room.id,selected:item?.id??'',name:item?this.furnitureName(room,item):'',undo:this.moves.at(-1)?.room===room.id};
+    const room=this.room,floor=this.floor,what=this.roomTab;
+    if(what!=='furniture'&&what!=='openings'&&what!=='media'||this.furnishing||this.placing||this.busy||!this.hass?.user?.is_admin||!room||!floor)return undefined;
+    const undo=this.moves.at(-1)?.room===room.id,lists:ArrangedList[]=what==='media'?['media','laundry']:[what];
+    if(!undo&&!lists.some(list=>room[list]?.length))return undefined;
+    const [list,id]=splitRef(this.movable),item=lists.includes(list)?this.movableItem(room,list,id):undefined;
+    return {what,floorId:floor.id,roomId:room.id,selected:item?this.movable:'',name:item?this.movableName(room,list,id):'',turns:list==='furniture'||list==='laundry',undo};
+  }
+  private movableItem(room:SpatialRoom,list:ArrangedList,id:string){return (room[list] as {id:string}[]|undefined)?.find(i=>i.id===id);}
+  private movableName(room:SpatialRoom,list:ArrangedList,id:string){
+    const by=<T extends {id:string}>(items:T[]|undefined)=>items!.find(i=>i.id===id)!;
+    return list==='openings'?this.openingName(room,by(room.openings)):list==='media'?this.mediaName(room,by(room.media)):list==='laundry'?this.laundryName(room,by(room.laundry)):this.furnitureName(room,by(room.furniture));
   }
   private furnitureName(room:SpatialRoom,item:SpatialFurniture){const same=(room.furniture??[]).filter(i=>i.kind===item.kind),name=tr(FURNITURE_NAMES[item.kind]);return item.name??(same.length>1?`${name} ${same.indexOf(item)+1}`:name);}
-  /** A change made on the plan, which can be undone there. */
-  private rearrange(edit:(room:SpatialRoom)=>void){
-    const room=this.room;if(!room)return;
-    this.moves=[...this.moves.filter(m=>m.room===room.id).slice(-29),{room:room.id,items:room.furniture??[]}];this.editRoom(edit);
+  private laundryName(room:SpatialRoom,item:SpatialLaundry){const same=(room.laundry??[]).filter(i=>i.kind===item.kind),name=item.kind==='dryer'?tr('Sèche-linge'):tr('Lave-linge');return item.name??(same.length>1?`${name} ${same.indexOf(item)+1}`:name);}
+  /** Moves or turns something on the plan. Undoing puts it back there, whatever else was edited since. */
+  private replace(list:ArrangedList,id:string,place:{at:Point|number;side?:number;rotation?:number}){
+    const room=this.room,item=room&&this.movableItem(room,list,id) as {at:Point|number;side?:number;rotation?:number}|undefined;if(!room||!item)return;
+    const put=(from:{at:Point|number;side?:number;rotation?:number})=>(r:SpatialRoom)=>{
+      const target=this.movableItem(r,list,id) as typeof item|undefined;if(!target)return;
+      target.at=structuredClone(from.at);if(from.side!==undefined)target.side=from.side;
+      if(from.rotation)target.rotation=from.rotation;else delete target.rotation;
+    };
+    this.remember(room,put({at:item.at,side:item.side,rotation:item.rotation}));this.editRoom(put(place));
   }
+  private remember(room:SpatialRoom,undo:(room:SpatialRoom)=>void){this.moves=[...this.moves.filter(m=>m.room===room.id).slice(-29),{room:room.id,undo}];}
   private furnitureChosen=(e:CustomEvent<{id:string}>)=>{this.movable=e.detail.id;};
-  private furnitureDropped=(e:CustomEvent<{roomId:string;id:string;at:Point;rotation:number}>)=>{
-    const {roomId,id,at,rotation}=e.detail;if(roomId!==this.room?.id)return;
-    this.rearrange(r=>{const item=r.furniture?.find(i=>i.id===id);if(item){item.at=[at[0],at[1]];if(rotation)item.rotation=rotation;else delete item.rotation;}});
+  private furnitureDropped=(e:CustomEvent<{roomId:string;id:string;at:Point;rotation:number;wall?:{side:number;at:number}}>)=>{
+    const {roomId,at,rotation,wall}=e.detail,[list,id]=splitRef(e.detail.id);if(roomId!==this.room?.id)return;
+    if(list==='openings'){if(wall)this.replace(list,id,wall);}
+    else this.replace(list,id,{at:[at[0],at[1]],...(list==='media'?{}:{rotation:list==='laundry'?(360-rotation)%360:rotation})});
   };
   private furnitureAct=(e:CustomEvent<{what:string}>)=>{
-    const room=this.room,item=room?.furniture?.find(i=>i.id===this.movable);if(!room)return;
+    const room=this.room,[list,id]=splitRef(this.movable);if(!room)return;
     if(e.detail.what==='undo'){
       const last=this.moves.at(-1);if(last?.room!==room.id)return;
-      this.moves=this.moves.slice(0,-1);this.editRoom(r=>{if(last.items.length)r.furniture=structuredClone(last.items);else delete r.furniture;});
-    }else if(item&&e.detail.what==='turn'){
-      const next={...item,rotation:((item.rotation??0)+90)%360},at=slide(room,next,item.at)??item.at;
-      this.rearrange(r=>{const i=r.furniture!.find(i=>i.id===item.id)!;i.at=at;if(next.rotation)i.rotation=next.rotation;else delete i.rotation;});
-    }else if(item){this.rearrange(r=>{r.furniture=r.furniture!.filter(i=>i.id!==item.id);if(!r.furniture.length)delete r.furniture;});this.movable='';}
+      this.moves=this.moves.slice(0,-1);this.editRoom(last.undo);return;
+    }
+    if(!this.movableItem(room,list,id))return;
+    if(e.detail.what==='remove'){this.removeMovable(room,list,id);return;}
+    if(list==='furniture'){
+      const item=room.furniture!.find(i=>i.id===id)!,rotation=((item.rotation??0)+90)%360;this.replace(list,id,{at:slide(room,{...item,rotation},item.at)??item.at,rotation});
+    }else if(list==='laundry'){
+      const item=room.laundry!.find(i=>i.id===id)!,rotation=((item.rotation??0)+270)%360;this.replace(list,id,{at:slide(room,{id,kind:'other',at:item.at,rotation:-rotation,width:item.width??.6,depth:item.depth??.65},item.at)??item.at,rotation});
+    }
   };
+  /** Takes something off the plan; undoing brings it back where it was in its list, and what stood on it. */
+  private removeMovable(room:SpatialRoom,list:ArrangedList,id:string){
+    const items=room[list] as {id:string}[],index=items.findIndex(i=>i.id===id),item=structuredClone(items[index]!),upon=list==='laundry'?structuredClone(room.laundry!.filter(i=>i.stackedOn===id)):[];
+    this.remember(room,r=>{
+      const now=[...((r[list] as {id:string}[]|undefined)??[])];now.splice(index,0,structuredClone(item));Object.assign(r,{[list]:now});
+      for(const child of upon){const back=r.laundry?.find(i=>i.id===child.id);if(back){back.stackedOn=id;back.at=child.at;for(const key of ['rotation','elevation'] as const)if(child[key]===undefined)delete back[key];else back[key]=child[key];}}
+    });
+    this.editRoom(r=>{if(list==='laundry')this.unstack(r,id);const left=(r[list] as {id:string}[]).filter(i=>i.id!==id);if(left.length)Object.assign(r,{[list]:left});else delete r[list];});
+    this.movable='';
+  }
+  /** What stood on a machine about to go comes down in its place. */
+  private unstack(room:SpatialRoom,id:string){for(const child of room.laundry??[])if(child.stackedOn===id){const position=laundryPlacement(room,child);child.at=position.at;child.rotation=position.rotation;delete child.stackedOn;child.elevation=0;}}
+  /** On a phone the list stands far under the plan. */
+  private toPlan(label:MessageKey){return html`<button class="suggest to-plan" @click=${()=>this.bring('.workspace mp-spatial-viewer','start')}>${mpIcon('plan',16)}${tr(label)}</button>`;}
   private editFurniture(id:string,edit:(item:SpatialFurniture)=>void){this.editRoom(r=>{const item=r.furniture?.find(m=>m.id===id);if(item)edit(item);});}
   private addFurniture(kind:FurnitureKind){
     const room=this.room;if(!room||(room.furniture?.length??0)>=MAX_FURNITURE)return;
@@ -1316,10 +1349,10 @@ export class MPSpatialEditor extends LitElement {
     const items=room.furniture??[],label=(item:SpatialFurniture)=>this.furnitureName(room,item);
     const number=(e:Event,min:number,max:number,set:(value:number)=>void)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value)&&value>=min&&value<=max)set(value);};
     return html`<section class="fixtures" aria-label=${tr('Mobilier de la pièce')}><div class="equipment-head"><strong>${tr('Mobilier · {n}',{n:items.length})}</strong><label>${tr('Ajouter un meuble')}<select ?disabled=${items.length>=MAX_FURNITURE} @change=${(e:Event)=>{const select=e.target as HTMLSelectElement,kind=select.value as FurnitureKind;select.value='';if(kind)this.addFurniture(kind);}}><option value="">${tr('Choisir…')}</option>${FURNITURE_KINDS.map(k=>html`<option value=${k}>${tr(FURNITURE_NAMES[k])}</option>`)}</select></label></div>
-      <p class="muted">${tr('Le mobilier habille le plan 3D ; il n’est relié à aucun appareil.')}${items.length?` ${tr('Glissez un meuble sur le plan pour le déplacer, et le point de son anneau pour le tourner.')}`:''}</p>${items.length?html`<button class="suggest to-plan" @click=${()=>this.bring('.workspace mp-spatial-viewer','start')}>${mpIcon('plan',16)}${tr('Ranger les meubles')}</button>`:html`<button class="suggest" @click=${()=>this.startFurnishing([room.id])}>${mpIcon('sofa',16)}${tr('Proposer des meubles')}</button>`}
+      <p class="muted">${tr('Le mobilier habille le plan 3D ; il n’est relié à aucun appareil.')}${items.length?` ${tr('Glissez un meuble sur le plan pour le déplacer, et le point de son anneau pour le tourner.')}`:''}</p>${items.length?this.toPlan('Ranger les meubles'):html`<button class="suggest" @click=${()=>this.startFurnishing([room.id])}>${mpIcon('sofa',16)}${tr('Proposer des meubles')}</button>`}
       ${repeat(items,item=>item.id,item=>{
         const name=label(item),placing=this.placing?.id===item.id,size=FURNITURE_SIZES[item.kind];
-        return html`<div class=${`fixture${placing||this.movable===item.id?' placing':''}`} @focusin=${()=>{this.movable=item.id;}} role="group" aria-label=${name}>
+        return html`<div class=${`fixture${placing||this.movable===`furniture:${item.id}`?' placing':''}`} @focusin=${()=>{this.movable=`furniture:${item.id}`;}} role="group" aria-label=${name}>
           <div class="fixture-head">${mpIcon('sofa',18)}<select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>{const kind=(e.target as HTMLSelectElement).value as FurnitureKind;this.editFurniture(item.id,m=>{m.kind=kind;delete m.width;delete m.depth;delete m.height;});}}>${FURNITURE_KINDS.map(k=>html`<option value=${k} .selected=${k===item.kind}>${tr(FURNITURE_NAMES[k])}</option>`)}</select>
           <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${item.name??''} @change=${(e:Event)=>{const value=(e.target as HTMLInputElement).value.trim();this.editFurniture(item.id,m=>{if(value)m.name=value;else delete m.name;});}}>
           <button aria-pressed=${placing} @click=${()=>placing?this.stopPlacing():this.startPlacing('furniture',item.id,name)}>${mpIcon('pin',15)}${placing?tr('Touchez le plan…'):tr('Placer sur le plan')}</button>
@@ -1332,17 +1365,17 @@ export class MPSpatialEditor extends LitElement {
   private laundryEditor(room:SpatialRoom){
     const items=room.laundry??[],states=this.hass?.states??{},units=discoverLaundryUnits(states),own=new Set(this.shownRoom(room)?.entityIds??[]);
     const ids=Object.keys(states).filter(id=>/^(sensor|binary_sensor|switch|select|number|button)\./.test(id)).sort((a,b)=>Number(own.has(b))-Number(own.has(a))||a.localeCompare(b));
-    const label=(item:SpatialLaundry)=>{const same=items.filter(i=>i.kind===item.kind),name=item.kind==='dryer'?tr('Sèche-linge'):tr('Lave-linge');return item.name??(same.length>1?name+' '+(same.indexOf(item)+1):name);};
+    const label=(item:SpatialLaundry)=>this.laundryName(room,item);
     return html`<section class="fixtures" aria-label=${tr('Buanderie · équipements')}><div class="equipment-head"><strong>${tr('Buanderie · équipements')} · ${items.length}</strong><div class="adders">${(['washer','dryer'] as const).map(kind=>html`<button ?disabled=${items.length>=12} @click=${()=>this.addLaundry(kind)}>${mpIcon('washer',16)}${tr(kind==='dryer'?'Sèche-linge':'Lave-linge')}</button>`)}</div></div>
-      <p class="muted">${tr('Placer les appareils, régler leurs dimensions et superposer le sèche-linge sur le lave-linge.')}</p>
+      <p class="muted">${tr('Placer les appareils, régler leurs dimensions et superposer le sèche-linge sur le lave-linge.')}${items.length?` ${tr('Glissez-les sur le plan pour les déplacer.')}`:''}</p>${items.length&&!room.media?.length?this.toPlan('Déplacer au doigt'):nothing}
       ${repeat(items,item=>item.id,item=>{
         const name=label(item),placing=this.placing?.id===item.id,position=laundryPlacement(room,item);
         const supports=items.filter(parent=>{const seen=new Set([item.id]);let p:SpatialLaundry|undefined=parent;while(p){if(seen.has(p.id))return false;seen.add(p.id);p=items.find(i=>i.id===p!.stackedOn);}return true;});
-        return html`<div class=${`fixture${placing?' placing':''}`} role="group" aria-label=${name}>
+        return html`<div class=${`fixture${placing||this.movable===`laundry:${item.id}`?' placing':''}`} @focusin=${()=>{this.movable=`laundry:${item.id}`;}} role="group" aria-label=${name}>
           <div class="fixture-head">${mpIcon('washer',18)}<select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>this.editLaundry(item.id,m=>{m.kind=(e.target as HTMLSelectElement).value as LaundryKind;})}>${(['washer','dryer'] as const).map(k=>html`<option value=${k} .selected=${k===item.kind}>${tr(k==='dryer'?'Sèche-linge':'Lave-linge')}</option>`)}</select>
           <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${item.name??''} @change=${(e:Event)=>this.editLaundry(item.id,m=>{const value=(e.target as HTMLInputElement).value.trim();if(value)m.name=value;else delete m.name;})}>
           <button ?disabled=${!!item.stackedOn} aria-pressed=${placing} @click=${()=>placing?this.stopPlacing():this.startPlacing('laundry',item.id,name)}>${mpIcon('pin',15)}${placing?tr('Touchez le plan…'):tr('Placer sur le plan')}</button>
-          <button class="danger" aria-label=${tr('Supprimer {name}',{name})} @click=${()=>{if(placing)this.stopPlacing();this.editRoom(r=>{for(const child of r.laundry??[])if(child.stackedOn===item.id){const position=laundryPlacement(r,child);child.at=position.at;child.rotation=position.rotation;delete child.stackedOn;child.elevation=0;}r.laundry=r.laundry?.filter(m=>m.id!==item.id);if(!r.laundry?.length)delete r.laundry;});}}>×</button></div>
+          <button class="danger" aria-label=${tr('Supprimer {name}',{name})} @click=${()=>{if(placing)this.stopPlacing();this.editRoom(r=>{this.unstack(r,item.id);r.laundry=r.laundry?.filter(m=>m.id!==item.id);if(!r.laundry?.length)delete r.laundry;});}}>×</button></div>
           <div class="row"><label>${tr('Appareil Home Assistant')}<select .value=${item.entityId??''} @change=${(e:Event)=>this.editLaundry(item.id,m=>{const value=(e.target as HTMLSelectElement).value;if(value)m.entityId=value;else delete m.entityId;})}><option value="">${tr('Aucun')}</option>${[...new Set([...(item.entityId?[item.entityId]:[]),...units.flatMap(u=>u.entityIds),...ids])].map(id=>html`<option value=${id} .selected=${id===item.entityId}>${String(states[id]?.attributes.friendly_name??id)} · ${id}</option>`)}</select></label>
           <label>${tr('Superposer sur')}<select .value=${item.stackedOn??''} @change=${(e:Event)=>{this.stopPlacing();this.editLaundry(item.id,m=>{const value=(e.target as HTMLSelectElement).value;if(value)m.stackedOn=value;else {m.at=[...position.at];m.rotation=position.rotation;m.elevation=0;delete m.stackedOn;}});}}><option value="">${tr('Au sol')}</option>${supports.map(parent=>html`<option value=${parent.id} .selected=${parent.id===item.stackedOn}>${label(parent)}</option>`)}</select></label></div>
           ${item.stackedOn?html`<p class="muted">${tr('Suit la position et l’orientation de l’appareil du dessous.')}</p>`:html`<div class="row"><label>${tr('Orientation (°)')}<input type="number" min="0" max="360" step="15" .value=${String(item.rotation??0)} @change=${(e:Event)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value)&&value>=0&&value<=360)this.editLaundry(item.id,m=>{m.rotation=value;});}}></label><label>${tr('Hauteur au-dessus du sol (m)')}<input type="number" min="0" max="3" step="0.05" .value=${String(item.elevation??0)} @change=${(e:Event)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value)&&value>=0&&value<=3)this.editLaundry(item.id,m=>{m.elevation=value;});}}></label></div>`}

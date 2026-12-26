@@ -1,5 +1,5 @@
 import { crossed, rect } from './furnish';
-import { FURNITURE_SIZES, furnitureCorners, insideRoom, nearestSide, roomOutline, roomSize, wallFrame, type Point, type SpatialFurniture, type SpatialRoom } from './spatial';
+import { FURNITURE_SIZES, furnitureCorners, insideRoom, nearestSide, openingPlacement, roomOutline, roomSize, sideLength, wallFrame, type MediaKind, type Point, type SpatialFurniture, type SpatialOpening, type SpatialRoom } from './spatial';
 
 type Shape = Pick<SpatialRoom, 'polygon' | 'arcs'>;
 /** Left between a piece of furniture and the wall it stands against. */
@@ -44,3 +44,35 @@ export function turned(room: Shape, degrees: number, step = 15): number {
   const base = roomSize(room).angle * 180 / Math.PI;
   return ((Math.round((base + Math.round((degrees - base) / step) * step) * 10) / 10) % 360 + 360) % 360;
 }
+
+/** Where a door or a window goes when it is slid to `at`: along the nearest wall that is long enough, beside the others and at the middle when it comes near. */
+export function slideOpening(room: SpatialRoom, opening: SpatialOpening, at: Point): { side: number; at: number } | undefined {
+  const near = nearestSide(room, at), length = sideLength(room, near.side);
+  if (near.side !== opening.side && length < opening.width + .1) return undefined;
+  const placed = openingPlacement(room, { ...opening, side: near.side, at: Math.abs(near.t - .5) * length < .1 ? .5 : near.t });
+  if (!placed) return undefined;
+  const half = placed.width / 2 / length, taken = (room.openings ?? []).flatMap(other => {
+    const o = other.id !== opening.id && other.side === near.side ? openingPlacement(room, other) : undefined;
+    return o ? [[o.t - o.width / 2 / length - half, o.t + o.width / 2 / length + half] as const] : [];
+  });
+  const free = (t: number) => t >= half - 1e-9 && t <= 1 - half + 1e-9 && taken.every(([from, to]) => t <= from + 1e-9 || t >= to - 1e-9);
+  const best = (free(placed.t) ? [placed.t] : taken.flat().filter(free)).sort((a, b) => Math.abs(a - near.t) - Math.abs(b - near.t))[0];
+  return best === undefined ? undefined : { side: near.side, at: Math.round(best * 1e4) / 1e4 };
+}
+
+/** Where a television or a speaker goes when it is slid to `at`; a television keeps its back to the nearest wall. */
+export function slideMedia(room: Shape, kind: MediaKind, at: Point): Point | undefined {
+  const [width, depth] = MEDIA_SIZES[kind];
+  let p = at;
+  for (let turn = 0; turn < 4; turn++) {
+    const rotation = kind === 'tv' ? mediaRotation(room, p) : 0, next = slide(room, { id: '', kind: 'other', at: p, rotation, width, depth }, p);
+    if (!next) return undefined;
+    p = next;
+    if (kind !== 'tv' || Math.abs(((mediaRotation(room, p) - rotation) % 360 + 540) % 360 - 180) < 1) return p;
+  }
+  return undefined;
+}
+/** Width and depth of what the plan draws for a player. */
+export const MEDIA_SIZES: Record<MediaKind, readonly [number, number]> = { tv: [1.12, .12], speaker: [.28, .28] };
+/** The angle of a television facing the room from its nearest wall, as for a piece of furniture. */
+export function mediaRotation(room: Shape, at: Point): number { const near = nearestSide(room, at), { inward } = wallFrame(room, near.side, near.t); return Math.atan2(-inward[0], inward[1]) * 180 / Math.PI; }

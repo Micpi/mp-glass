@@ -2,13 +2,17 @@ import * as T from 'three';
 import type { Point } from '../../shared/spatial';
 import type { GlassPiece } from './furniture';
 
-/** A piece of furniture known by its id in its room. */
-export type MovablePiece = GlassPiece & { id: string };
-/** Furniture of one room being arranged by hand; the page keeps it inside the walls and saves where it is let go. */
+/** Something of a room that can be moved, known by its id there. `turns`: by the knob of its ring, unless false; `bar`: marked along its wall. */
+export type MovablePiece = Omit<GlassPiece, 'kind'> & { id: string; turns?: boolean; bar?: boolean };
+/** A door, a window or a device: `keys` are the objects of the scene that move together. */
+export type MovableFixture = MovablePiece & { keys: string[] };
+/** Where a piece goes; what stands against a wall turns with it. */
+export interface Place { at: Point; rotation?: number }
+/** Furniture, or the `fixtures` when given, of one room being arranged by hand; the page keeps it inside the walls and saves where it is let go. */
 export interface Arranging {
-  room: string; selected: string;
+  room: string; selected: string; fixtures?: MovableFixture[];
   /** Where it goes when slid to `at`, undefined to stay where it is. */
-  slide(piece: MovablePiece, at: Point): Point | undefined;
+  slide(piece: MovablePiece, at: Point): Place | undefined;
   turn(degrees: number): number;
   select(id: string): void;
   drop(id: string, at: Point, rotation: number): void;
@@ -18,30 +22,34 @@ interface Held { pointer: number; piece: MovablePiece; from: { at: Point; rotati
 /** Moves the chosen piece under the finger or the mouse, and turns it by the knob of its ring. */
 export class FurnitureArranger {
   private held?: Held;
-  private body?: { group: T.Group; piece: MovablePiece };
+  private body?: { objects: T.Object3D[]; piece: MovablePiece };
   private ray = new T.Raycaster();
   constructor(private camera: T.PerspectiveCamera, private canvas: HTMLElement, private render: () => void) {}
   get holding() { return !!this.held; }
-  /** The chosen piece as drawn, apart from the others: a group at its place, with the ring that turns it. */
-  seat(piece: MovablePiece, objects: T.Object3D[], ground: number, color: string): T.Group {
+  /** The mark of the chosen piece at its place, with the ring that turns it. It carries the `objects` drawn for it, or leads the `others` already in the scene. */
+  seat(piece: MovablePiece, objects: T.Object3D[], ground: number, color: string, others: T.Object3D[] = []): T.Group {
     // Drawn again under the finger, it stays where the finger has it.
     const now = this.held?.piece.id === piece.id ? this.held.piece : { ...piece }, group = new T.Group(), ring = this.reach(piece);
     const flat = (geometry: T.BufferGeometry, opacity: number, z = 0) => {
       const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: T.DoubleSide }));
       mesh.rotation.x = -Math.PI / 2; mesh.position.set(0, .015, z); mesh.renderOrder = 3; mesh.raycast = () => undefined; return mesh;
     };
-    group.add(...objects, flat(new T.RingGeometry(ring - .012, ring + .012, 72), .55), flat(new T.CircleGeometry(.13, 28), .95, ring), flat(new T.CircleGeometry(.05, 20), 1, ring));
-    ((group.children.at(-1) as T.Mesh).material as T.MeshBasicMaterial).color.set('#062033');
+    if (objects.length) group.add(...objects);
+    group.add(piece.bar ? flat(new T.PlaneGeometry(piece.width, .14), .9) : flat(new T.RingGeometry(ring - .012, ring + .012, 72), .55));
+    if (piece.turns !== false) {
+      group.add(flat(new T.CircleGeometry(.13, 28), .95, ring), flat(new T.CircleGeometry(.05, 20), 1, ring));
+      ((group.children.at(-1) as T.Mesh).material as T.MeshBasicMaterial).color.set('#062033');
+    }
     group.position.y = ground;
-    this.body = { group, piece: now }; this.place();
+    this.body = { objects: [group, ...others], piece: now }; this.place();
     return group;
   }
   clear() { this.body = undefined; }
   private reach(piece: MovablePiece) { return Math.hypot(piece.width, piece.depth) / 2 + .16; }
   private place() {
     if (!this.body) return;
-    const { group, piece } = this.body;
-    group.position.x = piece.at[0]; group.position.z = piece.at[1]; group.rotation.y = -piece.rotation * Math.PI / 180;
+    const { objects, piece } = this.body;
+    for (const object of objects) { object.position.x = piece.at[0]; object.position.z = piece.at[1]; object.rotation.y = -piece.rotation * Math.PI / 180; }
   }
   private aim(x: number, y: number) {
     const box = this.canvas.getBoundingClientRect();
@@ -55,8 +63,8 @@ export class FurnitureArranger {
   }
   /** The knob of the ring, or the piece under (x, y), a little wider for a finger. */
   find(pieces: readonly MovablePiece[], ground: number, x: number, y: number, touch: boolean): { piece: MovablePiece; height: number; turning: boolean } | undefined {
-    if (this.body) {
-      const { piece, group } = this.body, box = this.canvas.getBoundingClientRect(), knob = new T.Vector3(0, .015, this.reach(piece)).applyMatrix4(group.matrixWorld).project(this.camera);
+    if (this.body && this.body.piece.turns !== false) {
+      const { piece, objects: [mark] } = this.body, box = this.canvas.getBoundingClientRect(), knob = new T.Vector3(0, .015, this.reach(piece)).applyMatrix4(mark!.matrixWorld).project(this.camera);
       if (Math.hypot((knob.x + 1) / 2 * box.width + box.left - x, (1 - knob.y) / 2 * box.height + box.top - y) < (touch ? 26 : 15)) return { piece, height: ground, turning: true };
     }
     const { origin, direction } = this.aim(x, y), margin = touch ? .1 : .02;
@@ -93,10 +101,10 @@ export class FurnitureArranger {
     if (held.turning) {
       const rotation = arranging.turn(Math.atan2(from.at[0] - point[0], point[1] - from.at[1]) * 180 / Math.PI);
       if (rotation === piece.rotation) return;
-      const at = arranging.slide({ ...piece, rotation }, from.at);
-      if (!at) return;
-      piece.rotation = rotation; piece.at = at;
-    } else piece.at = arranging.slide(piece, [from.at[0] + point[0] - grab[0], from.at[1] + point[1] - grab[1]]) ?? piece.at;
+      const place = arranging.slide({ ...piece, rotation }, from.at);
+      if (!place) return;
+      Object.assign(piece, { rotation }, place);
+    } else Object.assign(piece, arranging.slide(piece, [from.at[0] + point[0] - grab[0], from.at[1] + point[1] - grab[1]]));
     this.place(); this.render();
   }
   /** Lets go; a gesture taken away by the system puts the piece back. */

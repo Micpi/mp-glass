@@ -12,8 +12,9 @@ import { HARegistryReader } from '../ha/client';
 import { discoverLaundryUnits, laundryIsRunning, laundryRemaining, type LaundryUnit } from '../../shared/laundry';
 import type { HAState } from '../../shared/models';
 import { available, brightnessPercent, MPCapabilityEngine } from '../../shared/capabilities';
-import { slide, stands, turned } from '../../shared/arrange';
-import { alignRooms, insideRoom, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, stackFloors, wallFrame, wallSegments, type OpeningKind, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
+import { MEDIA_SIZES, mediaRotation, slide, slideMedia, slideOpening, stands, turned } from '../../shared/arrange';
+import type { MovableFixture } from './arrange';
+import { alignRooms, insideRoom, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, stackFloors, wallFrame, wallSegments, type OpeningKind, type SpatialLaundry, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
 import { mpIcon, type MPIconName } from '../icons';
 import { LanguageController, locale, tr, trText } from '../i18n';
 import type { MessageKey } from '../locales';
@@ -115,6 +116,9 @@ export const PLAN_HINT_USES=3;
 const PLAN_HINT_KEY='mp-glass.plan-hint';
 export function planHintUses(){try{const n=Number(localStorage.getItem(PLAN_HINT_KEY)??0);return Number.isFinite(n)&&n>0?n:0;}catch{return 0;}}
 function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHintUses()+1));}catch{/* The hint simply shows again. */}}
+/** What of a room is arranged by hand; each piece is known as `list:id`. */
+export type ArrangedList='furniture'|'openings'|'media'|'laundry';
+export const splitRef=(ref:string)=>{const cut=ref.indexOf(':');return [ref.slice(0,cut) as ArrangedList,ref.slice(cut+1)] as const;};
 export class MPSpatialViewer extends LitElement {
   static properties = { birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false} };
   static styles = css`
@@ -467,8 +471,8 @@ export class MPSpatialViewer extends LitElement {
   private asked = 0;
   /** Studio: while set, the next tap on the plan places a door, a window, a television or a speaker in this room. */
   placing?: {floorId:string;roomId:string;prompt:string;what?:string};
-  /** The Studio arranges the furniture of a room by hand: `selected` is the piece chosen, `name` what it is called. */
-  arranging?: {floorId:string;roomId:string;selected:string;name:string;undo:boolean};
+  /** The Studio, and it alone, arranges a room by hand: its furniture, its doors and windows, or its players and laundry. `selected` is the piece chosen, as `list:id`, `name` what it is called. */
+  arranging?: {what:ArrangedList;floorId:string;roomId:string;selected:string;name:string;turns:boolean;undo:boolean};
   /** Room to bring into view once the plan is drawn. */
   private focusAfter = '';
   /** What the scene draws: its floors and their walls (a change frames the house again), and what stands in its walls and rooms. */
@@ -621,7 +625,7 @@ export class MPSpatialViewer extends LitElement {
       const recoloured=this.scene.setColors({selected:this.palette.selected,room:this.palette.room,house:this.palette.house});
       this.scene.setFlowMotion(!this.calm);
       const styled=this.scene.highlight(this.room?.id??'',new Map(rooms.map(([key,r])=>{const laundry=this.laundryForRoom(r);return [key,(this.hologram?hologramAmbient:roomAmbient)(r,states,mode,this.temperatureUnit,laundry.length?laundry.some(unit=>this.laundryInfo(unit).running):undefined,this.palette)];})),this.stacked?this.opening||this.pointed:'');
-      this.scene.setLaundryMode(mode==='laundry');
+      this.scene.setLaundryMode(mode==='laundry'||this.arranging?.what==='media'&&!!this.arrangedRoom?.laundry?.length);
       const devices=this.placedDevices,held=new Map<string,number>(),look=this.presenceLook;
       const beacons=this.scene.setBeacons(devices.map(d=>{const room=this.roomKey(d.floor,d.room),slot=held.get(room)??0;held.set(room,slot+1);return {key:look.masked?this.maskedKey(d.key):d.key,room,slot,count:devices.filter(o=>o.room===d.room).length,color:look.masked?MASKED_TONE:d.tone,opacity:look.opacity*(d.stale?.5:1)};}),look.motion);
       const fixtures=this.scene.fixtures(...this.fixtureStates(floors));
@@ -633,25 +637,50 @@ export class MPSpatialViewer extends LitElement {
   }
   /** The Studio brings a room into view, as if it had been touched on the plan. */
   showRoom(id:string){this.focusOn(id);}
-  /** The room whose furniture is arranged, while it is on screen. */
+  /** The room arranged, while it is on screen. */
   private get arrangedRoom(){const a=this.placing?undefined:this.arranging;return a&&!this.stacked&&this.currentFloor?.id===a.floorId?this.currentFloor.rooms.find(r=>r.id===a.roomId):undefined;}
-  /** Hands the furniture of the room arranged to the scene, which moves it and gives back where it is let go. */
+  /** Hands what is arranged in the room to the scene, which moves it and gives back where it is let go. */
   private arrangeRoom(){
     const wanted=this.arranging,floor=this.currentFloor,room=this.arrangedRoom;
     this.toggleAttribute('arranging',!!room);
     if(!this.scene)return;
     if(!wanted||!floor||!room){this.scene.arrange();return;}
     const tell=(type:string,detail:object)=>this.dispatchEvent(new CustomEvent(type,{detail:{roomId:room.id,...detail}}));
+    const index=floor.rooms.indexOf(room),ring=wanted.what==='openings'?roomOutline(alignRooms(floor.rooms)[index]!):[];
     this.scene.arrange({room:this.roomKey(floor,room),selected:wanted.selected,turn:degrees=>turned(room,degrees),
-      slide:(piece,at)=>{const {id,kind,width,depth,rotation}=piece,item={id,kind,width,depth,rotation,at:piece.at};return slide(room,item,at)??(stands(room,item)||!insideRoom(room,at)?undefined:at);},
-      select:id=>tell('furniture-select',{id}),drop:(id,at,rotation)=>tell('furniture-drop',{id,at,rotation})});
+      ...(wanted.what==='furniture'?{}:{fixtures:this.movableFixtures(floor,room,wanted.what,ring)}),
+      slide:(piece,to)=>{
+        const [list,id]=splitRef(piece.id);
+        if(list==='openings'){
+          const opening=room.openings?.find(o=>o.id===id),wall=opening&&slideOpening(room,opening,to),shown=wall&&this.sceneOpenings(floor,{...room,openings:[{...opening,...wall}]},ring)[0];
+          if(!shown)return undefined;
+          this.slid=wall;return {at:shown.center,rotation:Math.atan2(shown.tangent[1],shown.tangent[0])*180/Math.PI};
+        }
+        if(list==='media'){const at=slideMedia(room,room.media?.find(m=>m.id===id)?.kind??'speaker',to);return at&&{at,rotation:mediaRotation(room,at)};}
+        const {width,depth,rotation}=piece,item={id,kind:'other' as const,width,depth,rotation,at:piece.at},at=slide(room,item,to)??(stands(room,item)||!insideRoom(room,to)?undefined:to);
+        return at&&{at};
+      },
+      select:id=>tell('furniture-select',{id}),drop:(id,at,rotation)=>tell('furniture-drop',{id,at,rotation,wall:this.slid})});
+  }
+  /** Where on its wall the door or the window being slid now is. */
+  private slid?:{side:number;at:number};
+  /** The doors and windows of a room, or its players and laundry, as they can be moved; stacked machines go together. */
+  private movableFixtures(floor:SpatialFloor,room:SpatialRoom,what:ArrangedList,ring:Point[]):MovableFixture[]{
+    if(what==='openings')return (room.openings??[]).flatMap(opening=>this.sceneOpenings(floor,{...room,openings:[opening]},ring).map(o=>({id:`openings:${opening.id}`,keys:[o.key],at:o.center,rotation:Math.atan2(o.tangent[1],o.tangent[0])*180/Math.PI,elevation:o.sill,width:o.width,depth:.2,height:o.height,turns:false,bar:true})));
+    const media=(room.media??[]).map(item=>{const [width,depth]=MEDIA_SIZES[item.kind];return {id:`media:${item.id}`,keys:[this.mediaKey(floor,room,item.id)],at:item.at,rotation:mediaRotation(room,item.at),elevation:0,width,depth,height:item.kind==='tv'?1.45:.95,turns:false};});
+    const machines=room.laundry??[],under=(item:SpatialLaundry)=>{let base=item;for(let i=0;i<machines.length;i++)base=machines.find(m=>m.id===base.stackedOn)??base;return base;};
+    return [...media,...machines.filter(item=>under(item)===item).map(item=>{
+      const pile=machines.filter(m=>under(m)===item).sort((a,b)=>Number(b===item)-Number(a===item)),{elevation}=laundryPlacement(room,item);
+      return {id:`laundry:${item.id}`,keys:pile.map(m=>`${this.roomKey(floor,room)}|laundry|placed:${m.id}`),at:item.at,rotation:-(item.rotation??0),elevation,width:item.width??.6,depth:item.depth??.65,height:Math.max(...pile.map(m=>laundryPlacement(room,m).elevation+(m.height??.85)))-elevation};
+    })];
   }
   /** What can be done with the piece chosen, over the plan. */
   private arrangeBar(){
     const a=this.arranging;if(!a||!this.arrangedRoom)return nothing;
     const act=(what:string)=>this.dispatchEvent(new CustomEvent('furniture-act',{detail:{what}}));
-    return html`<div class="picking arrange glass" role="toolbar" aria-label=${tr('Ranger les meubles')}><span role="status">${a.selected?a.name:tr('Glissez un meuble pour le déplacer')}</span>
-      ${a.selected?html`<button aria-label=${tr('Tourner {name}',{name:a.name})} title=${tr('Tourner d’un quart de tour · ou glissez le point de l’anneau')} @click=${()=>act('turn')}>${tr('Tourner')}</button><button aria-label=${tr('Retirer {name}',{name:a.name})} @click=${()=>act('remove')}>${tr('Retirer')}</button>`:nothing}
+    return html`<div class="picking arrange glass" role="toolbar" aria-label=${tr(a.what==='furniture'?'Ranger les meubles':'Déplacer au doigt')}><span role="status">${a.selected?a.name:tr(a.what==='furniture'?'Glissez un meuble pour le déplacer':a.what==='openings'?'Glissez une porte ou une fenêtre le long des murs':'Glissez un appareil pour le déplacer')}</span>
+      ${a.selected&&a.turns?html`<button aria-label=${tr('Tourner {name}',{name:a.name})} title=${tr('Tourner d’un quart de tour · ou glissez le point de l’anneau')} @click=${()=>act('turn')}>${tr('Tourner')}</button>`:nothing}
+      ${a.selected?html`<button aria-label=${tr('Retirer {name}',{name:a.name})} @click=${()=>act('remove')}>${tr('Retirer')}</button>`:nothing}
       ${a.undo?html`<button @click=${()=>act('undo')}>${tr('Annuler#undo')}</button>`:nothing}</div>`;
   }
   private arrive(){
@@ -680,7 +709,7 @@ export class MPSpatialViewer extends LitElement {
       const openings=floor.rooms.flatMap((room,i)=>this.sceneOpenings(floor,room,roomOutline(aligned[i]!)));
       const media=floor.rooms.flatMap(room=>this.sceneMedia(floor,room));
       const laundry=floor.rooms.flatMap(room=>this.sceneLaundry(floor,room));
-      const furniture=floor.rooms.flatMap(room=>(room.furniture??[]).map(({id,kind,at,rotation=0,elevation=0,...size})=>({id,room:this.roomKey(floor,room),kind,at,rotation,elevation,width:size.width??FURNITURE_SIZES[kind].width,depth:size.depth??FURNITURE_SIZES[kind].depth,height:size.height??FURNITURE_SIZES[kind].height})));
+      const furniture=floor.rooms.flatMap(room=>(room.furniture??[]).map(({id,kind,at,rotation=0,elevation=0,...size})=>({id:`furniture:${id}`,room:this.roomKey(floor,room),kind,at,rotation,elevation,width:size.width??FURNITURE_SIZES[kind].width,depth:size.depth??FURNITURE_SIZES[kind].depth,height:size.height??FURNITURE_SIZES[kind].height})));
       return {floor:{...floor,rooms:drawn},segments:wallSegments(rooms),openings,media,laundry,furniture};
     };
     if(!this.scene||!this.currentFloor) return;

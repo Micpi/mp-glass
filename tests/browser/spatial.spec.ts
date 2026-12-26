@@ -1729,13 +1729,13 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   // A window goes on the longest wall, in its middle, as wide as usual; the plan then waits for the wall it is on.
   await openings.getByRole('button',{name:'Fenêtre',exact:true}).click();
   expect((await living()).openings).toEqual([{id:expect.stringMatching(/^opening-/),kind:'window',side:0,at:.5,width:1.2}]);
-  await expect(viewer.locator('.picking')).toHaveText(/Touchez sur le plan le mur de « Salon » qui reçoit « Fenêtre »/);
+  await expect(viewer.locator('.picking:not(.arrange)')).toHaveText(/Touchez sur le plan le mur de « Salon » qui reçoit « Fenêtre »/);
   await expect(openings.getByRole('button',{name:'Touchez le plan…'})).toHaveAttribute('aria-pressed','true');
   await viewer.screenshot({path:'artifacts/spatial-studio-placing.png'});
   // Touched beside the right wall, 1.2 m down it.
   await viewer.evaluate(v=>v.dispatchEvent(new CustomEvent('plan-pick',{detail:{floorId:'ground',roomId:'living',point:[5.04,1.2],room:''}})));
   expect((await living()).openings![0]).toMatchObject({side:1,at:.3});
-  await expect(viewer.locator('.picking')).toHaveCount(0);
+  await expect(viewer.locator('.picking:not(.arrange)')).toHaveCount(0);
   const wall=openings.getByRole('combobox',{name:'Mur de Fenêtre'});
   await expect(wall).toHaveValue('1');await expect(wall.locator('option:checked')).toHaveText('Mur 2 · à droite · 4 m');
   await expect(wall.locator('option').first()).toHaveText('Mur 1 · en haut · 5 m');
@@ -1750,7 +1750,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   await media.getByRole('button',{name:'Enceinte',exact:true}).click();
   const added=(await living()).media![0]!;
   expect(added).toMatchObject({kind:'speaker',at:[2.5,2]});expect(added.entityId).toBeUndefined();
-  await expect(viewer.locator('.picking')).toHaveText(/l’endroit de « Salon » où placer « Enceinte »/);
+  await expect(viewer.locator('.picking:not(.arrange)')).toHaveText(/l’endroit de « Salon » où placer « Enceinte »/);
   await page.waitForTimeout(700);  // The camera flies to the room.
   const tap=await viewer.evaluate(v=>{
     const root=v.shadowRoot!,canvas=root.querySelector('canvas')!,r=canvas.getBoundingClientRect();
@@ -1758,7 +1758,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   });
   if(!tap)throw Error('room hidden by labels');
   await page.mouse.click(tap.x,tap.y);
-  await expect(viewer.locator('.picking')).toHaveCount(0);
+  await expect(viewer.locator('.picking:not(.arrange)')).toHaveCount(0);
   const placed=(await living()).media![0]!;
   expect(placed.at).not.toEqual([2.5,2]);
   for(const [value,max] of [[placed.at[0],5],[placed.at[1],4]] as const){expect(value).toBeGreaterThan(-.3);expect(value).toBeLessThan(max+.3);}
@@ -1766,9 +1766,9 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   await media.getByRole('combobox',{name:'Lecteur de Enceinte'}).selectOption('media_player.cuisine');
   await media.getByRole('combobox',{name:'Type de Enceinte'}).selectOption('tv');
   await media.getByRole('button',{name:'Placer sur le plan'}).click();
-  await expect(viewer.locator('.picking')).toBeVisible();
+  await expect(viewer.locator('.picking:not(.arrange)')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(viewer.locator('.picking')).toHaveCount(0);
+  await expect(viewer.locator('.picking:not(.arrange)')).toHaveCount(0);
   expect((await living()).media).toEqual([{id:added.id,kind:'tv',at:placed.at,entityId:'media_player.cuisine'}]);
   await editor.screenshot({path:'artifacts/spatial-studio-fixtures.png'});
   // A corner added keeps it on its wall; the corner it stands by removed, the wall it was on is gone and so is it.

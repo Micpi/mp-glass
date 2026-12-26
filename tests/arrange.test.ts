@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { slide, stands, turned } from '../shared/arrange';
-import type { Point, SpatialFurniture } from '../shared/spatial';
+import { mediaRotation, slide, slideMedia, slideOpening, stands, turned } from '../shared/arrange';
+import type { Point, SpatialFurniture, SpatialOpening, SpatialRoom } from '../shared/spatial';
 
 const room = { polygon: [[0, 0], [5, 0], [5, 4], [0, 4]] as Point[] }, sofa: SpatialFurniture = { id: 's', kind: 'sofa', at: [2.5, 2], width: 2, depth: 1 };
 describe('furniture moved by hand', () => {
@@ -19,5 +19,19 @@ describe('furniture moved by hand', () => {
   it('turns by steps of 15° counted from the walls', () => {
     expect(turned(room, 52)).toBe(45); expect(turned(room, -92)).toBe(270); expect(turned(room, 359)).toBe(0);
     const c = Math.cos(Math.PI / 18), s = Math.sin(Math.PI / 18); expect(turned({ polygon: room.polygon.map(([x, y]): Point => [x * c - y * s, x * s + y * c]) }, 101)).toBe(100);
+  });
+});
+
+describe('doors, windows and players moved by hand', () => {
+  const door: SpatialOpening = { id: 'd', kind: 'door', side: 0, at: .5, width: 1 }, window: SpatialOpening = { id: 'w', kind: 'window', side: 0, at: .8, width: 1 };
+  const house = { id: 'r', name: 'R', polygon: room.polygon, openings: [door, window] } as unknown as SpatialRoom;
+  it('slides a door along its wall and onto the next one', () => { expect(slideOpening(house, door, [1, .4])).toEqual({ side: 0, at: .2 }); expect(slideOpening(house, door, [-1, 3])).toEqual({ side: 3, at: .25 }); });
+  it('keeps it whole on the wall, and centred when near the middle', () => { expect(slideOpening(house, door, [.1, -.3])).toEqual({ side: 0, at: .1 }); expect(slideOpening(house, door, [2.44, 0])).toEqual({ side: 0, at: .5 }); });
+  it('stops beside another opening instead of covering it', () => { expect(slideOpening(house, door, [3.6, 0])).toEqual({ side: 0, at: .6 }); expect(slideOpening(house, door, [4.4, 0])).toEqual({ side: 0, at: .6 }); });
+  it('does not go to a wall too short for it', () => { expect(slideOpening({ ...house, polygon: [[0, 0], [5, 0], [5, .8], [0, .8]] }, door, [4.99, .4])).toBeUndefined(); });
+  it('stands a television flush with its wall, facing the room, and keeps a speaker inside', () => {
+    const at = slideMedia(room, 'tv', [5.6, 2])!; expect(at).toEqual([4.89, 2]); expect(Math.round(mediaRotation(room, at))).toBe(90);
+    expect(slideMedia(room, 'speaker', [9, 9])).toEqual([4.81, 3.81]);
+    for (let x = -1; x <= 6; x += .29) for (let y = -1; y <= 5; y += .31) { const p = slideMedia(room, 'tv', [x, y]); if (p) expect(stands(room, { id: '', kind: 'other', at: p, rotation: mediaRotation(room, p), width: 1.12, depth: .12 }), x + ' ' + y).toBe(true); }
   });
 });

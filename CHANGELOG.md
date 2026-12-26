@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.88.0 — Portes, fenêtres et appareils se déplacent au doigt
+
+- **Tout se fait depuis le Studio.** Les onglets « Ouvertures » et « Médias et buanderie » d’une pièce permettent de déplacer leurs éléments sur le plan, comme les meubles. Le tableau de bord montre le résultat, sans jamais rien laisser déplacer.
+- **Portes et fenêtres le long des murs.** Elles glissent d’un mur à l’autre avec leurs volets et rideaux, se centrent près du milieu et s’arrêtent à côté des autres ouvertures. Un mur trop court les refuse.
+- **Télés et enceintes.** Elles restent dans la pièce et se collent au mur proche ; un téléviseur tourne le dos à ce mur.
+- **Machines de la buanderie.** Elles se déplacent et se tournent avec leur anneau ; un sèche-linge posé sur un lave-linge le suit.
+- **Annuler plus précis.** « Annuler » remet seulement l’élément déplacé ou retiré, sans effacer un nom ou un réglage changé entre-temps.
+- **Limites.** Le passage dans le mur suit la porte ou la fenêtre au moment où elle est lâchée. Une ouverture reste dans sa pièce : pour la changer de pièce, il faut la recréer. Rien n’est gardé tant que le Studio n’est pas enregistré.
+- **Validation.** Déplacement d’une fenêtre, d’un téléviseur et d’un lave-linge à la souris dans le Studio, rotation, retrait, annulation, et contrôle que le tableau de bord ne propose rien à déplacer.
+
 ## 0.87.0 — Les meubles se déplacent au doigt
 
 - **Glisser un meuble sur le plan.** Dans le Studio, onglet « Mobilier » d’une pièce, un meuble se prend au doigt ou à la souris et suit le geste. La maison ne tourne pas pendant ce temps ; à côté des meubles, elle se manipule comme avant.

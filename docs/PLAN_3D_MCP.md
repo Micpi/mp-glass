@@ -1,11 +1,13 @@
-# Construire le plan 3D avec Claude
+# Régler MP Nexus avec Claude
 
-Vous donnez un plan de maison à Claude (DWG, DXF, PDF, JPEG, PNG ou WebP). Claude en tire les pièces, les portes, les fenêtres et les meubles, vous montre un aperçu, puis l’enregistre dans Home Assistant **après votre accord**.
+Claude peut construire votre plan 3D à partir d’un plan de maison (DWG, DXF, PDF, JPEG, PNG ou WebP), le corriger, le meubler, et changer les autres réglages de MP Nexus.
+
+Il ne touche jamais directement à votre maison : il envoie une **proposition**, que vous acceptez ou refusez dans le Studio.
 
 ## Ce qu’il faut
 
 - [Claude Desktop](https://claude.ai/download) sous Windows, ou Claude Code sur tout système avec Node.js 20 ou plus.
-- MP Nexus installé dans Home Assistant. Le mobilier demande la version 0.72.0 ou plus récente.
+- MP Nexus installé dans Home Assistant. Les propositions demandent la version **0.94.0** ou plus récente, et la version correspondante de l’extension.
 - Un compte **administrateur** de Home Assistant.
 
 ## 1. Créer le jeton
@@ -45,7 +47,35 @@ Lancez `configurer` une fois par maison. Les réglages sont dans `.mp-nexus/mais
 
 Claude ouvre le plan, cale l’échelle, pose les pièces et vous questionne sur ce qui n’est pas sûr. Pour aller vite, préparez **une mesure réelle** (la longueur d’un mur, par exemple) et les noms des pièces.
 
-Avant d’enregistrer, vous voyez le plan à plat et en volume, ce qui change, ce qui sera perdu et les doutes restants. Rien n’est écrit sans votre oui. Une copie du projet est faite avant chaque enregistrement ; pour revenir en arrière, dites : « Remets le plan d’avant ».
+Sans aucun plan sous la main, partez de la maison telle qu’elle est :
+
+> Meuble les chambres de l’étage, et tourne le canapé du salon vers la baie.
+
+> Donne à Nexus une ambiance plus chaude, et masque l’horloge.
+
+### Accepter ou refuser
+
+Quand Claude a fini, une notification s’affiche dans Home Assistant et le Studio signale la proposition. Ouvrez **Studio → Maison → Propositions** :
+
+- **Maintenant** et **Avec ce changement** montrent votre maison avant et après.
+- S’il y a plusieurs parties (un niveau, l’apparence…), décochez celles dont vous ne voulez pas.
+- **Accepter** enregistre. **Refuser** ne change rien ; vous pouvez laisser un mot, que Claude lira.
+- **Revenir à avant** annule une proposition acceptée, sans toucher à ce que vous avez changé depuis.
+
+### Ce que Claude peut régler
+
+| Partie | Réglages |
+| --- | --- |
+| Plan 3D | Niveaux, pièces, murs, portes, fenêtres, meubles, écrans, enceintes, linge, sauna, plusieurs maisons sur un terrain |
+| Apparence | Ambiances, couleurs, photos de la bibliothèque, verre, textes, éléments affichés |
+| Maison | Nom, menu, interface, noms et pièces des équipements |
+| Écrans et personnes | Écrans réglés à part, présence sur le plan |
+
+Les scènes, les invités et la voix se règlent encore dans le Studio. Une photo personnelle s’importe aussi depuis le Studio.
+
+### Avec une version plus ancienne de MP Nexus
+
+Avant la 0.94.0, il n’y a pas de proposition dans le Studio : Claude vous montre le plan et ce qui change, puis l’enregistre après votre oui. Une copie du projet est faite avant ; pour revenir en arrière, dites : « Remets le plan d’avant ».
 
 ## Selon le format
 
@@ -80,10 +110,11 @@ Sans aucun des trois, enregistrez le dessin en **DXF** depuis votre logiciel de 
 - Le sens d’un meuble est déduit du mur le plus proche quand le dessin ne le dit pas.
 - La hauteur sous plafond ne se lit pas sur un plan : elle est supposée à 2,50 m et signalée.
 - L’extension toute prête existe pour Windows. Sur Mac et Linux, passez par Claude Code.
-- Essayé sur la maison d’exemple de `mcp/exemples` dans les cinq formats et sur une maison de démonstration. Pas encore validé sur une maison réelle.
+- Essayé sur la maison d’exemple de `mcp/exemples` dans les cinq formats et sur une maison de démonstration. Les propositions ont été essayées sur une maison de démonstration. Pas encore validé sur une maison réelle.
 
 ## En cas de problème
 
 - **« refuse le jeton »** : le jeton a été supprimé ou mal copié ; créez-en un nouveau.
 - **« intégration mp_glass absente »** : installez MP Nexus dans Home Assistant.
+- **La proposition n’apparaît pas** : vérifiez que MP Nexus est en 0.94.0 ou plus, que Home Assistant a redémarré, et que votre compte est administrateur.
 - **Il manque des pièces** : dites à Claude quels calques ou quels traits sont les murs, ou de tracer la pièce à la main.

@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import type { HAArea, HADevice, HAEntity, HAFloor } from '../../shared/models';
+import type { HAArea, HADevice, HAEntity, HAFloor, HAState } from '../../shared/models';
 import type { SpatialPlan } from '../../shared/spatial';
 import { dossierDonnees, ecrire, simple } from './brouillon';
 import { Refus } from './erreurs';
@@ -44,8 +44,10 @@ export async function ajouterMaison(value: Maison) {
 }
 const ERREURS: Record<string, string> = {
   not_loaded: 'MP Nexus est installé mais pas démarré dans Home Assistant.', unknown_command: 'MP Nexus n’est pas installé sur cette maison (intégration mp_glass absente).', unauthorized: 'Le jeton n’appartient pas à un administrateur de Home Assistant.',
-  conflict: 'Le projet a été modifié dans Home Assistant entre-temps : rien n’a été enregistré. Relancez la préparation.', invalid_project: 'Home Assistant a refusé ce plan : rien n’a été enregistré.',
+  conflict: 'Le projet a été modifié dans Home Assistant entre-temps : rien n’a été enregistré. Relancez la préparation.', invalid_project: 'Home Assistant a refusé ce projet : rien n’a été enregistré.',
+  unknown_proposal: 'Cette proposition n’existe plus dans la maison.', already_decided: 'Cette proposition a déjà été acceptée ou refusée dans le Studio.', nothing_changed: 'Rien ne changerait dans la maison : aucune proposition n’a été envoyée.', no_title: 'Donnez un titre à la proposition.', too_many_proposals: 'Trop de propositions attendent déjà dans le Studio : la personne doit d’abord décider, ou retirez-en une.',
 };
+export interface Proposition { id: string; title: string; message?: string; author: string; created: number; decided?: number; status: string; note?: string }
 export class Liaison {
   private suivant = 1; private attente = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
   private constructor(private socket: WebSocket, private origine: string, private jeton: string) {
@@ -83,6 +85,13 @@ export class Liaison {
   }
   projet = () => this.demander<Fiche>('mp_glass/project/get');
   enregistrer = (revision: number, project: Projet) => this.demander<{ revision: number; project: Projet }>('mp_glass/project/save', { revision, project });
+  proposer = (data: { revision: number; project: Projet; title: string; message: string; author: string; replaces?: string }) => this.demander<{ id: string }>('mp_glass/proposals/create', data);
+  propositions = () => this.demander<{ proposals: Proposition[] }>('mp_glass/proposals/list');
+  etats = () => this.demander<HAState[]>('get_states');
+  /** Renvoie les images de fond qui ne sont plus dans la maison. */
+  async remettreFonds(project: Projet, images: Sauvegarde['fonds']) {
+    for (const floor of project.spatial?.floors ?? []) { const image = floor.backdrop && images[floor.backdrop.id]; if (image && floor.backdrop && !await this.fond(floor.backdrop.id)) floor.backdrop.id = await this.envoyerFond(Buffer.from(image.base64, 'base64'), image.type); }
+  }
   async registres() {
     const [areas, floors, devices, entities] = await Promise.all([this.demander<HAArea[]>('config/area_registry/list'), this.demander<HAFloor[]>('config/floor_registry/list').catch(() => [] as HAFloor[]), this.demander<HADevice[]>('config/device_registry/list'), this.demander<HAEntity[]>('config/entity_registry/list')]);
     return { areas, floors, devices, entities };

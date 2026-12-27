@@ -1,10 +1,10 @@
 {
   "manifest_version": "0.3",
   "name": "mp-nexus-plan-3d",
-  "display_name": "MP Nexus – plan 3D",
+  "display_name": "MP Nexus",
   "version": "0.0.0",
-  "description": "Construit le plan 3D MP Nexus d’une maison à partir d’un plan DWG, DXF, PDF ou d’une image, et l’enregistre dans Home Assistant après votre accord.",
-  "long_description": "Donnez un plan à Claude : il en tire les pièces, les portes, les fenêtres et les meubles, signale ce qui n’est pas sûr, montre un aperçu, puis enregistre le plan dans Home Assistant après votre accord et une sauvegarde automatique.",
+  "description": "Règle votre maison MP Nexus avec vous : plan 3D, pièces, meubles, équipements, apparence, écrans. Vous acceptez ou refusez chaque changement dans le Studio.",
+  "long_description": "Dites à Claude ce que vous voulez changer, ou donnez-lui un plan DWG, DXF, PDF ou une image : il prépare le plan 3D et les réglages, signale ce qui n’est pas sûr, puis vous envoie une proposition. Vous voyez l’avant et l’après dans MP Nexus Studio et vous acceptez, refusez ou revenez en arrière.",
   "author": { "name": "Micpi" },
   "license": "MIT",
   "server": { "type": "node", "entry_point": "serveur.mjs", "mcp_config": { "command": "node", "args": ["${__dirname}/serveur.mjs"], "env": { "MP_NEXUS_ADRESSE": "${user_config.adresse}", "MP_NEXUS_JETON": "${user_config.jeton}", "MP_NEXUS_NOM": "${user_config.nom}", "MP_NEXUS_PLANS": "${user_config.plans}" } } },

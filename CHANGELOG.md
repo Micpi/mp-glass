@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.94.0 — Claude propose, vous décidez
+
+- **Claude peut régler Nexus.** On lui demande « Meuble le salon » ou « Donne à Nexus une ambiance plus chaude », et il prépare le changement. Il ne touche jamais directement à la maison : il envoie une proposition.
+- **Une page Propositions dans le Studio.** On y voit la maison « Maintenant » et « Avec ce changement », et la liste de ce qui change en quelques mots. S’il y a plusieurs parties, on garde seulement celles qui plaisent.
+- **Accepter, refuser, revenir à avant.** Rien n’est enregistré sans accord. Un refus peut porter un petit mot, que Claude lira. Une proposition acceptée s’annule plus tard, sans toucher à ce qui a été changé depuis.
+- **Rien ne s’écrase en silence.** Les réglages en cours sont enregistrés à part avant d’accepter. Si la maison a changé ailleurs entre-temps, le Studio le signale et demande de regarder à nouveau.
+- **Une notification** dans Home Assistant prévient qu’une proposition attend, sans en dire le contenu. Seuls les administrateurs peuvent la lire et répondre.
+- **Tout le plan 3D.** Claude peut maintenant partir de la maison telle qu’elle est, sans plan à fournir : tirer le coin d’une pièce, proposer des meubles, régler l’épaisseur et les capteurs d’une ouverture, tourner un écran, placer plusieurs maisons sur un terrain, choisir les appareils d’une pièce.
+- **Les autres réglages.** Nom, menu, interface, apparence, écrans, présence, noms et pièces des équipements.
+- **À faire de votre côté.** Installer la nouvelle extension `mp-nexus-plan-3d-windows.mcpb` dans Claude Desktop : l’ancienne ne connaît pas les propositions.
+- **Limites.** Les scènes, les invités et la voix se règlent encore dans le Studio, tout comme l’ajout d’une photo personnelle. La liaison avec ChatGPT viendra plus tard. Essayé sur une maison de démonstration, pas encore sur une vraie maison.
+- **Validation.** Essais de bout en bout : l’outil propose, la maison ne change pas, l’accord l’enregistre, le retour l’annule. Page essayée au doigt sur téléphone et tablette, et regardée de 320 à 3440 px de large.
+
 ## 0.93.0 — Le plan 3D se règle en le touchant
 
 - **La maison en grand, les réglages à côté.** Dans le Studio, la page Plan 3D montre la vraie maison sur toute la hauteur. On touche une pièce, un mur, une porte ou un meuble, et ses réglages s’ouvrent à droite. Sur téléphone, le plan reste visible en haut et les réglages défilent dessous.

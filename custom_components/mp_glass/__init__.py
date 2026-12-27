@@ -11,11 +11,12 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, VERSION
 from .frontend import async_register_module, async_register_studio, async_unregister_module, async_unregister_studio
-from .project import ProjectRepository, RevisionConflict, ScreenUpdates, default_project, load_validator, migrate_project
+from .project import ProjectRepository, RevisionConflict, ScreenUpdates, default_project, load_validator, migrate_project, validate_project
 from .backdrop import prune, referenced, remove_all
 from .guests import async_setup_guests, async_unload_guests
 from .kiosk import async_setup_kiosk
 from .spatial import KEY as SPATIAL_KEY, SpatialBackdropImageView, SpatialBackdropView, SpatialRuntime, SpatialUploadView, backdrop_folder, websocket_cancel, websocket_info, websocket_job, websocket_normalize
+from .proposals import COMMANDS as PROPOSAL_COMMANDS, async_setup_proposals, async_unload_proposals, kept_projects
 from .music import COMMANDS as MUSIC_COMMANDS, KEY as MUSIC_KEY, MusicArtworkView, MusicAssistantRuntime
 from .music_engine import COMMANDS as ENGINE_COMMANDS
 from .assistant import COMMANDS as ASSISTANT_COMMANDS, async_setup_wake, async_unload_wake
@@ -63,7 +64,7 @@ async def async_setup_entry(hass, entry):
         websocket_api.async_register_command(hass, websocket_cancel)
         websocket_api.async_register_command(hass, websocket_normalize)
         websocket_api.async_register_command(hass, websocket_info)
-        for command in (*MUSIC_COMMANDS, *ENGINE_COMMANDS, *WALLPAPER_COMMANDS, *ASSISTANT_COMMANDS, *TIMER_COMMANDS, *FACT_COMMANDS, *VOICE_COMMANDS):
+        for command in (*MUSIC_COMMANDS, *ENGINE_COMMANDS, *WALLPAPER_COMMANDS, *ASSISTANT_COMMANDS, *TIMER_COMMANDS, *FACT_COMMANDS, *VOICE_COMMANDS, *PROPOSAL_COMMANDS):
             websocket_api.async_register_command(hass, command)
         hass.http.register_view(SpatialUploadView())
         hass.http.register_view(SpatialBackdropView())
@@ -72,6 +73,7 @@ async def async_setup_entry(hass, entry):
         for view in WALLPAPER_VIEWS:
             hass.http.register_view(view())
         hass.data["mp_glass_ws_registered"] = True
+    await async_setup_proposals(hass, hass.data[DOMAIN], lambda value: validate_project(validator, value), lambda saved: async_clean_plans(hass, saved))
     await async_setup_guests(hass)
     await async_setup_scenes(hass)
     await async_setup_wake(hass)
@@ -102,6 +104,7 @@ async def async_unload_entry(hass, entry):
     # The strategy module stays for the reload that usually follows; the dashboard waits for the entry meanwhile.
     async_unregister_studio(hass)
     async_unload_guests(hass)
+    async_unload_proposals(hass)
     hass.data[SCREEN_UPDATES].unload()
     hass.data.pop(DOMAIN, None)
     return True
@@ -111,6 +114,15 @@ async def async_remove_entry(hass, entry):
     async_unregister_module(hass)
     await hass.async_add_executor_job(remove_all, backdrop_folder(hass))
     await hass.async_add_executor_job(remove_all, wallpaper_folder(hass))
+
+
+async def async_clean_plans(hass, record):
+    """Plans no saved level shows any more are removed from the storage; those of a proposal, or of what it can bring back, stay."""
+    keep = set().union(*(referenced(project) for project in (record["project"], *kept_projects(hass))))
+    try:
+        await hass.async_add_executor_job(prune, backdrop_folder(hass), keep)
+    except OSError as err:
+        _LOGGER.warning("MP Nexus could not remove unused plans: %s", err)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "mp_glass/screens/subscribe"})
@@ -167,8 +179,4 @@ async def websocket_save(hass, connection, msg):
         connection.send_error(msg["id"], "conflict", "Reload before saving")
         return
     connection.send_result(msg["id"], record)
-    # Plans no saved level shows any more are removed from the storage.
-    try:
-        await hass.async_add_executor_job(prune, backdrop_folder(hass), referenced(record["project"]))
-    except OSError as err:
-        _LOGGER.warning("MP Nexus could not remove unused plans: %s", err)
+    await async_clean_plans(hass, record)

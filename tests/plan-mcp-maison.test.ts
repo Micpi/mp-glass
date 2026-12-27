@@ -27,7 +27,7 @@ async function brancher(elicitation?: (message: string) => boolean) {
 describe.skipIf(!python)('du plan à Home Assistant', () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mp-plan-')); const seed = join(dir, 'maison.json');
-    await writeFile(seed, JSON.stringify({ token: JETON, version: '99.0.0', spatial: examplePlan(), areas: [['salon', 'Salon'], ['cuisine', 'Cuisine'], ['chambre', 'Chambre'], ['entree', 'Entrée'], ['sdb', 'Salle de bain'], ['garage', 'Garage']].map(([area_id, name]) => ({ area_id, name })), entities: [{ entity_id: 'light.salon', area_id: 'salon', name: 'Plafonnier' }] }));
+    await writeFile(seed, JSON.stringify({ token: JETON, version: '0.93.0', spatial: examplePlan(), areas: [['salon', 'Salon'], ['cuisine', 'Cuisine'], ['chambre', 'Chambre'], ['entree', 'Entrée'], ['sdb', 'Salle de bain'], ['garage', 'Garage']].map(([area_id, name]) => ({ area_id, name })), entities: [{ entity_id: 'light.salon', area_id: 'salon', name: 'Plafonnier' }] }));
     ha = spawn(python![0]!, [...python!.slice(1), 'tests/fixtures/faux_ha.py', seed, join(dir, 'images')], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
     port = await new Promise((resolve, reject) => { ha.stdout!.once('data', d => resolve(String(d).trim())); ha.once('exit', code => reject(new Error(`faux HA arrêté : ${code}`))); });
     Object.assign(process.env, { MP_NEXUS_DOSSIER: join(dir, 'donnees'), MP_NEXUS_ADRESSE: maison().adresse, MP_NEXUS_JETON: JETON, MP_NEXUS_NOM: 'Démo', MP_NEXUS_PLANS: join(process.cwd(), 'mcp', 'exemples') });
@@ -70,6 +70,7 @@ describe.skipIf(!python)('du plan à Home Assistant', () => {
 
   it('refuse d’écrire si la maison ou le brouillon a changé, ou si la personne dit non', async () => {
     const id = (await appel('creer_brouillon', { nom: 'Refus', depuis_maison: 'Démo' })).json.brouillon as string, preparer = async (c = client) => (await appel('preparer_enregistrement', { brouillon: id }, c)).json.code as string;
+    expect((await appel('preparer_enregistrement', { brouillon: id })).texte).toMatch(/rien à changer/); await appel('modifier_pieces', { brouillon: id, niveau: 'ground', repere: 'metres', pieces: [{ id: 'office', nom: 'Bibliothèque' }] });
     let code = await preparer(); await appel('modifier_pieces', { brouillon: id, niveau: 'ground', repere: 'metres', pieces: [{ id: 'office', nom: 'Atelier' }] }); expect((await appel('enregistrer', { code })).texte).toMatch(/brouillon a changé/);
     code = await preparer(); const fiche = await projet(), autre = { ...fiche.project, project: { name: 'Changé ailleurs' } } as Projet; await avec(maison(), l => l.enregistrer(fiche.revision, autre)); expect((await appel('enregistrer', { code })).texte).toMatch(/modifié dans Home Assistant/);
     const questions: string[] = [], prudent = await brancher(m => { questions.push(m); return false; }), before = await projet(); expect((await appel('enregistrer', { code: await preparer(prudent) }, prudent)).texte).toMatch(/pas donné son accord/); expect(questions[0]).toMatch(/Démo/); expect(await projet()).toEqual(before); await prudent.close();

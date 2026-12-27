@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Hass } from '../../frontend/ha/client';
 import type { ProjectConfig } from '../../shared/models';
 
-declare global { interface Window { studioTest: { saved: ProjectConfig[]; conflict?: ProjectConfig } } }
+declare global { interface Window { studioTest: { saved: ProjectConfig[]; conflict?: ProjectConfig; project?: () => ProjectConfig; propose?: (title: string, edit: (p: ProjectConfig) => void, message?: string) => void; answers?: Record<string, unknown>[] } } }
 interface StudioOptions { deployed?: boolean; project?: Partial<ProjectConfig>; admin?: boolean; user?: string; query?: string }
 
 /** The whole Studio over the demonstration house: a plan, its equipment, three tracked devices and one occupant. */
@@ -15,9 +15,14 @@ export async function openStudio(page: Page, { project = {}, admin = true, user 
     const snapshot = home(3), demo = (window as unknown as { demo: { hass: Hass } }).demo.hass;
     const states = { ...snapshot.states, ...demo.states };
     let revision = 0, project: ProjectConfig = { ...defaultProject('Maison test'), spatial: examplePlan(), interface: { version: 2 }, ...patch };
-    const session: Window['studioTest'] = window.studioTest = { saved: [] };
+    const session: Window['studioTest'] = window.studioTest = { saved: [], answers: [], project: () => structuredClone(project) };
+    // What the integration keeps of the proposals: tests/test_proposals.py holds the real one.
+    type Kept = { id: string; title: string; message?: string; author: string; created: number; status: string; base?: ProjectConfig; project?: ProjectConfig };
+    const proposals: Kept[] = []; let send: ((event: { proposals: unknown[] }) => void) | undefined;
+    const summaries = () => proposals.map(p => { const s = { ...p, reversible: p.status === 'accepted' }; delete s.base; delete s.project; return s; }).reverse(), tell = () => send?.({ proposals: summaries() });
+    session.propose = (title, edit, message) => { const next = structuredClone(project); edit(next); proposals.push({ id: String(proposals.length + 1).padStart(32, '0'), title, message, author: 'Claude', created: 1798380000, status: 'waiting', base: structuredClone(project), project: next }); tell(); };
     const hass = {
-      connection: {}, states, language: 'fr', user: { id: user, is_admin: admin }, callService: async () => undefined,
+      connection: { subscribeMessage: async (receive: typeof send) => { send = receive; tell(); return () => { send = undefined; }; } }, states, language: 'fr', user: { id: user, is_admin: admin }, callService: async () => undefined,
       callWS: async (message: Record<string, unknown>) => {
         switch (message.type) {
           case 'mp_glass/project/get': return structuredClone({ revision, project, deployed });
@@ -30,6 +35,14 @@ export async function openStudio(page: Page, { project = {}, admin = true, user 
           case 'config/entity_registry/list': return snapshot.entities;
           case 'lovelace/dashboards/list': return [{ url_path: 'mp-glass', mode: 'storage' }];
           case 'lovelace/config': return { strategy: { type: 'custom:mp-glass' } };
+          case 'mp_glass/proposals/get': return structuredClone(proposals.find(p => p.id === message.proposal_id));
+          case 'mp_glass/proposals/refuse': case 'mp_glass/proposals/accept': case 'mp_glass/proposals/take_back': {
+            const p = proposals.find(x => x.id === message.proposal_id)!, before = project; session.answers!.push(structuredClone(message));
+            if (message.type === 'mp_glass/proposals/refuse') { p.status = 'refused'; tell(); return {}; }
+            if (session.conflict) { project = session.conflict; revision += 2; session.conflict = undefined; throw { code: 'conflict' }; }
+            if (message.revision !== revision) throw { code: 'conflict' };
+            project = message.project as ProjectConfig; revision++; Object.assign(p, message.type === 'mp_glass/proposals/accept' ? { status: 'accepted', base: before, project } : { status: 'taken_back' }); tell(); return structuredClone({ revision, project });
+          }
           default: throw Error('unexpected command');
         }
       },

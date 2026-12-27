@@ -58,7 +58,7 @@ main{height:100%;display:grid;grid-template:"bar bar" auto "house panel" minmax(
 /* The settings. */
 .form-panel{grid-area:panel;display:flex;flex-direction:column;gap:16px;min-width:0;padding:10px var(--edge) 48px 26px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(191,225,255,.3) transparent}
 .form-panel>*{flex:none;min-width:0}.form-panel.wide{grid-column:1/-1;grid-row:2;padding-left:var(--edge)}.form-panel.wide>*{width:100%;max-width:1040px}
-.subs{display:flex;gap:4px 20px;margin-top:-6px}.panel-head{display:grid;gap:6px}
+.subs{display:flex;gap:4px 20px;margin-top:-6px;overflow-x:auto;scrollbar-width:none}.panel-head{display:grid;gap:6px}
 .controls{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}.controls>*{min-width:0}label{margin:0;gap:6px;font-size:15px}
 .found{outline:2px solid #8fd0ff;outline-offset:6px;border-radius:8px}
 .notice{color:var(--t1);font-size:13px;line-height:1.5}.update{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;color:var(--gold)}.error{color:var(--watch);font-size:15px}
@@ -87,6 +87,15 @@ main{height:100%;display:grid;grid-template:"bar bar" auto "house panel" minmax(
 .hs-picker{margin:0;gap:12px}.hs-picker>strong{font-size:17px;font-weight:600}.hs-picker .hs-grid{grid-template-columns:minmax(0,1fr);gap:0}.hs-picker .hs-grid button{padding:10px 0!important;gap:2px;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:none!important;color:var(--t2)!important}.hs-picker .hs-grid button[aria-pressed=true]{color:#fff!important}.hs-grid button>span{font-size:15px;font-weight:600}.hs-profile{padding:0 0 14px;border:0;border-bottom:1px solid var(--line);border-radius:0}.hs-picker label{font-size:15px}
 .pe h3{font:600 17px/1.3 var(--face)}.pe section{border-color:var(--line)}.pe section>p:not(.hint){font-size:13px}.pe-row{padding:0 0 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;grid-template-columns:minmax(0,1fr)}.pe-colour{display:flex;align-items:center;justify-content:space-between}.pe-colour>span{align-items:center}.pe-colour input{flex:none!important;min-width:0}
 .hp-presence{height:min(70dvh,680px);background:none!important}.hp-caption{font-size:15px}.hp-panels span{border:0;background:none;padding:6px 0;font-size:15px}.hp-layers{background:none}
+
+/* What an assistant proposes: the house before and after, and the answer always at hand. */
+.proposals span,.line>span{min-width:0}.line small{display:block;margin-top:2px}.lines .line:has(small){padding:8px 0}.said{color:var(--t1);line-height:1.5}
+.form-panel>button.back:not(.icon-button):not(.power-button){width:max-content;margin-top:-6px}
+.parts{display:grid}.part{padding:10px 0 12px;border-bottom:1px solid var(--line)}.part.off ul{opacity:.45}.part-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.part .see:not(.icon-button):not(.power-button){color:var(--t1);font-weight:600;font-size:17px}.part .see[aria-pressed=true]:not(.icon-button):not(.power-button){background:linear-gradient(#7cc4ff,#7cc4ff) 0 calc(100% - 7px)/100% 2px no-repeat;border-radius:0}
+.part ul{list-style:none;padding:0;display:grid;gap:5px;color:var(--t2);font-size:15px;line-height:1.4;overflow-wrap:anywhere}.part details ul{padding-top:4px}.clash{margin-top:8px;color:var(--gold);font-size:13px}
+.tint{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--sw);vertical-align:-4px;box-shadow:inset 0 0 0 1px #fff4}
+.decide{position:sticky;bottom:-48px;margin:auto 0 -48px;padding:16px 0 28px;display:grid;gap:12px;isolation:isolate}.decide:before{content:'';position:absolute;z-index:-1;inset:0 calc(-1*var(--edge)) 0 -26px;background:#06101ab8;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);mask:linear-gradient(transparent,#000 20px),linear-gradient(90deg,transparent,#000 26px);mask-composite:intersect}.answers{display:flex;align-items:center;gap:8px 26px;flex-wrap:wrap}
+.hp-level{position:relative;height:calc(100dvh - var(--bar) - 70px)}
 
 /* Tablet: beside each other lying down, one above the other upright. */
 :host([size=tablet]){--edge:28px;--panel:380px;--bar:112px}:host([size=tablet]) h2{font-size:24px}:host([size=tablet]) .states{flex:1 1 0}@media(min-width:2200px){:host([size=desktop]){--panel:500px}}:host([size=tablet]) .topbar{flex-wrap:wrap}:host([size=tablet]) .rail{order:3;width:100%;gap:4px 30px;margin-top:-6px}

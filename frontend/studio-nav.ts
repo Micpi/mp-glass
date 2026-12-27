@@ -3,7 +3,7 @@ import { tr } from './i18n';
 import { mpIcon } from './icons';
 import type { MessageKey } from './locales';
 
-export type StudioSection = 'overview' | 'spatial' | 'interface' | 'identity' | 'material' | 'background' | 'hologram' | 'layout' | 'content' | 'navigation' | 'devices' | 'presence';
+export type StudioSection = 'overview' | 'spatial' | 'interface' | 'identity' | 'material' | 'background' | 'hologram' | 'layout' | 'content' | 'navigation' | 'devices' | 'presence' | 'proposals';
 export type StudioDomain = 'home' | 'plan' | 'look' | 'screens' | 'people';
 /** Width the Studio really has, Home Assistant's sidebar deducted: a media query would count the sidebar in. */
 export type StudioSize = 'phone' | 'tablet' | 'desktop';
@@ -12,7 +12,7 @@ export const studioSize = (width: number): StudioSize => width <= 760 ? 'phone' 
 interface Domain { id: StudioDomain; label: MessageKey; sections: StudioSection[] }
 /** One place per question: what the house is, its plan, how it looks, what each screen shows, who lives in it. */
 export const DOMAINS: Domain[] = [
-  { id: 'home', label: 'Maison', sections: ['overview', 'identity', 'devices'] },
+  { id: 'home', label: 'Maison', sections: ['overview', 'identity', 'devices', 'proposals'] },
   { id: 'plan', label: 'Plan 3D', sections: ['spatial'] },
   { id: 'look', label: 'Apparence', sections: ['material', 'background', 'hologram', 'layout'] },
   { id: 'screens', label: 'Écrans', sections: ['interface', 'navigation', 'content'] },
@@ -20,7 +20,7 @@ export const DOMAINS: Domain[] = [
 ];
 /** The name of a section where it is found, and the word that opens it inside its domain. */
 export const SECTIONS: Record<StudioSection, { label: MessageKey; short: MessageKey }> = {
-  overview: { label: 'Vue d’ensemble', short: 'Résumé' }, identity: { label: 'Identité', short: 'Identité' }, devices: { label: 'Équipements', short: 'Équipements' }, spatial: { label: 'Plan 3D', short: 'Plan 3D' },
+  overview: { label: 'Vue d’ensemble', short: 'Résumé' }, proposals: { label: 'Propositions', short: 'Propositions' }, identity: { label: 'Identité', short: 'Identité' }, devices: { label: 'Équipements', short: 'Équipements' }, spatial: { label: 'Plan 3D', short: 'Plan 3D' },
   presence: { label: 'Présence et localisation', short: 'Personnes' }, interface: { label: 'Interface', short: 'Interface' }, material: { label: 'Style et matière', short: 'Style' },
   background: { label: 'Arrière-plan', short: 'Photo' }, hologram: { label: 'Maison 3D', short: 'Maison 3D' }, layout: { label: 'Disposition', short: 'Pages' }, navigation: { label: 'Navigation', short: 'Menu' }, content: { label: 'Contenu de l’accueil', short: 'Accueil' },
 };

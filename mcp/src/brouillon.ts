@@ -13,6 +13,7 @@ export interface Calage { plan: string; metresParUnite: number; origine: Point; 
 export interface Brouillon {
   id: string; nom: string; cree: string; modifie: string; plan: SpatialPlan; doutes: Doute[]; numero: number;
   sources: Record<string, { fichier: string; page: number; format: string }>; echelles: Record<string, Echelle>; calages: Record<string, Calage>; maison?: string;
+  /** Le plan de cette maison au moment du départ : seuls les changements faits depuis lui sont proposés. */ depart?: SpatialPlan;
 }
 export const dossierDonnees = () => process.env.MP_NEXUS_DOSSIER || join(homedir(), '.mp-nexus');
 const ID = /^[a-z0-9-]{1,80}$/;
@@ -31,7 +32,7 @@ export function identifiant(nom: string, pris: ReadonlySet<string>, sinon = 'ele
 }
 export async function nouveauBrouillon(nom: string, plan?: SpatialPlan, maison?: string): Promise<Brouillon> {
   const now = new Date().toISOString();
-  const brouillon: Brouillon = { id: `${simple(nom).slice(0, 40) || 'plan'}-${randomUUID().slice(0, 6)}`, nom, cree: now, modifie: now, plan: plan ? structuredClone(plan) : { version: 1, enabled: true, floors: [] }, doutes: [], numero: 1, sources: {}, echelles: {}, calages: {}, ...(maison ? { maison } : {}) };
+  const brouillon: Brouillon = { id: `${simple(nom).slice(0, 40) || 'plan'}-${randomUUID().slice(0, 6)}`, nom, cree: now, modifie: now, plan: plan ? structuredClone(plan) : { version: 1, enabled: true, floors: [] }, doutes: [], numero: 1, sources: {}, echelles: {}, calages: {}, ...(maison ? { maison } : {}), ...(maison && plan ? { depart: structuredClone(plan) } : {}) };
   await sauver(brouillon); return brouillon;
 }
 export async function sauver(brouillon: Brouillon) { brouillon.modifie = new Date().toISOString(); await ecrire(chemin(brouillon.id), `${JSON.stringify(brouillon, null, 1)}\n`); }
@@ -145,9 +146,10 @@ export function resume(b: Brouillon, detail = true) {
   return {
     brouillon: b.id, nom: b.nom, modifie: b.modifie, ...(b.maison ? { parti_de_la_maison: b.maison } : {}),
     plans: Object.entries(b.sources).map(([id, s]) => ({ plan: id, ...s, echelle: b.echelles[id] ?? 'à caler' })),
+    ...(b.plan.enabled ? {} : { plan_masque: true }), ...(b.plan.buildings ? { maisons_du_domaine: b.plan.buildings.map(m => ({ id: m.id, nom: m.name, ...(m.site ? { position: m.site.at, ...(m.site.outline ? { contour: m.site.outline } : {}) } : {}) })) } : {}), ...(b.plan.site ? { plan_de_masse: { largeur: b.plan.site.width, hauteur: b.plan.site.height, couches: b.plan.site.layers.map(c => `${c.name} (${c.kind})`), etiquettes: b.plan.site.labels ?? [] } } : {}),
     niveaux: b.plan.floors.map(f => ({
-      id: f.id, nom: f.name, altitude: f.elevation, hauteur: f.height, ...(b.calages[f.id] ? { calage: b.calages[f.id] } : {}), surface: arrondi(f.rooms.reduce((s, r) => s + roomArea(r), 0), 1),
-      pieces: detail ? f.rooms.map(r => ({ id: r.id, nom: r.name, surface: arrondi(roomArea(r), 1), ...(r.areaId ? { piece_home_assistant: r.areaId } : {}), polygone_m: r.polygon.map(p => p.map(v => arrondi(v, 2))), ...(r.arcs ? { arcs: r.arcs } : {}), ...(r.openings?.length ? { ouvertures: r.openings } : {}), ...(r.furniture?.length ? { mobilier: r.furniture } : {}), ...(r.media?.length ? { ecrans_et_enceintes: r.media } : {}), ...(r.laundry?.length ? { linge: r.laundry } : {}), ...(r.entityIds ? { equipements_choisis: r.entityIds } : {}) })) : f.rooms.map(r => r.name),
+      id: f.id, nom: f.name, altitude: f.elevation, hauteur: f.height, ...(f.buildingId ? { maison: f.buildingId } : {}), ...(f.shift ? { decalage: f.shift } : {}), ...(b.calages[f.id] ? { calage: b.calages[f.id] } : {}), surface: arrondi(f.rooms.reduce((s, r) => s + roomArea(r), 0), 1),
+      pieces: detail ? f.rooms.map(r => ({ id: r.id, nom: r.name, surface: arrondi(roomArea(r), 1), ...(r.areaId ? { piece_home_assistant: r.areaId } : {}), polygone_m: r.polygon.map(p => p.map(v => arrondi(v, 2))), ...(r.sauna ? { sauna: true } : {}), ...(r.arcs ? { arcs: r.arcs } : {}), ...(r.openings?.length ? { ouvertures: r.openings } : {}), ...(r.furniture?.length ? { mobilier: r.furniture } : {}), ...(r.media?.length ? { ecrans_et_enceintes: r.media } : {}), ...(r.laundry?.length ? { linge: r.laundry } : {}), ...(r.entityIds ? { equipements_choisis: r.entityIds } : {}) })) : f.rooms.map(r => r.name),
     })),
     doutes: b.doutes,
   };

@@ -1,13 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import type { ProjectConfig } from '../../shared/models';
+import { applyProposal } from '../../shared/proposal';
 import { parseSpatial, type SpatialBackdrop, type SpatialPlan } from '../../shared/spatial';
 import { identifiant, lireBrouillon, simple, valider, type Brouillon } from './brouillon';
 import { Refus } from './erreurs';
-import { avec, sauvegarder, sauvegardes, type Maison, type Projet } from './ha';
+import { direChangements } from './dire';
+import { avec, sauvegarder, sauvegardes, type Liaison, type Maison, type Projet } from './ha';
 import { ouvrirSource, vue, type Source } from './source';
 
 /** Première version de MP Nexus qui connaît le mobilier : les précédentes refusent un plan qui en contient. */
 export const MOBILIER_DEPUIS = '0.72.0';
+/** Première version où une proposition s'accepte dans le Studio : plus rien n'y est écrit directement. */
+export const PROPOSITIONS_DEPUIS = '0.94.0';
 export const anterieure = (a: string, b: string) => { const [x, y] = [a, b].map(v => v.split('.').map(n => parseInt(n, 10) || 0)); for (let i = 0; i < 3; i++) if ((x![i] ?? 0) !== (y![i] ?? 0)) return (x![i] ?? 0) < (y![i] ?? 0); return false; };
 export type Mode = 'niveaux' | 'tout';
 const compte = (plan: SpatialPlan | undefined) => ({ niveaux: plan?.floors.length ?? 0, pieces: plan?.floors.reduce((n, f) => n + f.rooms.length, 0) ?? 0 });
@@ -70,36 +75,54 @@ export async function fondDe(source: Source, b: Brouillon, floorId: string): Pro
   }
   throw new Refus('L’image du plan est trop lourde pour être envoyée en fond : préparez sans fond.');
 }
-export async function preparer(brouillonId: string, m: Maison, options: { mode: Mode; fond: boolean; sansMobilier: boolean; ouvrir?: (id: string) => Promise<Source> }) {
+export interface OptionsPlan { mode: Mode; fond: boolean; sansMobilier: boolean; ouvrir?: (id: string) => Promise<Source> }
+/** Le projet de la maison une fois le brouillon posé dessus, sans rien écrire. */
+export async function composer(brouillonId: string, m: Maison, options: OptionsPlan) {
   const b = await lireBrouillon(brouillonId), controle = valider(b);
   if (controle.erreurs.length) throw new Refus(`Ce brouillon ne peut pas être enregistré : ${controle.erreurs.join(' ')}`);
   const fiche = await avec(m, l => l.projet()), neuf = structuredClone(b.plan), meubles = neuf.floors.flatMap(f => f.rooms.flatMap(r => r.furniture ?? [])).length, avis: string[] = [];
-  if (options.sansMobilier) for (const r of neuf.floors.flatMap(f => f.rooms)) delete r.furniture;
+  const parti = b.depart && b.maison && simple(b.maison) === simple(m.nom) && fiche.project.spatial ? b.depart : undefined;
+  if (options.sansMobilier && !parti) for (const r of neuf.floors.flatMap(f => f.rooms)) delete r.furniture;
   else if (meubles && anterieure(fiche.version, MOBILIER_DEPUIS)) throw new Refus(`MP Nexus ${fiche.version} est installé sur « ${m.nom} » : le mobilier demande la version ${MOBILIER_DEPUIS}. Mettez MP Nexus à jour par HACS, ou préparez avec sans_mobilier.`);
   const fonds: Fond[] = [];
   if (options.fond) for (const floor of neuf.floors) { const calage = b.calages[floor.id]; if (!calage) continue; const source = b.sources[calage.plan]; if (!source) continue; fonds.push({ niveau: floor.id, ...await fondDe(await (options.ouvrir?.(calage.plan) ?? ouvrirSource(source.fichier, source.page)), b, floor.id) }); }
   // Une place provisoire, pour valider le plan exactement comme il sera.
   for (const f of fonds) neuf.floors.find(x => x.id === f.niveau)!.backdrop = { id: '0'.repeat(32), ...f.cadre };
-  const fusion = fusionner(fiche.project.spatial, neuf, options.mode); parseSpatial(fusion.plan);
+  const actuel = fiche.project as unknown as ProjectConfig;
+  // Parti du plan de la maison, le brouillon n'apporte que ses changements : ce qui a bougé depuis dans la maison reste.
+  const fusion = parti ? { plan: applyProposal(actuel, { ...actuel, spatial: parti }, { ...actuel, spatial: neuf }).spatial!, ids: new Map(neuf.floors.map(f => [f.id, f.id])), repris: [] as string[], pertes: undefined } : fusionner(fiche.project.spatial, neuf, options.mode);
+  try { parseSpatial(fusion.plan); } catch (error) { throw new Refus(`Ce plan ne tient pas dans celui de la maison, qui a changé depuis : ${(error as Error).message} Repartez du plan actuel.`); }
   // Un niveau a pu prendre l'identifiant de celui qu'il remplace.
   for (const f of fonds) f.niveau = fusion.ids.get(f.niveau)!;
-  const liens = fusion.plan.floors.flatMap(f => f.rooms).filter(r => !r.areaId), doubles = new Map<string, string[]>();
-  for (const r of fusion.plan.floors.flatMap(f => f.rooms)) if (r.areaId) doubles.set(r.areaId, [...doubles.get(r.areaId) ?? [], r.name]);
+  const rooms = fusion.plan.floors.flatMap(f => f.rooms), libres = rooms.filter(r => !r.areaId), doubles = new Map<string, string[]>();
+  for (const r of rooms) if (r.areaId) doubles.set(r.areaId, [...doubles.get(r.areaId) ?? [], r.name]);
   for (const [, names] of doubles) if (names.length > 1) avis.push(`${names.map(n => `« ${n} »`).join(' et ')} sont reliées à la même pièce de Home Assistant.`);
-  if (liens.length) avis.push(`${liens.length} pièce(s) sans lien avec Home Assistant : ${liens.slice(0, 8).map(r => r.name).join(', ')}. Elles s’afficheront sans leurs équipements.`);
+  if (libres.length) avis.push(`${libres.length} pièce(s) sans lien avec Home Assistant : ${libres.slice(0, 8).map(r => r.name).join(', ')}. Elles s’afficheront sans leurs équipements.`);
   if (!fusion.plan.enabled) avis.push('Le plan 3D est désactivé dans cette maison ; il le restera, à activer dans le Studio.');
-  const texte = `${fusion.remplaces.length ? `Remplace ${fusion.remplaces.map(n => `« ${n} »`).join(', ')}. ` : ''}${fusion.ajoutes.length ? `Ajoute ${fusion.ajoutes.map(n => `« ${n} »`).join(', ')}. ` : ''}Le plan passe de ${fusion.avant.niveaux} niveau(x) et ${fusion.avant.pieces} pièce(s) à ${fusion.apres.niveaux} niveau(x) et ${fusion.apres.pieces} pièce(s).${fusion.pertes.length ? ` Sera perdu : ${fusion.pertes.join(' ; ')}.` : ''}`;
-  const code = promettre({ maison: m, revision: fiche.revision, project: { ...fiche.project, spatial: fusion.plan }, fonds, anciensFonds: {}, brouillon: { id: b.id, empreinte: empreinte(b) }, raison: `Avant l’enregistrement de « ${b.nom} »`, resume: `« ${m.nom} » — ${texte}` });
-  return { code, maison: m.nom, version_mp_nexus: fiche.version, changement: texte, perdu: fusion.pertes, repris: fusion.repris, fonds_envoyes: fonds.length, doutes_ouverts: b.doutes, remarques: [...controle.remarques, ...avis], plan: fusion.plan, valable_minutes: DUREE / 60_000 };
+  const project: Projet = { ...fiche.project, spatial: fusion.plan }, { lignes, enleve } = direChangements(actuel, project as unknown as ProjectConfig);
+  if (!lignes.length) throw new Refus('Ce brouillon est identique au plan de la maison : rien à changer.');
+  return { b, revision: fiche.revision, version: fiche.version, project, fonds, lignes, perdu: fusion.pertes ?? enleve, repris: fusion.repris, remarques: [...controle.remarques, ...avis], avant: compte(fiche.project.spatial), apres: compte(fusion.plan), ...('remplaces' in fusion ? { remplaces: fusion.remplaces, ajoutes: fusion.ajoutes } : { remplaces: [], ajoutes: [] }) };
+}
+/** Envoie les images de fond et met leur identifiant dans le plan. */
+export async function deposerFonds(l: Liaison, fonds: Fond[], project: Projet) { for (const fond of fonds) project.spatial!.floors.find(f => f.id === fond.niveau)!.backdrop = { id: await l.envoyerFond(fond.data, fond.type), ...fond.cadre }; }
+export async function preparer(brouillonId: string, m: Maison, options: OptionsPlan) {
+  const c = await composer(brouillonId, m, options), { b, avant, apres, perdu } = c;
+  const texte = `${c.remplaces.length ? `Remplace ${c.remplaces.map(n => `« ${n} »`).join(', ')}. ` : ''}${c.ajoutes.length ? `Ajoute ${c.ajoutes.map(n => `« ${n} »`).join(', ')}. ` : ''}Le plan passe de ${avant.niveaux} niveau(x) et ${avant.pieces} pièce(s) à ${apres.niveaux} niveau(x) et ${apres.pieces} pièce(s).${perdu.length ? ` Sera perdu : ${perdu.join(' ; ')}.` : ''}`;
+  const code = promettre({ maison: m, revision: c.revision, project: c.project, fonds: c.fonds, anciensFonds: {}, brouillon: { id: b.id, empreinte: empreinte(b) }, raison: `Avant l’enregistrement de « ${b.nom} »`, resume: `« ${m.nom} » — ${texte}` });
+  return { code, maison: m.nom, version_mp_nexus: c.version, changement: texte, perdu, repris: c.repris, fonds_envoyes: c.fonds.length, doutes_ouverts: b.doutes, remarques: c.remarques, plan: c.project.spatial!, valable_minutes: DUREE / 60_000 };
+}
+export async function projetRestaure(m: Maison, id: string, portee: 'plan' | 'tout') {
+  const found = (await sauvegardes(m)).find(s => s.id === id); if (!found) throw new Refus(`Sauvegarde inconnue pour « ${m.nom} » : ${id}.`);
+  const fiche = await avec(m, l => l.projet()), project: Projet = structuredClone(portee === 'tout' ? found.project : { ...fiche.project, ...(found.project.spatial ? { spatial: found.project.spatial } : {}) });
+  if (portee === 'plan' && !found.project.spatial) delete project.spatial;
+  const avant = compte(fiche.project.spatial), apres = compte(project.spatial);
+  const texte = `${portee === 'tout' ? 'Remet tout le projet MP Nexus (apparence comprise)' : 'Remet seulement le plan 3D'} tel qu’il était le ${new Date(found.date).toLocaleString('fr-FR')}. Le plan passe de ${avant.niveaux} niveau(x) et ${avant.pieces} pièce(s) à ${apres.niveaux} niveau(x) et ${apres.pieces} pièce(s).`;
+  return { fiche, project, texte, fonds: found.fonds };
 }
 export async function preparerRestauration(m: Maison, id: string, portee: 'plan' | 'tout') {
-  const found = (await sauvegardes(m)).find(s => s.id === id); if (!found) throw new Refus(`Sauvegarde inconnue pour « ${m.nom} » : ${id}.`);
-  const fiche = await avec(m, l => l.projet()), project: Projet = portee === 'tout' ? found.project : { ...fiche.project, ...(found.project.spatial ? { spatial: found.project.spatial } : {}) };
-  if (portee === 'plan' && !found.project.spatial) delete project.spatial;
-  const spatial = project.spatial, avant = compte(fiche.project.spatial), apres = compte(spatial);
-  const texte = `${portee === 'tout' ? 'Remet tout le projet MP Nexus (apparence comprise)' : 'Remet seulement le plan 3D'} tel qu’il était le ${new Date(found.date).toLocaleString('fr-FR')}. Le plan passe de ${avant.niveaux} niveau(x) et ${avant.pieces} pièce(s) à ${apres.niveaux} niveau(x) et ${apres.pieces} pièce(s).`;
-  const code = promettre({ maison: m, revision: fiche.revision, project, fonds: [], anciensFonds: found.fonds, raison: `Avant la restauration de ${id}`, resume: `« ${m.nom} » — ${texte}` });
-  return { code, maison: m.nom, changement: texte, plan: spatial, valable_minutes: DUREE / 60_000 };
+  const { fiche, project, texte, fonds } = await projetRestaure(m, id, portee);
+  const code = promettre({ maison: m, revision: fiche.revision, project, fonds: [], anciensFonds: fonds, raison: `Avant la restauration de ${id}`, resume: `« ${m.nom} » — ${texte}` });
+  return { code, maison: m.nom, changement: texte, plan: project.spatial, valable_minutes: DUREE / 60_000 };
 }
 /** N'écrit que ce qui a été préparé et montré : code à usage unique, brouillon et maison inchangés, sauvegarde faite avant, relecture après. */
 export async function enregistrer(entree: string) {
@@ -108,10 +131,10 @@ export async function enregistrer(entree: string) {
   if (a.brouillon && empreinte(await lireBrouillon(a.brouillon.id)) !== a.brouillon.empreinte) throw new Refus('Le brouillon a changé depuis l’aperçu : refaites la préparation.');
   return avec(a.maison, async l => {
     const fiche = await l.projet();
+    if (!anterieure(fiche.version, PROPOSITIONS_DEPUIS)) throw new Refus('Dans cette maison, la personne décide dans le Studio : envoyez le brouillon avec proposer_plan.');
     if (fiche.revision !== a.revision) throw new Refus('Le projet a été modifié dans Home Assistant depuis l’aperçu : rien n’a été enregistré. Refaites la préparation.');
     const { sauvegarde, fichier } = await sauvegarder(l, a.maison, fiche, a.raison), project = structuredClone(a.project);
-    for (const fond of a.fonds) project.spatial!.floors.find(f => f.id === fond.niveau)!.backdrop = { id: await l.envoyerFond(fond.data, fond.type), ...fond.cadre };
-    for (const floor of project.spatial?.floors ?? []) { const image = floor.backdrop && a.anciensFonds[floor.backdrop.id]; if (image && floor.backdrop && !await l.fond(floor.backdrop.id)) floor.backdrop.id = await l.envoyerFond(Buffer.from(image.base64, 'base64'), image.type); }
+    await deposerFonds(l, a.fonds, project); await l.remettreFonds(project, a.anciensFonds);
     await l.enregistrer(fiche.revision, project);
     const relu = await l.projet();
     if (!isDeepStrictEqual(relu.project, JSON.parse(JSON.stringify(project)))) throw new Refus(`Le plan a été envoyé, mais la relecture diffère de l’aperçu. L’ancien est dans la sauvegarde ${sauvegarde.id}, à restaurer avec preparer_restauration.`);

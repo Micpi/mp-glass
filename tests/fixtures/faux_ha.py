@@ -23,7 +23,7 @@ def load(name):
     return module
 
 
-project, backdrop = load("project"), load("backdrop")
+project, backdrop, proposals = load("project"), load("backdrop"), load("proposals_core")
 seed = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 folder = Path(sys.argv[2])
 
@@ -40,7 +40,9 @@ def initial():
     return {"revision": 3, "project": value}
 
 
-repository = project.ProjectRepository(Store(), project.load_validator(), initial())
+validator = project.load_validator()
+repository = project.ProjectRepository(Store(), validator, initial())
+book = proposals.ProposalBook(Store(), repository, lambda value: project.validate_project(validator, value))
 
 
 async def answer(message):
@@ -51,9 +53,21 @@ async def answer(message):
         record = await repository.save(message["revision"], message["project"])
         backdrop.prune(folder, backdrop.referenced(record["project"]))
         return record
+    if kind.startswith("mp_glass/proposals/") and seed.get("proposals", True):
+        action, identifier = kind.rsplit("/", 1)[1], message.get("proposal_id")
+        if action == "list":
+            return {"proposals": book.summaries()}
+        if action == "get":
+            return book.read(identifier)
+        if action == "create":
+            return {"id": await book.create(message["revision"], message["project"], message["title"], message.get("message", ""), message.get("author", ""), message.get("replaces"))}
+        if action in ("accept", "take_back"):
+            return await getattr(book, action)(identifier, message["revision"], message["project"])
+        await (book.withdraw(identifier) if action == "withdraw" else book.refuse(identifier, message.get("note", "")))
+        return {}
     if kind == "auth/current_user":
         return {"id": "1", "is_admin": True}
-    registry = {"config/area_registry/list": "areas", "config/floor_registry/list": "floors", "config/device_registry/list": "devices", "config/entity_registry/list": "entities"}
+    registry = {"config/area_registry/list": "areas", "config/floor_registry/list": "floors", "config/device_registry/list": "devices", "config/entity_registry/list": "entities", "get_states": "states"}
     return seed.get(registry[kind], [])
 
 
@@ -73,6 +87,8 @@ async def socket(request):
             result = await answer(message)
         except (ValidationError, ValueError):
             error = "invalid_project"
+        except proposals.ProposalError as err:
+            error = err.code
         except project.RevisionConflict:
             error = "conflict"
         except KeyError:

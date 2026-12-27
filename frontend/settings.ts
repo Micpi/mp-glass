@@ -8,6 +8,7 @@ import { isSection, revealSetting, settingSearch, studioRail, studioSize, studio
 import { studioControls, studioStyles } from './studio-styles';
 import { planPalette, type PlanPalette } from '../shared/spatial-state';
 import { StudioPreview } from './studio-preview';
+import { ProposalDesk } from './studio-proposals';
 import { contentPage, housePage, layoutPage, lookName, photoPage, stylePage, type Look } from './studio-look';
 import { fillRanges, followRange } from './range-fill';
 import './spatial/editor';
@@ -16,12 +17,13 @@ import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import type { AppearanceConfig, InterfaceVersion, MPHomeGraph, NavigationItem, Override, ProjectConfig, Snapshot } from '../shared/models';
 import { MPDiscoveryEngine } from '../shared/discovery';
 import { ensureDashboard, HARegistryReader, readProject, saveProject, setDeployed, type Hass, type ProjectResponse } from './ha/client';
+import { screenFeed } from './ha/screen-feed';
 import { glassStyles } from './styles';
 import { LanguageController, tr, trDefault, trPlan } from './i18n';
 import { accentOf, cssImage, DEFAULT_WALLPAPER, deleteWallpaper, listWallpapers, prepareWallpaper, readScreenLook, uploadWallpaper, WALLPAPERS, wallpaperSource, writeScreenLook, type ImportedWallpaper } from './wallpapers';
 import { mpIcon } from './icons';
 import { capabilityLabel, explainEvidence } from './evidence';
-import { defaultProject, interfaceVersion, migrateProject, projectChanges, projectLogoMark, type ProjectChange } from '../shared/project';
+import { completeProject, interfaceVersion, migrateProject, projectChanges, projectLogoMark, type ProjectChange } from '../shared/project';
 
 type Device = MPHomeGraph['devices'][number];
 export class MPGlassSettings extends LitElement {
@@ -29,7 +31,7 @@ export class MPGlassSettings extends LitElement {
 
   static properties = { hass:{attribute:false}, response:{state:true}, graph:{state:true}, busy:{state:true}, failure:{state:true}, saved:{state:true}, activeSection:{state:true}, inventoryOpen:{state:true}, inventoryPage:{state:true}, query:{state:true}, dashboard:{state:true}, installed:{state:true}, selected:{state:true}, history:{state:true}, domainFilter:{state:true}, reviewQuery:{state:true}, notice:{state:true}, deployed:{state:true}, conflict:{state:true}, size:{reflect:true}, settingQuery:{state:true}, listQuery:{state:true}, listPage:{state:true}, nightPhoto:{state:true} };
   connectedCallback(){super.connectedCallback();this.addEventListener('spatial-persist',this.persistSpatial);addEventListener('beforeunload',this.warnUnsaved);addEventListener('pointerdown',this.closeMenu);this.measure.observe(this);}
-  disconnectedCallback(){this.realHouse.hide();this.removeEventListener('spatial-persist',this.persistSpatial);removeEventListener('beforeunload',this.warnUnsaved);removeEventListener('pointerdown',this.closeMenu);this.measure.disconnect();super.disconnectedCallback();}
+  disconnectedCallback(){this.realHouse.hide();this.desk.finish();this.removeEventListener('spatial-persist',this.persistSpatial);removeEventListener('beforeunload',this.warnUnsaved);removeEventListener('pointerdown',this.closeMenu);this.measure.disconnect();super.disconnectedCallback();}
   hass?: Hass;
   private response?: ProjectResponse;
   private graph?: MPHomeGraph;
@@ -65,12 +67,29 @@ export class MPGlassSettings extends LitElement {
   private imported?:ImportedWallpaper[]; private wallpaperNote?:string; private wallpaperBusy=false;
   private language=new LanguageController(this);
   private homeScreen = new HomeScreen(this);
+  /** What an assistant proposes, seen before and after, accepted or refused here. */
+  private desk=new ProposalDesk(this,((studio:MPGlassSettings)=>({
+    get hass(){return studio.hass;},get response(){return studio.response;},get areas(){return studio.graph?.areas??[];},
+    deviceName:(key:string)=>studio.graph?.devices.find(d=>d.entityKey===key)?.name??key,
+    settle:async()=>{if(!studio.history.length)return true;await studio.save();return studio.saved;},
+    take:async(saved:ProjectResponse)=>{studio.response={...studio.response,...saved,project:completeProject(saved.project)};screenFeed(studio.hass!.connection).accept({revision:saved.revision,screens:saved.project.interface?.screens??{}});studio.history=[];studio.lastMutation=undefined;studio.saved=true;HARegistryReader.invalidate(studio.hass!);await studio.scanInternal();},
+    reload:async()=>{try{const now=await readProject(studio.hass!);studio.response={...studio.response,...now,project:completeProject(now.project)};if(studio.snapshot)studio.graph=MPDiscoveryEngine.discover(studio.snapshot,studio.response.project);}catch{studio.failure=true;}},
+  }))(this));
+  private namedSection?:string;
+  private proposed?:{project:ProjectConfig;graph:MPHomeGraph};
+  /** The project on show: the one being edited, or what a proposal would make of it. */
+  private onShow(){const shown=this.activeSection==='proposals'?this.desk.shown:undefined,project=shown??this.response?.project;if(!shown||!this.snapshot||!project)return{project,graph:this.graph};if(this.proposed?.project!==project)this.proposed={project,graph:MPDiscoveryEngine.discover(this.snapshot,project)};return this.proposed;}
 
   protected updated(){
     if(this.hass&&!this.started){this.started=true;const section=new URLSearchParams(location.search).get('section');if(isSection(section))this.activeSection=section;void this.load();}
     fillRanges(this.renderRoot);
-    const box=this.renderRoot.querySelector('.nexus'),project=this.response?.project;
-    if(box&&project&&this.graph&&this.hass)this.realHouse.show(box,this.graph,project,this.hass,this.activeSection==='background'?this.nightPhoto?'night':'day':undefined);else this.realHouse.hide();
+    this.desk.start();
+    // On a small phone, the page that is open shows its whole name among its neighbours.
+    const subs=this.renderRoot.querySelector('.subs'),active=subs?.querySelector('.active');
+    const named=`${this.activeSection} ${subs?.scrollWidth}/${subs?.clientWidth}`;
+    if(named!==this.namedSection&&subs&&active){this.namedSection=named;subs.scrollLeft+=Math.max(0,active.getBoundingClientRect().right-subs.getBoundingClientRect().right);}
+    const box=this.renderRoot.querySelector('.nexus'),{project,graph}=this.onShow();
+    if(box&&project&&graph&&this.hass)this.realHouse.show(box,graph,project,this.hass,this.activeSection==='background'?this.nightPhoto?'night':'day':undefined);else this.realHouse.hide();
   }
   protected firstUpdated(){this.renderRoot.addEventListener('input',followRange);}
   /** Every way in goes through here: rail, cards, search. The address keeps the section, so a reload or a shared link comes back to it. */
@@ -84,7 +103,7 @@ export class MPGlassSettings extends LitElement {
   private get defaultPlan(){if(!this.graph)return undefined;if(!this.fallback||this.fallback.source!==this.snapshot){const plan=defaultSpatialPlan(this.graph);this.fallback={source:this.snapshot,plan:plan&&trPlan(plan)};}return this.fallback.plan;}
   private async load(){
     if(!this.hass||this.busy)return;this.busy=true;this.failure=false;
-    try{const response=await readProject(this.hass);this.installed=response.version;this.deployed=response.deployed!==false;const defaults=defaultProject(response.project.project.name);this.response={...response,project:{...response.project,appearance:{...defaults.appearance,...response.project.appearance},navigation:response.project.navigation??defaults.navigation}};void this.linkDashboard();await this.scanInternal();}
+    try{const response=await readProject(this.hass);this.installed=response.version;this.deployed=response.deployed!==false;this.response={...response,project:completeProject(response.project)};void this.linkDashboard();await this.scanInternal();}
     catch{this.failure=true;}finally{this.busy=false;}
   }
   /** Installing the integration only adds the Studio: the dashboard itself is added on its first opening. */
@@ -138,6 +157,11 @@ export class MPGlassSettings extends LitElement {
     return html`<div class="hs-preview" inert><div class="hp-caption"><span>${tr('Aperçu')} · ${profile?.name ?? tr('Maison')}</span></div>
       <div class="hp-presence preview-card">${plan?.enabled && plan.floors.length ? html`<mp-spatial-viewer bare sketch .plan=${plan} .hass=${{ ...this.hass, states }} .presence=${project.presence ?? {}} .screenPresence=${profile?.presence ?? {}}></mp-spatial-viewer>`
         : html`<div class="hp-empty">${mpIcon('plan', 48)}${tr('Plan 3D (optionnel)')}</div>`}</div></div>`;
+  }
+  /** The level a proposal changes, from the same angle before and after. */
+  private previewLevel(project:ProjectConfig){
+    const level=this.desk.level(project);if(!level)return undefined;
+    return html`<div class="hp-level">${level.plan?html`<mp-spatial-viewer bare sketch ?hologram=${project.appearance.planStyle==='hologram'} .palette=${this.planColours(project.appearance)} .plan=${level.plan} .hass=${this.hass} .focusRoom=${level.room}></mp-spatial-viewer>`:html`<div class="hp-empty">${mpIcon('plan',48)}${tr(this.desk.view==='after'?'{name} n’existera plus':'{name} n’existe pas encore',{name:level.name})}</div>`}</div>`;
   }
   private homeStyles(project: ProjectConfig) {
     if (interfaceVersion(project) !== 2) return html`<div class="actions"><button @click=${() => this.setInterface(2)}>${tr('Activer MP Nexus v2 pour choisir un style d’accueil')}</button></div>`;
@@ -267,12 +291,13 @@ export class MPGlassSettings extends LitElement {
   private renderPlan(project:ProjectConfig,notices:TemplateResult){return html`<mp-spatial-editor .palette=${this.planColours(project.appearance)} .plan=${project.spatial} .fallback=${this.defaultPlan} .hass=${this.hass} .areas=${this.graph?.areas??[]} .floors=${this.graph?.floors??[]} .devices=${this.graph?.devices??[]} @spatial-change=${(e:CustomEvent<SpatialPlan|undefined>)=>{if(!this.response)return;const project={...this.response.project};if(e.detail)project.spatial=e.detail;else delete project.spatial;this.mutate(project,'spatial');}} @override-change=${(e:CustomEvent<{entityKey:string;patch:Override}>)=>this.override(e.detail.entityKey,e.detail.patch)}><div slot="notices">${notices}</div></mp-spatial-editor>`;}
   private planColours(a:AppearanceConfig){const key=JSON.stringify([a.planColors,a.planGlow]);if(this.paletteFor?.key!==key)this.paletteFor={key,palette:planPalette(a.planColors,a.planGlow)};return this.paletteFor.palette;}
   private paletteFor?:{key:string;palette:PlanPalette};
-  private renderSectionPanel(project:ProjectConfig,devices:Device[],review:Device[]):TemplateResult{switch(this.activeSection){case'overview':return this.renderOverview(project,devices,review);case'spatial':return html``;case'interface':return this.renderInterface(project);case'identity':return this.renderIdentity(project);case'material':case'background':case'hologram':case'layout':case'content':return this.renderLook(project);case'navigation':return this.renderNavigation(project);case'devices':return this.renderDevices(project,devices,review);case'presence':return this.renderPresence(project);}}
+  private renderSectionPanel(project:ProjectConfig,devices:Device[],review:Device[]):TemplateResult{switch(this.activeSection){case'overview':return this.renderOverview(project,devices,review);case'spatial':case'proposals':return html``;case'interface':return this.renderInterface(project);case'identity':return this.renderIdentity(project);case'material':case'background':case'hologram':case'layout':case'content':return this.renderLook(project);case'navigation':return this.renderNavigation(project);case'devices':return this.renderDevices(project,devices,review);case'presence':return this.renderPresence(project);}}
   /** The house in one page: what is left to do, each with its word to get there, then what it holds. */
   private renderOverview(project:ProjectConfig,devices:Device[],review:Device[]){
     const states=this.hass?.states??{},plan=project.spatial,rooms=plan?.floors.flatMap(f=>f.rooms)??[],v2=interfaceVersion(project)===2;
     const unlinked=rooms.filter(r=>!r.areaId).length,bare=rooms.filter(r=>!r.furniture?.length).length,own=Object.keys(readScreenLook()).length&&!this.adopted;
     const todo:[string,string,()=>void][]=[
+      ...(this.desk.waiting.length?[[tr('{n} proposition à regarder|{n} propositions à regarder',{n:this.desk.waiting.length}),tr('Voir'),()=>{const[first,...rest]=this.desk.waiting;this.go('proposals');if(first&&!rest.length)void this.desk.look(first);}] as [string,string,()=>void]]:[]),
       ...(v2?[]:[[tr('Le nouveau Nexus n’est pas activé'),tr('Activer'),()=>this.setInterface(2)] as [string,string,()=>void]]),
       ...(review.length?[[tr('{n} équipement à ranger|{n} équipements à ranger',{n:review.length}),tr('Ranger'),()=>this.go('devices')] as [string,string,()=>void]]:[]),
       ...(plan?[]:[[tr('Le plan 3D reste à dessiner'),tr('Commencer'),()=>this.go('spatial')] as [string,string,()=>void]]),
@@ -316,20 +341,20 @@ export class MPGlassSettings extends LitElement {
   }
 
   render(){
-    const project=this.response?.project;const devices=this.graph?.devices.filter(d=>!d.disabled)??[];const a=project?.appearance;
+    const project=this.response?.project;const devices=this.graph?.devices.filter(d=>!d.disabled)??[];const shown=this.onShow().project,a=shown?.appearance;
     // Lights to check, and any equipment of the plan without a room: once placed, it shows on that room's page and in its room of the plan.
     const homeless=(d:MPHomeGraph['devices'][number])=>!d.areaId||!this.graph?.areas.some(area=>area.area_id===d.areaId);
     const review=devices.filter(d=>!d.hidden&&((d.category!=='generic'&&(d.confidence<.9||homeless(d)))||(!!d.planKind&&homeless(d))));
     applyAppearance(this,a);
     const v2=!!project&&interfaceVersion(project)===2,section=this.activeSection,wide=section==='devices',plan=section==='spatial'&&!!project;
     // The home page itself beside the settings; a sketch for the screens, whose styles are not all those of this one, and for the first interface.
-    const sketch=!project||!a?undefined:section==='presence'?this.previewPresence(project):section==='interface'&&v2?this.previewHome(project,devices):v2?undefined:this.classicPreview(project,a);
+    const sketch=!project||!a?undefined:section==='proposals'&&this.desk.open?this.previewLevel(shown!)??(v2?undefined:this.classicPreview(shown!,a)):section==='presence'?this.previewPresence(project):section==='interface'&&v2?this.previewHome(project,devices):v2?undefined:this.classicPreview(project,a);
     const night=v2&&section==='background'&&this.nightPhoto,photo=a?`background-image:${cssImage(wallpaperSource(night?{...a,wallpaper:a.nightWallpaper??a.wallpaper}:a,this.hass,false,()=>this.requestUpdate()))};background-position:${a.backgroundPosition??'right'} center`:'';
     const notices=html`${this.installed&&this.installed!==__MP_GLASS_VERSION__?html`<p class="notice update" role="alert">${tr('MP Nexus {installed} est installé, mais cette page affiche encore la version {shown}. Rechargez-la pour utiliser la nouvelle interface.',{installed:this.installed,shown:__MP_GLASS_VERSION__})} <button @click=${()=>location.reload()}>${tr('Recharger la page')}</button></p>`:nothing}${this.dashboard==='missing'?html`<p class="notice">${tr('Le dashboard n’a pas pu être ajouté automatiquement : Paramètres → Tableaux de bord → Ajouter un tableau de bord → MP Nexus Dashboard.')}</p>`:this.dashboard?.created?html`<p class="notice">${tr('Dashboard « MP Nexus » créé : il apparaît dans la barre latérale de Home Assistant.')}</p>`:nothing}${this.failure?html`<p role="alert" class="error">${tr('Impossible de charger ou sauvegarder la configuration.')}</p><button @click=${this.load}>${tr('Recharger')}</button>`:nothing}${this.notice?html`<p class="notice" role="status">${this.notice}</p>`:nothing}${this.conflict?html`<p class="notice update" role="alert">${tr('Modifié ailleurs depuis l’ouverture de cette page : {changes}.',{changes:this.describe(this.conflict.changes)})} <button @click=${this.takeRemote}>${tr('Reprendre la version enregistrée')}</button><button class="primary" @click=${this.keepMine}>${tr('Conserver mes modifications')}</button></p>`:nothing}`;
-    const rail=project?studioRail(section,review.length,this.go):nothing,phone=this.size==='phone';
+    const rail=project?studioRail(section,review.length+this.desk.waiting.length,this.go):nothing,phone=this.size==='phone';
     return html`<div class="night" style=${photo}></div><main aria-busy=${this.busy}><div class="topbar"><h1>Studio</h1>${phone?nothing:rail}${project&&(this.history.length||!this.deployed)?this.states():nothing}${project?this.topActions():nothing}</div>
       ${project&&a&&!wide&&!plan?html`<section class=${`preview ${sketch?'sketch':''}`} aria-label=${tr('Aperçu en direct')}>${sketch&&!v2&&section!=='presence'?html`<div class="photo" style=${photo}></div>`:nothing}${sketch??html`<div class=${`nexus ${this.size!=='desktop'&&a.planStyle==='hologram'?'whole':''}`}></div>`}</section>`:nothing}
-      ${plan?html`<section class="plan-page" aria-label=${tr('Plan 3D')}><div class="photo" style=${photo}></div>${this.renderPlan(project!,notices)}</section>`:html`<section class=${`form-panel ${wide?'wide':''}`}>${project?studioSubs(section,this.go):nothing}${notices}${project&&a?this.renderSectionPanel(project,devices,review):this.busy?html`<p role="status">${tr('Chargement du Studio…')}</p>`:nothing}</section>`}
+      ${plan?html`<section class="plan-page" aria-label=${tr('Plan 3D')}><div class="photo" style=${photo}></div>${this.renderPlan(project!,notices)}</section>`:html`<section class=${`form-panel ${wide?'wide':''}`}>${project?studioSubs(section,this.go):nothing}${notices}${project&&a?section==='proposals'?this.desk.page():this.renderSectionPanel(project,devices,review):this.busy?html`<p role="status">${tr('Chargement du Studio…')}</p>`:nothing}</section>`}
       ${phone?rail:nothing}${this.saved?html`<p role="status" class="save-note">${tr('Configuration enregistrée · le dashboard est à jour')}</p>`:nothing}</main>`;
   }
   private classicPreview(project:ProjectConfig,a:AppearanceConfig){

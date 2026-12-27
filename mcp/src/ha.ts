@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import type { HAArea, HADevice, HAEntity, HAFloor, HAState } from '../../shared/models';
+import type { Extra } from '../../shared/extras';
 import type { SpatialPlan } from '../../shared/spatial';
 import { dossierDonnees, ecrire, simple } from './brouillon';
 import { Refus } from './erreurs';
@@ -85,7 +86,7 @@ export class Liaison {
   }
   projet = () => this.demander<Fiche>('mp_glass/project/get');
   enregistrer = (revision: number, project: Projet) => this.demander<{ revision: number; project: Projet }>('mp_glass/project/save', { revision, project });
-  proposer = (data: { revision: number; project: Projet; title: string; message: string; author: string; replaces?: string }) => this.demander<{ id: string }>('mp_glass/proposals/create', data);
+  proposer = (data: { revision: number; project: Projet; title: string; message: string; author: string; replaces?: string; extras?: Extra[] }) => this.demander<{ id: string }>('mp_glass/proposals/create', data);
   propositions = () => this.demander<{ proposals: Proposition[] }>('mp_glass/proposals/list');
   etats = () => this.demander<HAState[]>('get_states');
   /** Renvoie les images de fond qui ne sont plus dans la maison. */

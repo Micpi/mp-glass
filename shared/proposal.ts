@@ -39,7 +39,7 @@ function units(project: ProjectConfig): Map<string, { path: string[]; value: unk
   add(project.project.name, 'project', 'name');
   each(project.appearance, 'appearance');
   add(project.navigation, 'navigation');
-  add(project.interface?.version, 'interface', 'version'); each(project.interface?.screens, 'interface', 'screens');
+  add(project.interface?.version, 'interface', 'version'); each(project.interface?.screens, 'interface', 'screens'); add(project.interface?.voice, 'interface', 'voice');
   for (const [name, value] of Object.entries(bag(project.presence))) if (PRESENCE_MAPS.includes(name)) each(value, 'presence', name); else add(value, 'presence', name);
   each(project.roles, 'roles'); each(project.overrides, 'overrides');
   const plan = project.spatial;

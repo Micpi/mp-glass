@@ -24,6 +24,7 @@ def load(name):
 
 
 project, backdrop, proposals = load("project"), load("backdrop"), load("proposals_core")
+facts, scenes, extras = load("facts_core"), load("scenes_core"), load("proposals_extras")
 seed = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 folder = Path(sys.argv[2])
 
@@ -42,7 +43,9 @@ def initial():
 
 validator = project.load_validator()
 repository = project.ProjectRepository(Store(), validator, initial())
-book = proposals.ProposalBook(Store(), repository, lambda value: project.validate_project(validator, value))
+book = proposals.ProposalBook(Store(), repository, lambda value: project.validate_project(validator, value),
+                               check_extras=lambda items: extras.clean_extras(items, scenes.validate_scene, facts.clean_fact, facts.PERSONAS, facts.TOPICS))
+known, stored = facts.Facts(seed.get("facts")), scenes.SceneBook(seed.get("scenes"))
 
 
 async def answer(message):
@@ -60,11 +63,17 @@ async def answer(message):
         if action == "get":
             return book.read(identifier)
         if action == "create":
-            return {"id": await book.create(message["revision"], message["project"], message["title"], message.get("message", ""), message.get("author", ""), message.get("replaces"))}
+            return {"id": await book.create(message["revision"], message["project"], message["title"], message.get("message", ""), message.get("author", ""), message.get("replaces"), message.get("extras"))}
         if action in ("accept", "take_back"):
-            return await getattr(book, action)(identifier, message["revision"], message["project"])
+            return await getattr(book, action)(identifier, message["revision"], message["project"], *([message["extras"]] if "extras" in message else []))
         await (book.withdraw(identifier) if action == "withdraw" else book.refuse(identifier, message.get("note", "")))
         return {}
+    if kind == "mp_glass/scenes/list":
+        return {"scenes": [{**scene, "entity_id": None, "editable": True} for scene in stored.records.values()], "candidates": [s["entity_id"] for s in seed.get("states", [])], "native": [], "can_create": True}
+    if kind == "mp_glass/assistant/facts":
+        return {"facts": list(known.items.values()), "persona": known.persona, "max": facts.MAX_FACTS}
+    if kind == "mp_glass/guests/list":
+        return {"guests": seed.get("guests", [])}
     if kind == "auth/current_user":
         return {"id": "1", "is_admin": True}
     registry = {"config/area_registry/list": "areas", "config/floor_registry/list": "floors", "config/device_registry/list": "devices", "config/entity_registry/list": "entities", "get_states": "states"}

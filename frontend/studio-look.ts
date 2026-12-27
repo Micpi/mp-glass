@@ -93,7 +93,7 @@ export function housePage({ a, set }: LookPage): TemplateResult {
   const current = palettes.find(p => PLAN_COLOR_KEYS.every(k => (p.colors[k] ?? DEFAULT_PALETTE[k]).toLowerCase() === palette[k].toLowerCase()));
   return html`<div class="controls">
       ${toggle(tr('Maison en hologramme'), hologram, on => set({ planStyle: on ? 'hologram' : undefined }), tr('La maison flotte sur la photo, sans cadre'))}
-      ${hologram ? toggle(tr('La maison se dessine à l’ouverture'), a.houseDrawing !== false, on => set({ houseDrawing: on ? undefined : false }), tr('En traits de lumière, chaque fois que vous ouvrez Nexus')) : nothing}
+      ${hologram ? toggle(tr('La maison se dessine à l’ouverture'), a.houseDrawing !== false, on => set({ houseDrawing: on ? undefined : false }), tr('Une constellation qui prend forme, chaque fois que vous ouvrez Nexus')) : nothing}
       ${range(tr('Intensité des halos'), 30, 180, percent(palette.glow), ' %', v => set({ planGlow: v === 100 ? undefined : v / 100 }, 'planGlow'), 5)}
     </div>
     <h3>${tr('Couleurs du plan 3D')}</h3>

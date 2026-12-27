@@ -48,6 +48,21 @@ test('a touch while the house draws itself hurries it', async ({ page }) => {
   await settled(page);
 });
 
+test('one floor comes out of the same stars as a whole house, goes through them to rest, and keeps none', async ({ page }) => {
+  test.slow();
+  type Sky = HTMLElement & { scene: { born?: { age: number }; gathered?: object; formed: number; restful: number; setDream(speed?: number): void } };
+  const sky = () => stage(page).evaluate(el => { const { gathered, formed, restful } = (el as Sky).scene; return { stars: !!gathered, formed, restful }; });
+  await page.setViewportSize({ width: 1024, height: 768 }); await fresh(page);
+  await page.goto('/?spatial&v2');
+  await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
+  await stage(page).evaluate(el => { const { born } = (el as Sky).scene; if (born) born.age = .5; });
+  expect((await sky()).stars).toBe(true);
+  await settled(page); expect(await sky()).toEqual({ stars: false, formed: 1, restful: 0 });
+  await stage(page).evaluate(el => (el as Sky).scene.setDream(2));
+  await expect.poll(async () => (await sky()).formed, { timeout: 15_000 }).toBeLessThan(.95);
+  await expect.poll(sky, { timeout: 30_000 }).toEqual({ stars: false, formed: 1, restful: 0 });
+});
+
 for (const [name, look, reduced] of [['effects off', { motion: false }, false], ['the setting off', { houseDrawing: false }, false], ['reduced motion', {}, true]] as const) {
   test(`with ${name} the house is there at once`, async ({ page }) => {
     if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });

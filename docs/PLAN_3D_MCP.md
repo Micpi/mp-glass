@@ -7,7 +7,7 @@ Il ne touche jamais directement à votre maison : il envoie une **proposition**,
 ## Ce qu’il faut
 
 - [Claude Desktop](https://claude.ai/download) sous Windows, ou Claude Code sur tout système avec Node.js 20 ou plus.
-- MP Nexus installé dans Home Assistant. Les propositions demandent la version **0.94.0** ou plus récente, et la version correspondante de l’extension.
+- MP Nexus installé dans Home Assistant. Les propositions demandent la version **0.94.0** ou plus récente (**0.95.0** pour les scènes, la voix, ce que Nexus sait et les invités), et la version correspondante de l’extension.
 - Un compte **administrateur** de Home Assistant.
 
 ## 1. Créer le jeton
@@ -53,9 +53,13 @@ Sans aucun plan sous la main, partez de la maison telle qu’elle est :
 
 > Donne à Nexus une ambiance plus chaude, et masque l’horloge.
 
+> Crée une scène « Soirée film » : salon à 15 %, volets fermés.
+
+> Retiens qu’on appelle le salon « le séjour », et prends le ton du majordome.
+
 ### Accepter ou refuser
 
-Quand Claude a fini, une notification s’affiche dans Home Assistant et le Studio signale la proposition. Ouvrez **Studio → Maison → Propositions** :
+Quand Claude a fini, une notification s’affiche dans Home Assistant et le Studio signale la proposition. Ouvrez **Studio → Assistants → Propositions** :
 
 - **Maintenant** et **Avec ce changement** montrent votre maison avant et après.
 - S’il y a plusieurs parties (un niveau, l’apparence…), décochez celles dont vous ne voulez pas.
@@ -70,8 +74,15 @@ Quand Claude a fini, une notification s’affiche dans Home Assistant et le Stud
 | Apparence | Ambiances, couleurs, photos de la bibliothèque, verre, textes, éléments affichés |
 | Maison | Nom, menu, interface, noms et pièces des équipements |
 | Écrans et personnes | Écrans réglés à part, présence sur le plan |
+| Scènes | Créer, modifier, supprimer une scène de MP Nexus ; l’aperçu montre la maison telle que la scène la laisserait |
+| Nexus | Voix de la maison, personnalité, ce qu’il sait de vous |
+| Invités | Proposer un nom, une durée et des droits |
 
-Les scènes, les invités et la voix se règlent encore dans le Studio. Une photo personnelle s’importe aussi depuis le Studio.
+**Invités.** Claude ne voit et ne crée jamais ni lien, ni QR code, ni mot de passe. Quand vous acceptez, le Studio ouvre la page Invités déjà remplie : c’est vous qui créez l’accès. Il se retire sur cette même page, pas avec « Revenir à avant ».
+
+**Ce que Nexus sait.** Les mots de passe, codes et clés sont refusés.
+
+Restent à faire vous-même : importer une photo personnelle (dans le Studio) et choisir le mot d’éveil (sur chaque écran, car il demande son micro).
 
 ### Avec une version plus ancienne de MP Nexus
 

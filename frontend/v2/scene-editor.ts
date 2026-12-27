@@ -10,7 +10,7 @@ import { captureScene, deleteScene, listScenes, newScene, newSceneId, previewSce
 
 type Confirm = { kind: 'leave'|'delete'|'preview'; scene?: NexusScene; close?: boolean };
 export class MPSceneEditor extends LitElement {
-  static properties = { hass: { attribute: false }, data: { state: true }, draft: { state: true }, step: { state: true }, busy: { state: true }, note: { state: true }, query: { state: true }, area: { state: true }, confirm: { state: true }, selected: { state: true }, baseline: { state: true } };
+  static properties = { embedded: { type: Boolean, reflect: true }, hass: { attribute: false }, data: { state: true }, watched: { state: true }, draft: { state: true }, step: { state: true }, busy: { state: true }, note: { state: true }, query: { state: true }, area: { state: true }, confirm: { state: true }, selected: { state: true }, baseline: { state: true } };
   static styles = css`
     :host{font:14px/1.45 var(--mp-body-font,Inter,system-ui,sans-serif);color:#f7fbff}*{box-sizing:border-box}
     dialog{width:min(960px,calc(100vw - 28px));max-width:none;max-height:92dvh;margin:auto;padding:0;overflow:hidden;border:1px solid var(--mp-control-border,#d5eaff33);border-radius:var(--mp-radius,22px);background:var(--mp-panel-background,#10293e);color:inherit;box-shadow:0 28px 90px rgba(0,8,18,var(--mp-shadow,.35));backdrop-filter:blur(var(--mp-blur,22px));font:inherit}
@@ -35,12 +35,29 @@ header,footer{border-color:var(--hair)}h1{font-size:22px;font-weight:600}h2,h3{f
 footer .primary,.confirm .primary{padding:9px 18px;color:#fff;font-weight:600;background:rgba(112,185,255,.24);box-shadow:inset 0 0 0 1px rgba(159,210,255,.5)}.primary:hover:not(:disabled){background:rgba(112,185,255,.32);filter:none}.toolbar .primary{background:none;color:var(--ice);font-weight:600}
 .note{border:0;padding:0;font-size:15px}.note.error{color:#ffa3a0}.list{gap:0}.scene{border:0;border-radius:0;background:none;padding:10px 0;gap:14px}.scene+.scene{border-top:1px solid var(--hair)}.scene h3{font-size:15px}
 .section{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:#c9dbeb}
-.steps{gap:22px}.steps button{flex:0 1 auto;border:0;border-radius:0;padding:10px 1px;font-size:15px;color:#c9dbeb}.steps button[aria-current=step]{background:linear-gradient(#7cc4ff,#7cc4ff) 0 100%/100% 2px no-repeat;color:#fff;font-weight:600;box-shadow:none}
+.steps{gap:22px}@media(max-width:360px){.steps button:not([aria-current=step]){font-size:0!important;gap:0;min-width:44px}.steps i{font-size:15px}}.steps button{flex:0 1 auto;white-space:nowrap;border:0;border-radius:0;padding:10px 1px;font-size:15px;color:#c9dbeb}.steps button[aria-current=step]{background:linear-gradient(#7cc4ff,#7cc4ff) 0 100%/100% 2px no-repeat;color:#fff;font-weight:600;box-shadow:none}
 label{font-size:15px}input:not([type=checkbox]):not([type=range]),select{border-color:rgba(191,225,255,.24);background:rgba(150,196,236,.1);font-size:15px}
 .icons button,.pick,.target,.preview,.confirm>div{border:0;background:var(--quiet)}.icons [aria-pressed=true],.pick:has(:checked){background:rgba(112,185,255,.2);box-shadow:inset 0 0 0 1px rgba(159,210,255,.5);color:#fff}.confirm>div{background:#0c2840}
 input[type=range]{-webkit-appearance:none;appearance:none;height:30px;border-radius:10px;overflow:hidden;--c:112,185,255;background:linear-gradient(90deg,rgba(var(--c),.42),rgba(var(--c),.86)) 0 0/calc(var(--v,0)*(100% - 3px)) 100% no-repeat,rgba(150,196,236,.13);box-shadow:inset 0 0 0 1px rgba(191,225,255,.24)}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:3px;height:30px;background:#fff;box-shadow:none}
+/* In the Studio: one column of lines beside the house. */
+:host([embedded]){display:block;flex:1 0 auto;font:15px/1.45 var(--face,inherit)}:host([embedded]) .page{min-height:100%;display:flex;flex-direction:column}
+:host([embedded]) header{padding:0;border:0;gap:10px;align-items:start}:host([embedded]) h1{font:600 28px/1.2 var(--face,inherit);letter-spacing:-.01em}:host([embedded]) header small{font-size:15px;margin-top:6px}:host([embedded]) :is(.close,header .badge){display:none}
+:host([embedded]) .body{padding:18px 0 0;overflow:visible}:host([embedded]) :is(.identity,.checks,.filters){grid-template-columns:minmax(0,1fr)}:host([embedded]) .preview{display:none}:host([embedded]) .icons{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}:host([embedded]) .icons button{background:none;min-height:70px}
+:host([embedded]) .scene{grid-template-columns:28px minmax(0,1fr);gap:4px 14px}:host([embedded]) .scene .acts{grid-column:2;justify-content:flex-start;gap:18px}:host([embedded]) .scene .acts :is(.btn,.icon){padding:0;width:auto;min-width:0}:host([embedded]) .scene .icon{min-width:28px}
+.see{padding:0;border:0;background:none;text-align:left;min-height:32px}.see[aria-pressed=true]{background:linear-gradient(#7cc4ff,#7cc4ff) 0 calc(100% - 3px)/100% 2px no-repeat}
+:host([embedded]) :is(.pick,.target){background:none;border-radius:0;box-shadow:none;padding:12px 0;border-bottom:1px solid var(--hair)}:host([embedded]) .pick:has(:checked){background:none;box-shadow:none}:host([embedded]) :is(.checks,.targets){gap:0}
+:host([embedded]) .toolbar{flex-wrap:wrap}:host([embedded]) .toolbar input{flex:1 1 100%}:host([embedded]) .toolbar .btn{padding:0}
+:host([embedded]) footer{position:sticky;bottom:-48px;margin:auto 0 -48px;padding:18px 0 30px;border:0;gap:6px 14px;isolation:isolate}:host([embedded]) footer:before{content:'';position:absolute;z-index:-1;inset:0 calc(-1*var(--edge,20px)) 0 -26px;background:#06101ab8;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);mask:linear-gradient(transparent,#000 20px),linear-gradient(90deg,transparent,#000 26px);mask-composite:intersect}
+:host([embedded]) .confirm{position:fixed;z-index:60}
 `;
   hass!: Hass;
+  /** Inside a page of the Studio rather than in a dialog of its own. */
+  embedded = false;
+  private seen = '';
+  /** The scene on show beside the list, by its id. */
+  private watched = '';
+  /** A draft not saved yet, or a trial still on the real devices. */
+  get pending() { return this.dirty || !!this.baseline; }
   private language = new LanguageController(this);
   private data?: SceneList;
   private draft?: SceneValue;
@@ -61,10 +78,19 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:30px;border-rad
   private request = 0;
   private beforeUnload = (e: BeforeUnloadEvent) => { if (this.dirty || this.baseline) { e.preventDefault(); e.returnValue = ''; } };
 
-  connectedCallback() { super.connectedCallback(); addEventListener('beforeunload', this.beforeUnload); }
-  disconnectedCallback() { this.request++; removeEventListener('beforeunload', this.beforeUnload); super.disconnectedCallback(); }
-  protected firstUpdated() { this.dialog = this.renderRoot.querySelector('dialog')!; this.dialog.showModal(); void this.load(); }
-  protected updated(changed: PropertyValues) { fillRanges(this.renderRoot); this.renderRoot.addEventListener('input', followRange); if (changed.has('confirm') && this.confirm) (this.renderRoot.querySelector('.confirm button') as HTMLButtonElement | null)?.focus(); }
+  connectedCallback() { super.connectedCallback(); addEventListener('beforeunload', this.beforeUnload); if (this.data) void this.load(); }
+  /** The page that held this editor is gone, and its draft with it. */
+  release() { removeEventListener('beforeunload', this.beforeUnload); }
+  disconnectedCallback() { this.request++; if (!this.embedded || !this.pending) removeEventListener('beforeunload', this.beforeUnload); super.disconnectedCallback(); }
+  protected firstUpdated() { if (!this.embedded) { this.dialog = this.renderRoot.querySelector('dialog')!; this.dialog.showModal(); } void this.load(); }
+  /** Tells the page what the scene being looked at would do: nothing is commanded. */
+  private tell() {
+    const scene = this.draft ?? this.data?.scenes.find(s => s.id === this.watched), key = JSON.stringify(scene?.entities ?? []);
+    if (key === this.seen) return;
+    this.seen = key;
+    this.dispatchEvent(new CustomEvent('mp-scene-shown', { detail: scene?.entities ?? [] }));
+  }
+  protected updated(changed: PropertyValues) { if (this.embedded) this.tell(); fillRanges(this.renderRoot); this.renderRoot.addEventListener('input', followRange); if (changed.has('confirm') && this.confirm) (this.renderRoot.querySelector('.confirm button') as HTMLButtonElement | null)?.focus(); }
   private get dirty() { return !!this.draft && (JSON.stringify(sceneValue(this.draft)) !== this.original || JSON.stringify([...this.selected].sort()) !== JSON.stringify(this.draft.entities.map(e => e.entity_id).sort())); }
   private name(id: string) { return String(this.hass.states[id]?.attributes.friendly_name ?? id.split('.').at(-1)?.replaceAll('_', ' ') ?? tr('Équipement')); }
   private room(id: string) { return this.data?.areas?.[id] ?? tr('Autres équipements'); }
@@ -104,7 +130,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:30px;border-rad
   }
   private finishLeave(close: boolean) {
     this.draft = undefined; this.existing = undefined; this.baseline = undefined; this.confirm = undefined; this.note = undefined; this.query = ''; this.area = '';
-    if (close) this.dialog?.close(); else void this.load();
+    if (close && !this.embedded) this.dialog?.close(); else void this.load();
   }
   private async confirmed() {
     const action = this.confirm!; this.confirm = undefined;
@@ -133,7 +159,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:30px;border-rad
   private async save() {
     if (this.busy || !this.draft || !sceneReady(this.draft) || !this.validInputs()) return;
     this.busy = true;
-    try { await saveScene(this.hass, this.draft, this.existing, this.draftId); this.finishLeave(false); await this.load(); this.note = { text: tr('Scène enregistrée pour toute la maison.') }; this.dispatchEvent(new CustomEvent('mp-scenes-changed', { bubbles: true, composed: true })); }
+    try { this.watched = (await saveScene(this.hass, this.draft, this.existing, this.draftId))?.id ?? ''; this.finishLeave(false); await this.load(); this.note = { text: tr('Scène enregistrée pour toute la maison.') }; this.dispatchEvent(new CustomEvent('mp-scenes-changed', { bubbles: true, composed: true })); }
     catch (error) { this.error(error); }
     finally { this.busy = false; }
   }
@@ -178,7 +204,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:30px;border-rad
     return html`<div class="toolbar"><input type="search" aria-label=${tr('Rechercher une scène')} placeholder=${tr('Rechercher une scène')} .value=${this.query} @input=${(e: Event) => { this.query = (e.target as HTMLInputElement).value; }}>${data.can_create ? this.button('Créer une scène', () => this.begin(), true) : nothing}</div>
       ${!data.can_create ? html`<p class="note">${tr('Votre compte peut consulter les scènes. Un compte autorisé à commander les équipements peut les créer et les modifier.')}</p>` : nothing}
       ${!scenes.length && !native.length ? html`<div class="empty">${mpIcon('sparkle', 36)}<h2>${q ? tr('Aucune scène trouvée.') : tr('Votre première ambiance, en quelques gestes.')}</h2><p class="muted">${tr('Une scène règle plusieurs appareils d’un seul toucher : cinéma, réveil, départ ou soirée.')}</p></div>` : nothing}
-      <div class="list">${repeat(scenes, s => s.id, s => html`<article class="scene"><span class="badge">${mpIcon(s.icon, 24)}</span><div><h3>${s.name}</h3><small>${s.source ? tr('Bouton personnalisé') : tr('{n} équipement|{n} équipements', { n: s.entities.length })}</small></div><div class="acts">
+      <div class="list">${repeat(scenes, s => s.id, s => html`<article class="scene"><span class="badge">${mpIcon(s.icon, 24)}</span><div>${this.embedded && !s.source ? html`<button class="see" aria-pressed=${this.watched === s.id} title=${tr('Voir dans l’aperçu')} @click=${() => { this.watched = this.watched === s.id ? '' : s.id; }}><h3>${s.name}</h3></button>` : html`<h3>${s.name}</h3>`}<small>${s.source ? tr('Bouton personnalisé') : tr('{n} équipement|{n} équipements', { n: s.entities.length })}</small></div><div class="acts">
         <button class="btn" ?disabled=${this.busy || !this.entityFor(s) || !s.editable || this.hass.states[this.entityFor(s)!]?.state === 'unavailable'} aria-label=${tr('Lancer {name}', { name: s.name })} @click=${() => void this.run(this.entityFor(s)!)}>${mpIcon('play', 15)}${tr('Lancer')}</button>
         ${s.editable ? html`<button class="btn" ?disabled=${this.busy} aria-label=${tr('Modifier {name}', { name: s.name })} @click=${() => this.begin(s)}>${tr('Modifier')}</button><button class="icon" ?disabled=${this.busy} aria-label=${tr('Dupliquer {name}', { name: s.name })} title=${tr('Dupliquer')} @click=${() => this.begin(s, true)}>${mpIcon('copy', 17)}</button><button class="icon danger" ?disabled=${this.busy} aria-label=${tr('Supprimer {name}', { name: s.name })} title=${tr('Supprimer')} @click=${() => { this.confirm = { kind: 'delete', scene: s }; }}>${mpIcon('close', 17)}</button>` : nothing}
       </div></article>`)}</div>
@@ -268,7 +294,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:30px;border-rad
   render() {
     const d = this.draft;
     const steps: MessageKey[] = ['Nom et icône', 'Équipements', 'Réglages'];
-    return html`<dialog aria-labelledby="scenes-title" aria-busy=${this.busy} @cancel=${(e: Event) => { e.preventDefault(); if (this.confirm) this.confirm = undefined; else this.leave(true); }} @close=${() => this.dispatchEvent(new CustomEvent('mp-scenes-close', { bubbles: true, composed: true }))}>
+    const content = html`
       <header ?inert=${!!this.confirm}>${d ? html`<button class="icon" ?disabled=${this.busy} aria-label=${tr('Retour aux scènes')} @click=${() => this.leave()}>${mpIcon('back', 19)}</button>` : html`<span class="badge">${mpIcon('sparkle', 24)}</span>`}<div><h1 id="scenes-title">${d ? this.existing ? tr('Modifier la scène') : tr('Créer une scène') : tr('Scènes')}</h1><small>${d ? this.dirty ? tr('Brouillon non enregistré') : tr('Personnalisez votre ambiance') : tr('Vos ambiances, entièrement dans MP Nexus')}</small></div><button class="icon close" ?disabled=${this.busy} aria-label=${tr('Fermer')} @click=${() => this.leave(true)}>${mpIcon('close', 19)}</button></header>
       <div class="body" ?inert=${!!this.confirm || this.busy}>${this.note ? html`<div class=${`note ${this.note.error ? 'error' : 'success'}`} role=${this.note.error ? 'alert' : 'status'}>${this.note.text}${this.note.conflict && this.draft ? html`<p><button class="btn" @click=${() => { this.existing = undefined; this.draftId = newSceneId(); this.set({ name: tr('Copie de {name}', { name: this.draft!.name }).slice(0,80) }); }}>${tr('Garder une copie de mon brouillon')}</button></p>` : nothing}</div>` : nothing}
         ${d ? html`<nav class="steps" aria-label=${tr('Création de scène')}>${steps.map((label, i) => html`<button aria-current=${this.step === i ? 'step' : 'false'} ?disabled=${this.busy || i > this.step} @click=${() => { this.step = i; }}><i>${i + 1}</i>${tr(label)}</button>`)}</nav>${this.step === 0 ? this.identity() : this.step === 1 ? this.equipment() : this.settings()}` : this.catalog()}
@@ -276,7 +302,9 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:30px;border-rad
       ${d ? html`<footer ?inert=${!!this.confirm}>${this.busy ? html`<span role="status">${tr('En cours…')}</span>` : nothing}${this.step > 0 ? this.button('Précédent', () => { this.step--; }) : nothing}<span class="spacer"></span>${this.baseline ? this.button('Revenir aux réglages d’avant', () => void this.restore()) : nothing}
         ${this.step < 2 ? this.button('Suivant', () => void this.next(), true, !d.name.trim() || this.step === 1 && !d.source && !this.selected.length) : html`${this.button('Essayer', () => { if (this.validInputs()) this.confirm = { kind: 'preview' }; }, false, !sceneReady(d))}${this.button('Enregistrer', () => void this.save(), true, !sceneReady(d))}`}</footer>` : nothing}
       ${this.confirm ? this.confirmation() : nothing}
-    </dialog>`;
+`;
+    if (this.embedded) return html`<section class="page" aria-labelledby="scenes-title" aria-busy=${this.busy}>${content}</section>`;
+    return html`<dialog aria-labelledby="scenes-title" aria-busy=${this.busy} @cancel=${(e: Event) => { e.preventDefault(); if (this.confirm) this.confirm = undefined; else this.leave(true); }} @close=${() => this.dispatchEvent(new CustomEvent('mp-scenes-close', { bubbles: true, composed: true }))}>${content}</dialog>`;
   }
 }
 if (!customElements.get('mp-nexus-scenes')) customElements.define('mp-nexus-scenes', MPSceneEditor);

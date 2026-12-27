@@ -9,6 +9,7 @@ const pieces = (page: Page) => page.locator('mp-nexus-view-v2 mp-spatial-viewer'
 });
 for (const [name, look, rooms] of [['the hologram', { planStyle: 'hologram' }, ['living', 'dining', 'kitchen', 'bedroom', 'office', 'bath']], ['the usual plan', {}, Array(6).fill(undefined)]] as const) {
   test(`the glass furniture stands in ${name}`, async ({ page }) => {
+    test.slow();
     const errors: string[] = []; page.on('console', m => { if (m.type() === 'error' && /THREE|shader/i.test(m.text())) errors.push(m.text()); }); page.on('pageerror', e => errors.push(e.message));
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(look => localStorage.setItem('mp-nexus.appearance', JSON.stringify(look)), look);

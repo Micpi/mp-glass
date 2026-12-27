@@ -79,6 +79,7 @@ export class MPDashboardComposer {
       mp_names: names,
       mp_hidden: hidden,
       ...(v2 && project.interface?.screens ? { mp_screens: project.interface.screens } : {}),
+      ...(v2 && project.interface?.voice ? { mp_voice: project.interface.voice } : {}),
       ...(project.presence ? { mp_presence: project.presence } : {}),
       mp_view_kind: kind,
       mp_view_path: path,

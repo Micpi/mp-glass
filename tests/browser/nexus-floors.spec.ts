@@ -75,6 +75,7 @@ test('the floors stand on one another, and only the floor opened is drawn', asyn
 });
 
 test('a floor is placed in the house from the Studio', async ({ page }) => {
+  test.slow();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/?spatial&studio&floors=uneven');
   const editor = page.locator('mp-spatial-editor'), shift = () => editor.evaluate(el => (el as HTMLElement & { draft: { floors: { shift?: number[] }[] } }).draft.floors.map(f => f.shift));

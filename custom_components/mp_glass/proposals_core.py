@@ -1,7 +1,8 @@
 """Changes proposed by an assistant (Claude through the MP Nexus tool) and decided by a person in the Studio.
 
 A proposal never changes the house by itself: it keeps the project it started from and the one it would lead to. The Studio
-shows both, saves the project when it is accepted, and can take it back later. No Home Assistant import.
+shows both, saves the project when it is accepted, and can take it back later. `extras` hold what lives beside the project
+(see proposals_extras). No Home Assistant import.
 """
 import asyncio
 from copy import deepcopy
@@ -30,8 +31,9 @@ def clean(value, field):
 
 
 class ProposalBook:
-    def __init__(self, store, repository, validate, data=None, now=time.time):
+    def __init__(self, store, repository, validate, data=None, now=time.time, check_extras=None):
         self.store, self.repository, self.validate, self.now = store, repository, validate, now
+        self.check_extras = check_extras
         self.items = [item for item in (data or {}).get("items", []) if isinstance(item, dict) and item.get("id")]
         self.lock = asyncio.Lock()
         self._listeners = set()
@@ -71,14 +73,21 @@ class ProposalBook:
         for send in tuple(self._listeners):
             send({"proposals": self.summaries()})
 
+    def _extras(self, extras):
+        if not extras:
+            return []
+        if self.check_extras is None:
+            raise ValueError("invalid_extra")
+        return self.check_extras(extras)
+
     # ——— Writing ———
-    async def create(self, revision, project, title, message="", author="", replaces=None):
-        project = self.validate(project)
+    async def create(self, revision, project, title, message="", author="", replaces=None, extras=None):
+        project, extras = self.validate(project), self._extras(extras)
         async with self.lock:
             record = self.repository.read()
             if record["revision"] != revision:
                 raise ProposalError("conflict")
-            if project == record["project"]:
+            if project == record["project"] and not extras:
                 raise ProposalError("nothing_changed")
             title = clean(title, "title")
             if not title:
@@ -87,7 +96,8 @@ class ProposalBook:
             if sum(item["status"] == "waiting" for item in items) >= MAX_WAITING:
                 raise ProposalError("too_many_proposals")
             item = {"id": uuid4().hex, "title": title, "message": clean(message, "message"), "author": clean(author, "author") or "Claude",
-                    "created": self.now(), "status": "waiting", "revision": revision, "base": record["project"], "project": project}
+                    "created": self.now(), "status": "waiting", "revision": revision, "base": record["project"], "project": project,
+                    **({"extras": extras} if extras else {})}
             await self._commit([*items, item])
             return item["id"]
 
@@ -102,17 +112,18 @@ class ProposalBook:
             item = self._find(identifier)
             if item["status"] != "waiting":
                 raise ProposalError("already_decided")
-            await self._replace(item, {"status": "refused", "note": clean(note, "note")}, drop=("base", "project"))
+            await self._replace(item, {"status": "refused", "note": clean(note, "note")}, drop=("base", "project", "extras"))
 
-    async def accept(self, identifier, revision, project):
-        """Saves the project the person has seen, which may hold a part of the proposal only."""
-        return await self._save(identifier, "waiting", revision, project)
+    async def accept(self, identifier, revision, project, extras=None):
+        """Saves the project the person has seen, which may hold a part of the proposal only; `extras` are those the Studio
+        has just applied, with what they replaced."""
+        return await self._save(identifier, "waiting", revision, project, self._extras(extras))
 
     async def take_back(self, identifier, revision, project):
         """Saves the project without an accepted proposal; what was changed since stays, as the Studio worked it out."""
         return await self._save(identifier, "accepted", revision, project)
 
-    async def _save(self, identifier, expected, revision, project):
+    async def _save(self, identifier, expected, revision, project, extras=()):
         async with self.lock:
             item = self._find(identifier)
             if item["status"] != expected or "base" not in item:
@@ -120,9 +131,14 @@ class ProposalBook:
             before = self.repository.read()["project"]
             record = await self.repository.save(revision, project)
             if expected == "waiting":
-                await self._replace(item, {"status": "accepted", "base": before, "project": record["project"]})
+                # An invitation is ended from the page of the guests: alone, it leaves nothing to come back to.
+                undone = [extra for extra in extras if extra["kind"] != "guest"]
+                if undone or before != record["project"]:
+                    await self._replace(item, {"status": "accepted", "base": before, "project": record["project"], "extras": undone})
+                else:
+                    await self._replace(item, {"status": "accepted"}, drop=("base", "project", "extras"))
             else:
-                await self._replace(item, {"status": "taken_back"}, drop=("base", "project"))
+                await self._replace(item, {"status": "taken_back"}, drop=("base", "project", "extras"))
             return record
 
     async def _replace(self, item, patch, drop=()):

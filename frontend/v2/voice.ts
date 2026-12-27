@@ -1,3 +1,4 @@
+import type { HouseVoice } from '../../shared/models';
 import type { Hass } from '../ha/client';
 import { speakAsHologram } from './hologram';
 import { unlockSound } from './sound';
@@ -8,6 +9,8 @@ import type { TabletVolumeChoice } from './tablet-volume';
 
 /** How Nexus speaks on this screen: with the voice of the device, with a Home Assistant voice (Piper, Nabu Casa…), or not at all. */
 export interface VoicePrefs {
+  /** Chosen on this screen: it no longer follows the voice of the house. */
+  own?: true;
   speak: 'device'|'ha'|'off'; engine?: string;
   /** The voice chosen within the device's voices (its name) or within the engine's (its id); the best one when unset. */
   voice?: string;
@@ -28,7 +31,7 @@ const VOICE_KEY = 'mp-nexus.voice';
 export function readVoicePrefs(): VoicePrefs {
   try {
     const saved = JSON.parse(localStorage.getItem(VOICE_KEY) ?? '{}') as Partial<VoicePrefs>;
-    return { speak: saved.speak === 'ha' || saved.speak === 'off' ? saved.speak : 'device', engine: typeof saved.engine === 'string' && saved.engine ? saved.engine : undefined,
+    return { ...(saved.own === true ? { own: true as const } : {}), speak: saved.speak === 'ha' || saved.speak === 'off' ? saved.speak : 'device', engine: typeof saved.engine === 'string' && saved.engine ? saved.engine : undefined,
       voice: typeof saved.voice === 'string' && saved.voice ? saved.voice.slice(0, 200) : undefined, effect: saved.effect === 'holo' ? 'holo' : undefined,
       wake: typeof saved.wake === 'string' && /^[a-z0-9_]{1,40}$/.test(saved.wake) ? saved.wake : undefined,
       ...(saved.nativeWake === 'android' ? { nativeWake: 'android' as const } : {}),
@@ -38,6 +41,11 @@ export function readVoicePrefs(): VoicePrefs {
       followWait: saved.followWait === 5 || saved.followWait === 10 || saved.followWait === 15 ? saved.followWait : undefined,
       ...(saved.tabletVolume && (saved.tabletVolume.service === '' || /^mobile_app_[a-z0-9_]+$/.test(saved.tabletVolume.service ?? '')) && (saved.tabletVolume.sensor === '' || /^sensor\.[a-z0-9_]+$/.test(saved.tabletVolume.sensor ?? '')) ? { tabletVolume: saved.tabletVolume } : {}) };
   } catch { return { speak: 'device' }; }
+}
+/** The voice heard on this screen: that of the house (set in the Studio) until one is chosen here. A choice made before the house had one counts as such. */
+export const followsHouse = (prefs: VoicePrefs) => !prefs.own && prefs.speak === 'device' && !prefs.voice && !prefs.effect;
+export function spokenVoice(prefs: VoicePrefs, house?: HouseVoice): VoicePrefs {
+  return house && followsHouse(prefs) ? { ...prefs, ...house } : prefs;
 }
 export function writeVoicePrefs(prefs: VoicePrefs) {
   try { localStorage.setItem(VOICE_KEY, JSON.stringify(prefs)); } catch { /* The choice holds for this page only. */ }

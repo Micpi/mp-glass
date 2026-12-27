@@ -419,6 +419,36 @@
               }
             }
           }
+        },
+        "voice": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "speak"
+          ],
+          "properties": {
+            "speak": {
+              "enum": [
+                "device",
+                "ha",
+                "off"
+              ]
+            },
+            "engine": {
+              "type": "string",
+              "pattern": "^[a-z0-9_.-]{1,255}$"
+            },
+            "voice": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "effect": {
+              "enum": [
+                "holo"
+              ]
+            }
+          }
         }
       }
     },

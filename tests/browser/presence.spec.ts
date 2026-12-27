@@ -147,17 +147,26 @@ test('the Studio edits, undoes and saves presence, for the home and for one scre
   }, PHONE);
   const studio = page.locator('mp-glass-settings');
   await studio.locator('.rail button', { hasText: 'Personnes' }).click();
+  const fold = (name: string) => studio.locator('.pe details > summary').filter({ hasText: name }).click();
+  await fold('Marqueurs');
   await studio.getByLabel('Regroupement', { exact: true }).selectOption('people');
+  await fold('Types d’appareils');
   await studio.getByLabel('Clés', { exact: true }).uncheck();
+  await fold('Confidentialité');
   await studio.getByLabel('Mode invité : tout anonymiser').check();
   await studio.getByRole('button', { name: 'Annuler la dernière modification' }).click();
   await expect(studio.getByLabel('Mode invité : tout anonymiser')).not.toBeChecked();
+  await fold('Téléphone');
+  // Once given to someone, the device stands under that person, whose line opens.
   await studio.getByLabel('Occupant associé à Téléphone').selectOption('person.camille');
   await studio.getByLabel('Couleur de Camille').fill('#123456');
+  await fold('Récepteurs et pièces');
   await expect(studio.locator('[data-receiver] option').first()).toHaveText('Automatique : aucune pièce trouvée');
   await studio.getByLabel('Pièce du récepteur Récepteur 1').selectOption('living');
-  await studio.getByLabel('Identités sur Télévision').uncheck();
   await studio.getByLabel('Attente avant un changement de pièce').fill('15');
+  await studio.locator('.rail button', { hasText: 'Écrans' }).click();
+  await studio.locator('[data-profile=screen_tv] summary').click();
+  await studio.getByLabel('Identités sur Télévision').uncheck();
   await studio.locator('.top-actions').getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(studio.locator('.save-note')).toBeVisible();
   expect(await page.evaluate(() => { const { presence, interface: ui } = (window as unknown as { saved: { presence: object; interface: object } }).saved; return { presence, ui }; })).toEqual({

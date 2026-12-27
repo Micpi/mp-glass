@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Extra } from '../../shared/extras';
 import type { ProjectConfig } from '../../shared/models';
 import { lireBrouillon } from './brouillon';
 import { direChangements } from './dire';
@@ -27,10 +28,12 @@ export async function proposerRetour(m: Maison, sauvegarde: string, portee: 'pla
     return { proposition: id, maison: m.nom, changement: texte, a_faire: A_FAIRE, plan: project.spatial };
   });
 }
-export async function proposerProjet(m: Maison, revision: number, version: string, avant: ProjectConfig, apres: ProjectConfig, annonce: Annonce, nomAppareil?: (key: string) => string) {
-  exiger(version, m);
-  const { lignes } = direChangements(avant, apres, avant, nomAppareil); if (!lignes.length) throw new Refus('Ces réglages sont déjà ceux de la maison : rien à proposer.');
-  const { id } = await avec(m, l => l.proposer({ revision, project: apres as never, ...envoi(annonce) }));
+/** Scènes, voix, savoir et invités : dans des propositions depuis cette version. */
+export const A_COTE_DEPUIS = '0.95.0';
+export async function proposerProjet(m: Maison, revision: number, version: string, avant: ProjectConfig, apres: ProjectConfig, annonce: Annonce, nomAppareil?: (key: string) => string, aCote: { extras: Extra[]; lignes: string[] } = { extras: [], lignes: [] }) {
+  exiger(version, m, aCote.extras.length || apres.interface?.voice ? A_COTE_DEPUIS : PROPOSITIONS_DEPUIS);
+  const lignes = [...direChangements(avant, apres, avant, nomAppareil).lignes, ...aCote.lignes]; if (!lignes.length) throw new Refus('Ces réglages sont déjà ceux de la maison : rien à proposer.');
+  const { id } = await avec(m, l => l.proposer({ revision, project: apres as never, ...envoi(annonce), ...(aCote.extras.length ? { extras: aCote.extras } : {}) }));
   return { proposition: id, maison: m.nom, changements: lignes, a_faire: A_FAIRE };
 }
 export async function listerPropositions(m: Maison) {
@@ -42,6 +45,6 @@ export async function retirerProposition(m: Maison, id: string) { await avec(m, 
 const date = (seconds: number) => new Date(seconds * 1000).toISOString();
 const idDe = (id: string) => { if (!/^[a-f0-9]{32}$/.test(id)) throw new Refus(`Proposition inconnue : ${id}. Voir l’outil propositions.`); return id; };
 const envoi = (a: Annonce) => ({ title: a.titre, message: a.message ?? '', author: a.auteur, ...(a.remplace ? { replaces: idDe(a.remplace) } : {}) });
-function exiger(version: string, m: Maison) { if (anterieure(version, PROPOSITIONS_DEPUIS)) throw new Refus(`MP Nexus ${version} est installé sur « ${m.nom} » : les propositions demandent la version ${PROPOSITIONS_DEPUIS}. Mettez MP Nexus à jour par HACS. Pour un plan 3D, preparer_enregistrement puis enregistrer marchent encore.`); }
+function exiger(version: string, m: Maison, depuis = PROPOSITIONS_DEPUIS) { if (anterieure(version, depuis)) throw new Refus(`MP Nexus ${version} est installé sur « ${m.nom} » : ${depuis === PROPOSITIONS_DEPUIS ? 'les propositions demandent' : 'proposer des scènes, une voix, un savoir ou un invité demande'} la version ${depuis}. Mettez MP Nexus à jour par HACS. Pour un plan 3D, preparer_enregistrement puis enregistrer marchent encore.`); }
 /** Une nouvelle fiche d'écran, comme le Studio les nomme. */
 export const nouvelEcran = () => `screen_${randomUUID().replaceAll('-', '').slice(0, 20)}`;

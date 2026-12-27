@@ -42,7 +42,7 @@ export function projectChanges(before: ProjectConfig, after: ProjectConfig): Pro
   const appearance = differing(before.appearance, after.appearance);
   if (appearance) changes.push({ field: 'appearance', count: appearance });
   if (!same(before.navigation, after.navigation)) changes.push({ field: 'navigation' });
-  if (interfaceVersion(before) !== interfaceVersion(after) || !same(before.interface?.screens ?? {}, after.interface?.screens ?? {})) changes.push({ field: 'interface' });
+  if (interfaceVersion(before) !== interfaceVersion(after) || !same(before.interface?.screens ?? {}, after.interface?.screens ?? {}) || !same(before.interface?.voice, after.interface?.voice)) changes.push({ field: 'interface' });
   if (!same(before.presence, after.presence)) changes.push({ field: 'presence' });
   const overrides = differing(before.overrides, after.overrides);
   if (overrides) changes.push({ field: 'overrides', count: overrides });

@@ -6,12 +6,13 @@ import { migrateProject, parseProject } from '../../shared/project';
 import { simple } from './brouillon';
 import { Refus } from './erreurs';
 import { avec, type Fiche, type Maison } from './ha';
+import { lireACote } from './acote';
 import { nouvelEcran } from './propositions';
 
 type Sac = Record<string, unknown>;
 type Noeud = { type?: string; enum?: unknown[]; minimum?: number; maximum?: number; minLength?: number; maxLength?: number; maxItems?: number; pattern?: string; items?: Noeud; properties?: Record<string, Noeud>; additionalProperties?: Noeud | boolean };
 const racine = (schema as unknown as Noeud).properties!;
-export const PARTIES = ['maison', 'apparence', 'ecrans', 'personnes', 'equipements'] as const;
+export const PARTIES = ['maison', 'apparence', 'ecrans', 'personnes', 'equipements', 'scenes', 'nexus', 'invites'] as const;
 export type Partie = typeof PARTIES[number];
 /** Photos de la bibliothèque de MP Nexus, par leur nom de réglage. */
 export const PHOTOS = { villa: 'Villa au crépuscule', loft: 'Loft', yacht: 'Yacht', aurore: 'Aurore boréale', crepuscule: 'Crépuscule', ocean: 'Océan', foret: 'Forêt', dunes: 'Dunes', nuit: 'Nuit étoilée', brume: 'Brume', lagon: 'Lagon', graphite: 'Graphite', ambre: 'Ambre' };
@@ -41,7 +42,7 @@ function permis(n: Noeud): string {
 }
 const table = (noeud: Noeud, dit: Record<string, string>, valeur: Sac) => Object.fromEntries(Object.entries(noeud.properties!).map(([k, n]) => [k, { sert_a: dit[k] ?? k, permis: k === 'wallpaper' || k === 'nightWallpaper' ? `${Object.keys(PHOTOS).join(' | ')} | identifiant d’une photo importée` : permis(n), actuel: valeur[k] ?? null }]));
 
-export interface Lecture { fiche: Fiche; project: ProjectConfig; appareils: Appareil[] }
+export interface Lecture { fiche: Fiche; project: ProjectConfig; appareils: Appareil[]; etats?: HAState[] }
 export interface Appareil { cle: string; entite: string; nom: string; piece?: string; affiche: boolean; aRanger: boolean; genre: string }
 export async function lireProjet(m: Maison): Promise<Lecture & { pieces: { id: string; nom: string }[]; photos: string[]; etats: HAState[] }> {
   return avec(m, async l => {
@@ -58,10 +59,13 @@ export async function lireReglages(m: Maison, parties: readonly Partie[]) {
   if (veut('ecrans')) out.ecrans = { styles: STYLES, sert_a: 'Profils que chaque écran peut choisir. piece : identifiant d’une pièce du plan 3D, montrée en premier. tv : pilotage à la télécommande', actuels: Object.entries(project.interface?.screens ?? {}).map(([ecran, v]) => ({ ecran, ...v })), pieces_du_plan: project.spatial?.floors.flatMap(f => f.rooms.map(r => ({ id: r.id, nom: r.name, niveau: f.name }))) ?? [] };
   if (veut('personnes')) out.personnes = { reglages: table(racine.presence!, PRESENCE, (project.presence ?? {}) as Sac), personnes: etats.filter(s => s.entity_id.startsWith('person.')).map(s => ({ id: s.entity_id, nom: s.attributes.friendly_name })) };
   if (veut('equipements')) out.equipements = { a_ranger: appareils.filter(a => a.aRanger).length, liste: appareils.slice(0, 600).map(a => ({ entite: a.entite, nom: a.nom, genre: a.genre, piece: a.piece ?? null, ...(a.affiche ? {} : { masque: true }), ...(a.aRanger ? { a_ranger: true } : {}) })), ...(appareils.length > 600 ? { en_tout: appareils.length } : {}), pieces };
+  const aCote = parties.filter(p => p === 'scenes' || p === 'nexus' || p === 'invites');
+  if (aCote.length) Object.assign(out, await avec(m, l => lireACote(l, aCote, project, etats)));
   return out;
 }
 
 export interface Changements {
+  voix?: { parle: 'appareil' | 'home_assistant' | 'muette'; moteur?: string; timbre?: string; hologramme?: boolean } | null;
   nom?: string; interface?: 1 | 2; menu?: { items?: string[]; showLabels?: boolean }; apparence?: Sac; presence?: Sac;
   ecrans?: { ecran?: string; nom?: string; style?: string; piece?: string | null; tv?: boolean | null; presence?: Sac | null; supprimer?: boolean }[];
   equipements?: { entite: string; nom?: string | null; piece?: string | null; affiche?: boolean | null }[];
@@ -79,6 +83,16 @@ export function appliquerReglages(lecture: Lecture, pieces: { id: string; nom: s
   if (c.nom) p.project.name = c.nom;
   if (c.menu) p.navigation = { ...p.navigation, ...c.menu } as ProjectConfig['navigation'];
   if (c.interface) p.interface = { ...p.interface, version: c.interface };
+  if (c.voix !== undefined) {
+    if ((p.interface?.version ?? 1) !== 2) throw new Refus('La voix demande le nouveau Nexus : ajoutez interface: 2.');
+    if (c.voix === null) delete p.interface!.voice;
+    else {
+      const { parle, moteur, timbre, hologramme } = c.voix;
+      if ((parle === 'home_assistant') !== !!moteur) throw new Refus('moteur (tts.…) va avec parle: home_assistant, et seulement avec lui. Voir lire_reglages, partie nexus.');
+      if (moteur && lecture.etats && !lecture.etats.some(s => s.entity_id === moteur)) throw new Refus(`Voix inconnue de Home Assistant : ${moteur}. Voir lire_reglages, partie nexus.`);
+      p.interface!.voice = parle === 'home_assistant' ? { speak: 'ha', engine: moteur!, ...(timbre ? { voice: timbre } : {}), ...(hologramme ? { effect: 'holo' as const } : {}) } : { speak: parle === 'muette' ? 'off' : 'device' };
+    }
+  }
   if (c.apparence) {
     const { planColors, ...reste } = c.apparence, a = p.appearance as unknown as Sac; poser(a, reste, racine.appearance!, 'apparence');
     if (planColors === null) delete a.planColors; else if (planColors) { const couleurs = { ...a.planColors as Sac }; poser(couleurs, planColors as Sac, racine.appearance!.properties!.planColors!, 'apparence.planColors'); if (Object.keys(couleurs).length) a.planColors = couleurs; else delete a.planColors; }

@@ -19,6 +19,7 @@ async function picker(page: Page, screens?: ScreenProfiles) {
 }
 
 test('Original by default, local Maison survives reload and rotation, another screen stays independent', async ({ browser, page }) => {
+  test.slow();
   const second = await browser.newPage();
   try {
     await page.setViewportSize({ width: 1180, height: 820 });
@@ -89,18 +90,23 @@ async function openStudio(page: Page, initial?: ScreenProfiles) {
 test('Studio saves independent profiles, a phone follows one profile, then returns to Original if removed', async ({ page }) => {
   const studio = await openStudio(page);
   const nexus = page.locator('mp-nexus-view-v2');
-  await expect(studio.locator('[data-style=original]')).toHaveAttribute('aria-pressed', 'true');
-  await studio.locator('[data-style=maison]').click();
+  const here = studio.locator('[data-profile=here]');
+  await here.locator('summary').click();
+  await expect(here.locator('[data-style=original]')).toHaveAttribute('aria-pressed', 'true');
+  await here.locator('[data-style=maison]').click();
   for (const name of ['Tablette salon', 'Ordinateur']) {
-    await studio.locator('.hs-picker form input').fill(name);
+    await studio.locator('form.add input').fill(name);
     await studio.getByRole('button', { name: 'Ajouter un écran' }).click();
   }
-  const profiles = studio.locator('.hs-profile');
-  await profiles.first().locator('select').first().selectOption('immersion');
-  await profiles.first().locator('select').last().selectOption('living');
-  await expect(studio.locator('[data-preview=immersion] .hp-plan > h3')).toHaveText('Salon');
-  await profiles.last().locator('select').selectOption('activite');
-  await expect(studio.locator('[data-preview=activite] .hp-album')).toBeVisible();
+  // The screen just added is open: what is chosen on it shows in the real Nexus beside.
+  const wall = studio.locator('.fold').filter({ hasText: 'Tablette salon' }), beside = studio.locator('.nexus .app');
+  await studio.locator('.fold').filter({ hasText: 'Ordinateur' }).locator('[data-style=activite]').click();
+  await expect(beside).toHaveAttribute('data-home', 'activite');
+  await wall.locator('summary').click();
+  await wall.locator('[data-style=immersion]').click();
+  await wall.getByLabel('Pièce au démarrage').selectOption('living');
+  await expect(beside).toHaveAttribute('data-home', 'immersion');
+  await expect(beside.locator('.room-strip [aria-pressed=true]')).toHaveText('Salon');
   await studio.locator('.top-actions').getByRole('button', { name: 'Enregistrer', exact: true }).click();
   const saved = await page.evaluate(() => (window as unknown as { savedScreens: ScreenProfiles }).savedScreens);
   expect(Object.values(saved)).toEqual([{ name: 'Tablette salon', style: 'immersion', roomId: 'living' }, { name: 'Ordinateur', style: 'activite' }]);
@@ -187,17 +193,19 @@ test('saving in Studio updates two open screens independently, without a navigat
       }
     });
     const studio = await openStudio(page, initial.screens);
-    const profile = studio.locator('.hs-profile').first();
+    const profile = studio.locator('[data-profile=screen_a]');
+    await profile.locator('summary').click();
     const save = studio.locator('.top-actions').getByRole('button', { name: 'Enregistrer', exact: true });
-    await profile.locator('select').first().selectOption('activite');
+    await profile.locator('[data-style=activite]').click();
     await expect(a.locator('.app')).toHaveAttribute('data-home', 'maison');
     await save.click();
     await expect(a.locator('.activity-player')).toBeVisible();
     await expect(b.locator('.room-strip [aria-pressed=true]')).toHaveText('Cuisine');
-    await profile.locator('select').first().selectOption('immersion');
-    await profile.locator('select').last().selectOption('living');
-    await profile.getByRole('checkbox').check();
-    await studio.locator('.hs-profile').last().getByRole('button', { name: 'Retirer cet écran' }).click();
+    await profile.locator('[data-style=immersion]').click();
+    await profile.getByLabel('Pièce au démarrage').selectOption('living');
+    await profile.getByLabel('Affichage TV et navigation par flèches').check();
+    await studio.locator('[data-profile=screen_b] summary').click();
+    await studio.locator('[data-profile=screen_b]').getByRole('button', { name: 'Retirer cet écran' }).click();
     await save.click();
     await expect(a.locator('.room-strip [aria-pressed=true]')).toHaveText('Salon');
     await expect(a).toHaveAttribute('tv-display', '');

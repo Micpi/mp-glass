@@ -110,7 +110,7 @@ class ScreenUpdates:
         config_revision = record["revision"]
         if previous is not None and self._snapshot is not None:
             def dashboard_config(value):
-                return {**value, "interface": value.get("interface", {}).get("version", 1)}
+                return {**value, "interface": {"version": 1, **{key: part for key, part in value.get("interface", {}).items() if key != "screens"}}}
 
             if dashboard_config(project) == dashboard_config(previous):
                 config_revision = self._snapshot["config_revision"]

@@ -18,6 +18,15 @@ def load(name):
 
 
 project, core = load("project"), load("proposals_core")
+extras, scenes, facts = load("proposals_extras"), load("scenes_core"), load("facts_core")
+
+
+def check(items):
+    return extras.clean_extras(items, scenes.validate_scene, facts.clean_fact, facts.PERSONAS, facts.TOPICS)
+
+
+SCENE = {"name": "Cinéma", "icon": "tv", "transition": 2, "entities": [{"entity_id": "light.salon", "state": "on", "attributes": {"brightness": 40}}]}
+GUEST = {"name": "Marie", "kind": "temporary", "profile": "read", "local_only": True}
 
 
 class Store:
@@ -36,7 +45,7 @@ class ProposalsTest(unittest.IsolatedAsyncioTestCase):
         self.book = self.open()
 
     def open(self, data=None):
-        return core.ProposalBook(self.store, self.repository, lambda value: project.validate_project(self.validator, value), data, lambda: self.clock)
+        return core.ProposalBook(self.store, self.repository, lambda value: project.validate_project(self.validator, value), data, lambda: self.clock, check)
 
     def named(self, name):
         return self.repository.read()["project"] | {"project": {"name": name}}
@@ -106,6 +115,43 @@ class ProposalsTest(unittest.IsolatedAsyncioTestCase):
         results = await asyncio.gather(self.book.accept(identifier, 4, value), self.book.accept(identifier, 4, value), return_exceptions=True)
         self.assertEqual(sum(isinstance(r, core.ProposalError) for r in results), 1)
         self.assertEqual(self.repository.read()["revision"], 5)
+
+    async def test_what_lives_beside_the_project(self):
+        same = self.repository.read()["project"]
+        asked = [{"kind": "scene", "id": "a" * 32, "after": SCENE}, {"kind": "persona", "after": "majordome"}, {"kind": "guest", "after": GUEST}]
+        # Nothing of the project changes: the extras are reason enough.
+        identifier = await self.book.create(4, same, "Soirée film", extras=asked)
+        self.assertEqual(self.book.read(identifier)["extras"], asked)
+        self.assertNotIn("extras", self.book.summaries()[0])
+        await self.book.accept(identifier, 4, same, [asked[0], {"kind": "persona", "before": "standard", "after": "majordome"}, asked[2]])
+        kept = self.open(self.store.saved).read(identifier)["extras"]
+        self.assertEqual([e["kind"] for e in kept], ["scene", "persona"])
+        self.assertTrue(self.book.summaries()[0]["reversible"])
+        await self.book.take_back(identifier, 5, same)
+        self.assertNotIn("extras", self.book.read(identifier))
+
+    async def test_an_invitation_alone_cannot_be_taken_back(self):
+        same = self.repository.read()["project"]
+        identifier = await self.book.create(4, same, "Inviter Marie", extras=[{"kind": "guest", "after": GUEST}])
+        await self.book.accept(identifier, 4, same, [{"kind": "guest", "after": GUEST}])
+        self.assertFalse(self.book.summaries()[0]["reversible"])
+        self.assertEqual(await self.code(self.book.take_back(identifier, 5, same)), "already_decided")
+
+    async def test_extras_are_checked_strictly(self):
+        same = self.repository.read()["project"]
+        refused = [
+            [{"kind": "service", "after": "light.turn_on"}], [{"kind": "scene", "id": "x", "after": SCENE}], [{"kind": "scene", "id": "a" * 32}],
+            [{"kind": "scene", "id": "a" * 32, "after": SCENE | {"entities": [{"entity_id": "lock.porte", "state": "unlocked", "attributes": {}}]}}],
+            [{"kind": "scene", "id": "a" * 32, "after": SCENE}] * 2, [{"kind": "persona", "after": "pirate"}],
+            [{"kind": "fact", "after": {"text": "Le mot de passe du Wi-Fi est soleil", "topic": "maison"}}], [{"kind": "fact", "after": {"text": "On dîne tard", "topic": "?"}}],
+            [{"kind": "guest", "after": GUEST | {"password": "x"}}], [{"kind": "guest", "after": GUEST | {"profile": "admin"}}], [{"kind": "guest", "after": GUEST | {"until": float("nan")}}],
+            [{"kind": "guest", "after": GUEST}, {"kind": "guest", "after": GUEST | {"name": "Paul"}}], ["scene"], {"kind": "persona"},
+            [{"kind": "fact", "after": {"text": f"Fait numéro {n}", "topic": "maison"}} for n in range(21)],
+        ]
+        for value in refused:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                await self.book.create(4, same, "Non", extras=value)
+        self.assertEqual(self.book.summaries(), [])
 
 
 if __name__ == "__main__":

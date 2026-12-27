@@ -399,7 +399,7 @@ export class MPSpatialViewer extends LitElement {
     @container (max-height:301px){:host([bare][expandable]) .rail .sep{display:none}}
     @container (max-width:480px){:host([bare][expandable]) .floors button{padding:0 6px;gap:3px;font-size:13px}}
     :host([bare]) .legend{bottom:12px;right:62px}
-    :host([quiet]) :is(.lift,.deck),:host([quiet]) .floors,:host([quiet]) .floor-tag,:host([quiet]) .rail,:host([quiet]) .hint,:host([quiet]) .legend,:host([sketch]) :is(.rail,.hint){display:none}
+    :host([quiet]) :is(.lift,.deck),:host([quiet]) .floors,:host([quiet]) .floor-tag,:host([quiet]) .rail,:host([quiet]) .hint,:host([quiet]) .legend,:host([sketch]) :is(.rail,.hint,.floor-tag){display:none}
     @media (pointer:coarse){.rail .zoom{display:none}.rail button{width:40px;height:40px}.hint .touch{display:inline}.hint .fine{display:none}.more{display:none!important}}
     dialog.ask{width:min(380px,calc(100vw - 32px));padding:20px;border:1px solid rgba(159,210,255,.25);border-radius:calc(var(--mp-radius,22px) * 20 / 22);color:#eef6ff;background:linear-gradient(150deg,rgba(18,52,79,.96),rgba(7,26,44,.98) 70%);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px rgba(255,255,255,.12)}
     dialog.ask::backdrop{background:rgba(2,10,20,.6);backdrop-filter:blur(6px)}

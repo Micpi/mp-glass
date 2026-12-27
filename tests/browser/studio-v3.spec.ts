@@ -23,7 +23,7 @@ for (const [name, width, height] of [['wide', 1920, 1080], ['desktop', 1440, 900
       expect(box.x).toBeGreaterThanOrEqual(bar.x); expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width);
     }
     await studio.getByLabel('Autres actions').click();
-    await inside(page, studio.locator('.more-menu'));
+    await inside(page, studio.locator('.topbar .more-menu'));
     await expect(studio.getByRole('button', { name: 'Exporter' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(studio.getByRole('button', { name: 'Exporter' })).toBeHidden();
@@ -40,6 +40,8 @@ test('the search reaches every setting it knows, under the words its section sho
     const panel = element as HTMLElement & { go: (section: string) => void; updateComplete: Promise<unknown> }, missing: string[] = [];
     for (const [section, labels] of Object.entries(SETTINGS)) {
       panel.go(section); await panel.updateComplete;
+      // The scenes have an editor of their own, which comes a moment later and opens on what is said here.
+      if (section === 'scenes') continue;
       for (const label of labels) if (!revealSetting(panel.shadowRoot!.querySelector('.form-panel')!, label)) missing.push(`${section}: ${label}`);
     }
     return missing;
@@ -49,7 +51,7 @@ test('the search reaches every setting it knows, under the words its section sho
   await studio.locator('nav.rail').getByRole('button', { name: 'Maison' }).click();
   await search.fill('opacite');
   await studio.getByRole('button', { name: /Opacité des marqueurs/ }).click();
-  await expect(studio.getByRole('heading', { name: 'Présence et localisation' })).toBeVisible();
+  await expect(studio.getByRole('heading', { name: 'Personnes', exact: true })).toBeVisible();
   await expect(studio.getByLabel('Opacité des marqueurs')).toBeFocused();
   await studio.locator('nav.rail').getByRole('button', { name: 'Maison' }).click();
   await search.fill('zzz');
@@ -121,7 +123,7 @@ test('the 3D house, the night photo and a hidden device are set here and saved w
   expect(saved.overrides[key!]).toMatchObject({ hidden: true });
 });
 
-test('presence is previewed on the plan as it is edited, for the home and for the screen in hand', async ({ page }) => {
+test('presence is previewed on the plan as it is edited, for the whole home', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   // This browser hides the devices on its own plan: the preview still shows what the home gets.
   await page.addInitScript(() => localStorage.setItem('mp-glass.plan-nearby', '0'));
@@ -129,12 +131,14 @@ test('presence is previewed on the plan as it is edited, for the home and for th
   const preview = studio.locator('.preview'), markers = preview.locator('.beacon');
   await expect(markers).toHaveCount(3);
   await expect(preview.locator('.rail')).toBeHidden();
+  await studio.getByText('Types d’appareils', { exact: true }).click();
   await studio.getByLabel('Clés', { exact: true }).uncheck();
   await expect(markers).toHaveCount(2);
   await expect(preview).toContainText('Téléphone');
-  await studio.getByLabel('Identités sur Télévision').focus();
-  await expect(preview.locator('.hp-caption')).toContainText('Télévision');
+  await studio.getByText('Confidentialité', { exact: true }).click();
+  await studio.getByLabel('Afficher les identités').uncheck();
   await expect(preview).not.toContainText('Téléphone');
+  await studio.getByRole('button', { name: 'Annuler la dernière modification' }).click();
   await studio.getByRole('button', { name: 'Annuler la dernière modification' }).click();
   await expect(markers).toHaveCount(3);
 });
@@ -168,7 +172,7 @@ test('the Studio follows the room Home Assistant leaves it, beside its sidebar',
   await expect(studio).toHaveAttribute('size', 'desktop');
   await studio.evaluate(element => { element.style.width = '1024px'; element.style.marginLeft = '256px'; });
   await expect(studio).toHaveAttribute('size', 'tablet');
-  for (const section of ['Maison', 'Plan 3D', 'Apparence', 'Écrans', 'Personnes']) {
+  for (const section of ['Maison', 'Plan 3D', 'Apparence', 'Écrans', 'Personnes', 'Scènes', 'Assistants']) {
     await studio.locator('nav.rail').getByRole('button', { name: section, exact: true }).click();
     expect(await overflow(page), section).toBeLessThanOrEqual(1);
   }

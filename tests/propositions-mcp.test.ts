@@ -9,6 +9,7 @@ import { WALLPAPERS } from '../frontend/wallpapers';
 import { avec, type Projet } from '../mcp/src/ha';
 import { creerServeur } from '../mcp/src/outils';
 import { APPARENCE, PHOTOS, PRESENCE } from '../mcp/src/reglages';
+import { reversed, type Extra } from '../shared/extras';
 import type { ProjectConfig } from '../shared/models';
 import schema from '../shared/project.schema.json';
 import { applyProposal } from '../shared/proposal';
@@ -39,7 +40,7 @@ it('connaît chaque réglage du contrat et chaque photo de la bibliothèque', ()
 describe.skipIf(!python)('les propositions', () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'mp-proposer-')); const seed = join(dir, 'maison.json');
-    await writeFile(seed, JSON.stringify({ token: JETON, version: '0.94.0', spatial: examplePlan(), areas: [['salon', 'Salon'], ['cuisine', 'Cuisine']].map(([area_id, name]) => ({ area_id, name })), entities: [{ id: 'k1', entity_id: 'light.salon', area_id: 'salon', name: 'Plafonnier' }, { id: 'k2', entity_id: 'cover.baie', name: 'Volet' }], states: [{ entity_id: 'light.salon', state: 'on', attributes: {} }, { entity_id: 'cover.baie', state: 'open', attributes: { device_class: 'shutter' } }, { entity_id: 'person.a', state: 'home', attributes: { friendly_name: 'A' } }] }));
+    await writeFile(seed, JSON.stringify({ token: JETON, version: '0.95.0', scenes: { scenes: { ['a'.repeat(32)]: { id: 'a'.repeat(32), revision: 2, name: 'Soirée', icon: 'moon', transition: 0, entities: [{ entity_id: 'light.salon', state: 'on', attributes: { brightness: 120 } }] } } }, facts: { facts: { f1: { id: 'f1', topic: 'maison', text: 'On dîne à 20 h', at: 1 } } }, guests: [{ id: 'u1', name: 'Paul', kind: 'permanent', profile: 'read', username: 'paul.4821' }], spatial: examplePlan(), areas: [['salon', 'Salon'], ['cuisine', 'Cuisine']].map(([area_id, name]) => ({ area_id, name })), entities: [{ id: 'k1', entity_id: 'light.salon', area_id: 'salon', name: 'Plafonnier' }, { id: 'k2', entity_id: 'cover.baie', name: 'Volet' }], states: [{ entity_id: 'light.salon', state: 'on', attributes: {} }, { entity_id: 'cover.baie', state: 'open', attributes: { device_class: 'shutter' } }, { entity_id: 'person.a', state: 'home', attributes: { friendly_name: 'A' } }] }));
     ha = spawn(python![0]!, [...python!.slice(1), 'tests/fixtures/faux_ha.py', seed, join(dir, 'images')], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
     port = await new Promise((resolve, reject) => { ha.stdout!.once('data', d => resolve(String(d).trim())); ha.once('exit', code => reject(new Error(`faux HA arrêté : ${code}`))); });
     Object.assign(process.env, { MP_NEXUS_DOSSIER: join(dir, 'donnees'), MP_NEXUS_ADRESSE: maison().adresse, MP_NEXUS_JETON: JETON, MP_NEXUS_NOM: 'Démo' });
@@ -72,6 +73,18 @@ describe.skipIf(!python)('les propositions', () => {
     await decider(envoi.json.proposition, 'take_back'); expect((await projet()).project).toEqual(autre); expect((await appel('propositions')).json.propositions[0].etat).toMatch(/annulée/);
     // L'ancien chemin, qui écrivait directement, est fermé dans cette maison.
     const pret = await appel('preparer_enregistrement', { brouillon: id }); expect((await appel('enregistrer', { code: pret.json.code })).texte).toMatch(/proposer_plan/); expect((await projet()).project).toEqual(autre);
+  });
+
+  it('propose des scènes, la voix, le savoir et un invité, sans secret ni écriture', async () => {
+    const lu = (await appel('lire_reglages', { parties: ['scenes', 'nexus', 'invites'] })); expect(lu.json.scenes.actuelles).toMatchObject([{ nom: 'Soirée', equipements: [{ entite: 'light.salon', etat: 'on' }] }]); expect(lu.json.nexus).toMatchObject({ personnalite: { actuel: 'standard' }, sait: [{ fait: 'On dîne à 20 h' }] }); expect(lu.json.invites).toEqual([{ nom: 'Paul', permanent: true, peut_commander: false }]); expect(lu.texte).not.toMatch(/4821|u1/);
+    const avant = await projet(), dit = async (args: Record<string, unknown>) => (await appel('proposer_reglages', { titre: 'Essai', ...args })).texte, salon = (etat: string, reglages = {}) => [{ entite: 'light.salon', etat, reglages }];
+    expect(await dit({ scenes: [{ scene: 'Inconnue', nom: 'x' }] })).toMatch(/Scène inconnue/); expect(await dit({ scenes: [{ nom: 'Vide' }] })).toMatch(/demande un nom et des équipements/); expect(await dit({ scenes: [{ nom: 'x', equipements: salon('ouvert') }] })).toMatch(/on ou off/); expect(await dit({ scenes: [{ nom: 'x', equipements: salon('on', { temperature: 3 }) }] })).toMatch(/ne connaît pas temperature/); expect(await dit({ scenes: [{ nom: 'x', equipements: [{ entite: 'light.rien', etat: 'on' }] }] })).toMatch(/impossible/);
+    expect(await dit({ retenir: [{ fait: 'Le code de l’alarme est 1234' }] })).toMatch(/ni code/); expect(await dit({ oublier: ['Rien de tel'] })).toMatch(/ne sait pas/); expect(await dit({ invite: { nom: 'Marie', fin: '2020-01-01T00:00:00Z' } })).toMatch(/à venir/); expect(await dit({ interface: 2, voix: { parle: 'home_assistant', moteur: 'tts.rien' } })).toMatch(/Voix inconnue/); expect(await dit({ personnalite: 'standard' })).toMatch(/rien à proposer/);
+    const envoi = await appel('proposer_reglages', { titre: 'Soirée film', interface: 2, voix: { parle: 'muette' }, personnalite: 'majordome', scenes: [{ scene: 'soiree', equipements: salon('on', { brightness: 30 }) }, { nom: 'Départ', icone: 'door', equipements: [...salon('off'), { entite: 'cover.baie', etat: 'closed' }] }], retenir: [{ fait: 'Le salon s’appelle le séjour', sujet: 'pieces' }], oublier: ['on dîne à 20 h'], invite: { nom: 'Marie' } });
+    expect(envoi.erreur ? envoi.texte : '').toBe(''); expect(envoi.json.changements.join('\n')).toMatch(/Voix de la maison[\s\S]*« Soirée » modifiée[\s\S]*« Départ » ajoutée[\s\S]*Inviter Marie/); expect(await projet()).toEqual(avant);
+    const { extras } = await avec(maison(), l => l.demander<{ extras: Extra[] }>('mp_glass/proposals/get', { proposal_id: envoi.json.proposition })); expect(extras.map(e => e.kind)).toEqual(['scene', 'scene', 'persona', 'fact', 'fact', 'guest']); expect(extras[0]).toMatchObject({ before: { name: 'Soirée', entities: [{ attributes: { brightness: 120 } }] }, after: { icon: 'moon' } });
+    expect(reversed(extras)).toMatchObject([{ kind: 'fact', before: { topic: 'pieces' } }, { kind: 'fact', after: { text: 'On dîne à 20 h' } }, { kind: 'persona', after: 'standard' }, { kind: 'scene', before: { name: 'Départ' } }, { kind: 'scene', after: { entities: [{ attributes: { brightness: 120 } }] } }]); expect(reversed(extras)[3]).not.toHaveProperty('after');
+    await appel('propositions', { retirer: envoi.json.proposition });
   });
 
   it('lit tous les réglages et propose les autres', async () => {

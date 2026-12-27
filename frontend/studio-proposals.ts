@@ -1,16 +1,20 @@
 import { html, nothing, type LitElement, type TemplateResult } from 'lit';
-import type { AppearanceConfig, HAArea, ProjectConfig } from '../shared/models';
+import type { AppearanceConfig, HAArea, HouseVoice, ProjectConfig } from '../shared/models';
 import { applyProposal, proposalChanges, roomChange, type ItemChange, type ProposalChange } from '../shared/proposal';
+import { reversed, type Extra, type GuestShape } from '../shared/extras';
 import { completeProject, parseProject } from '../shared/project';
 import type { SpatialPlan, SpatialRoom } from '../shared/spatial';
 import type { Hass, ProjectResponse } from './ha/client';
+import { applyExtras, extraName, extraParts, extraWords, readBeside, type Beside, type ExtraPart } from './studio-extras';
+import type { SceneTarget } from './v2/scenes';
 import { locale, tr } from './i18n';
 import type { MessageKey } from './locales';
 import { libraryWallpaper } from './wallpapers';
 
 /** A change proposed by an assistant, as the integration lists it: its projects come with `read`. */
 export interface Proposal { id: string; title: string; message?: string; author: string; created: number; decided?: number; status: 'waiting' | 'accepted' | 'refused' | 'taken_back'; note?: string; reversible?: boolean }
-interface Opened { info: Proposal; base: ProjectConfig; target: ProjectConfig }
+interface Opened { info: Proposal; base: ProjectConfig; target: ProjectConfig; extras: Extra[]; beside: Beside }
+const NOTHING: SceneTarget[] = [];
 interface Socket { subscribeMessage?: (receive: (event: { proposals: Proposal[] }) => void, message: { type: string }) => Promise<() => unknown> }
 export interface DeskHost {
   hass?: Hass; response?: ProjectResponse; areas: readonly HAArea[];
@@ -20,6 +24,8 @@ export interface DeskHost {
   /** The house as Home Assistant now has it. */
   take: (saved: ProjectResponse) => Promise<void>;
   reload: () => Promise<void>;
+  /** An invitation accepted: the person makes it, on the page of the guests. */
+  invite: (guest: GuestShape) => void;
 }
 
 const LABELS: Record<keyof AppearanceConfig, MessageKey> = {
@@ -82,8 +88,9 @@ export class ProposalDesk {
     if (this.busy || !this.host.hass) return;
     this.close(); this.busy = true; this.update();
     try {
-      const { base, project } = await this.host.hass.callWS<{ base: ProjectConfig; project: ProjectConfig }>({ type: 'mp_glass/proposals/get', proposal_id: info.id }), a = completeProject(parseProject(base)), b = completeProject(parseProject(project));
-      this.open = info.status === 'waiting' ? { info, base: a, target: b } : { info, base: b, target: a };
+      const { hass } = this.host, { base, project, extras = [] } = await hass.callWS<{ base: ProjectConfig; project: ProjectConfig; extras?: Extra[] }>({ type: 'mp_glass/proposals/get', proposal_id: info.id }), a = completeProject(parseProject(base)), b = completeProject(parseProject(project));
+      const asked = info.status === 'waiting' ? extras : reversed(extras), beside = await readBeside(hass, asked);
+      this.open = { info, ...(info.status === 'waiting' ? { base: a, target: b } : { base: b, target: a }), extras: asked, beside };
     } catch { this.failure = tr('Cette proposition ne peut pas être ouverte.'); }
     finally { this.busy = false; this.update(); }
   };
@@ -95,6 +102,14 @@ export class ProposalDesk {
     const key = [current, this.open, [...this.left].join('|')];
     if (!this.merged || key.some((k, i) => k !== this.merged!.key[i])) this.merged = { key, project: applyProposal(current, this.open.base, this.open.target, c => !this.left.has(c.group)), changes: proposalChanges(this.open.base, this.open.target, current) };
     return this.merged;
+  }
+  private get parts(): ExtraPart[] { return this.open ? extraParts(this.open.extras, this.open.beside) : []; }
+  /** The part on show: the one touched, else a level of the plan, else a scene. */
+  private get onShow() { return this.shownGroup ?? this.result()?.changes.find(c => c.area === 'floor')?.group ?? this.parts.find(p => p.group.startsWith('scene:'))?.group ?? 'home'; }
+  /** The scene to see on the house, as it is or as it would be. */
+  get targets(): readonly SceneTarget[] {
+    const scene = this.open?.extras.find(e => e.kind === 'scene' && `scene:${e.id}` === this.onShow);
+    return scene?.kind === 'scene' ? (this.view === 'after' ? scene.after : scene.before)?.entities ?? NOTHING : NOTHING;
   }
   /** What the preview shows in place of the project being edited. */
   get shown(): ProjectConfig | undefined { return this.view === 'after' ? this.result()?.project : undefined; }
@@ -119,20 +134,26 @@ export class ProposalDesk {
     const { hass } = this.host, open = this.open;
     if (!hass || !open || this.busy) return;
     this.busy = true; this.failure = undefined; this.update();
+    let guest: GuestShape | undefined;
     try {
       if (kind === 'refuse') await hass.callWS({ type: 'mp_glass/proposals/refuse', proposal_id: open.info.id, note: this.note.trim() });
       else {
         // The edits in progress are saved on their own first: taking the proposal back later will not take them too.
         if (!await this.host.settle()) return;
-        const { revision } = this.host.response!, project = parseProject(this.result()!.project);
-        await this.host.take(await hass.callWS<ProjectResponse>({ type: `mp_glass/proposals/${kind}`, proposal_id: open.info.id, revision, project }));
+        const project = parseProject(this.result()!.project), kept = this.parts.filter(p => !this.left.has(p.group)).flatMap(p => p.extras), { done, undo } = await applyExtras(hass, kept);
+        let saved: ProjectResponse;
+        guest = kind === 'accept' ? kept.find(e => e.kind === 'guest')?.after as GuestShape | undefined : undefined;
+        try { saved = await hass.callWS<ProjectResponse>({ type: `mp_glass/proposals/${kind}`, proposal_id: open.info.id, revision: this.host.response!.revision, project, ...(kind === 'accept' && kept.length ? { extras: [...done, ...(guest ? [{ kind: 'guest', after: guest }] : [])] } : {}) }); }
+        catch (error) { await undo(); throw error; }
+        await this.host.take(saved);
       }
       const status = kind === 'refuse' ? 'refused' : kind === 'accept' ? 'accepted' : 'taken_back';
       this.list = this.list?.map(p => p.id === open.info.id ? { ...p, status, reversible: status === 'accepted', decided: Date.now() / 1000 } : p);
       this.close();
+      if (guest) this.host.invite(guest);
     } catch (error) {
       const code = (error as { code?: string } | undefined)?.code;
-      if (code === 'conflict') { await this.host.reload(); this.failure = tr('La maison vient de changer ailleurs. Vérifiez encore l’aperçu, puis décidez.'); }
+      if (code === 'conflict') { await this.host.reload(); open.beside = await readBeside(hass, open.extras).catch(() => open.beside); this.failure = tr('La maison vient de changer ailleurs. Vérifiez encore l’aperçu, puis décidez.'); }
       else this.failure = code === undefined || code === 'invalid_project' ? tr('Ces changements ne vont pas les uns sans les autres : gardez-les tous, ou refusez.') : code === 'already_decided' || code === 'unknown_proposal' ? tr('Cette proposition a déjà reçu une réponse.') : tr('La réponse n’a pas pu être enregistrée. Réessayez.');
     } finally { this.busy = false; this.update(); }
   }
@@ -154,25 +175,25 @@ export class ProposalDesk {
   private detail({ info }: Opened) {
     const back = info.status !== 'waiting', { changes } = this.result() ?? { changes: [] }, groups = new Map<string, ProposalChange[]>();
     for (const c of changes) groups.set(c.group, [...groups.get(c.group) ?? [], c]);
-    const kept = [...groups.keys()].filter(g => !this.left.has(g)).length, shown = this.shownGroup ?? changes.find(c => c.area === 'floor')?.group ?? 'home';
+    const parts = this.parts, count = groups.size + parts.length, several = count > 1, kept = [...groups.keys(), ...parts.map(p => p.group)].filter(g => !this.left.has(g)).length, shown = this.onShow;
     const turn = (view: 'before' | 'after') => () => { this.view = view; this.update(); };
     return html`<button class="back" @click=${this.close}>‹ ${tr('Propositions')}</button>
       <div class="panel-head"><h2>${back ? tr('Revenir à avant') : info.title}</h2><p>${back ? info.title : this.when(info)}</p></div>
       ${back ? html`<p>${tr('Seul ce que cette proposition avait apporté est retiré. Ce que vous avez changé depuis reste.')}</p>` : info.message ? html`<p class="said">${info.message}</p>` : nothing}
-      ${changes.length ? html`<div class="words" role="group" aria-label=${tr('Aperçu')}><button aria-pressed=${this.view === 'before'} @click=${turn('before')}>${tr('Maintenant')}</button><button aria-pressed=${this.view === 'after'} @click=${turn('after')}>${back ? tr('Une fois annulé') : tr('Avec ce changement')}</button></div>
-        <div class="parts">${[...groups].map(([group, list]) => this.part(group, list, shown, groups.size > 1))}</div>` : html`<p>${tr('Votre maison est déjà ainsi : il n’y a rien à changer.')}</p>`}
+      ${count ? html`<div class="words" role="group" aria-label=${tr('Aperçu')}><button aria-pressed=${this.view === 'before'} @click=${turn('before')}>${tr('Maintenant')}</button><button aria-pressed=${this.view === 'after'} @click=${turn('after')}>${back ? tr('Une fois annulé') : tr('Avec ce changement')}</button></div>
+        <div class="parts">${[...groups].map(([group, list]) => this.part(group, group.startsWith('floor:') ? this.floorName(group.slice(6)) : list.every(c => c.path[1] === 'voice') ? tr('Voix') : tr(AREAS[list[0]!.area as keyof typeof AREAS]), group.startsWith('floor:') ? group : 'home', this.words(group, list), list.some(c => c.conflict), shown, several))}
+          ${parts.map(p => this.part(p.group, extraName(p), p.group.startsWith('scene:') ? p.group : '', extraWords(p, this.host.hass), p.conflict, shown, several))}</div>` : html`<p>${tr('Votre maison est déjà ainsi : il n’y a rien à changer.')}</p>`}
       ${this.failure ? html`<p class="error" role="alert">${this.failure}</p>` : nothing}
       <div class="decide">${this.refusing ? html`<label>${tr('Un mot pour Claude (facultatif)')}<input maxlength="300" .value=${this.note} @input=${(e: Event) => { this.note = (e.target as HTMLInputElement).value; }}></label>
           <div class="answers"><button class="primary" ?disabled=${this.busy} @click=${() => void this.decide('refuse')}>${tr('Refuser')}</button><button @click=${() => { this.refusing = false; this.update(); }}>${tr('Annuler')}</button></div>`
-        : html`<div class="answers">${changes.length ? html`<button class="primary" ?disabled=${this.busy || !kept} @click=${() => void this.decide(back ? 'take_back' : 'accept')}>${back ? tr('Revenir à avant') : kept < groups.size ? tr('Accepter ce qui est coché') : tr('Accepter')}</button>` : nothing}
+        : html`<div class="answers">${count ? html`<button class="primary" ?disabled=${this.busy || !kept} @click=${() => void this.decide(back ? 'take_back' : 'accept')}>${back ? tr('Revenir à avant') : kept < count ? tr('Accepter ce qui est coché') : tr('Accepter')}</button>` : nothing}
           ${back ? nothing : html`<button ?disabled=${this.busy} @click=${() => { this.refusing = true; this.update(); }}>${tr('Refuser')}</button>`}</div>`}</div>`;
   }
   /** One part of the proposal: what it is, in words, whether it is kept, and a touch to see it. */
-  private part(group: string, list: ProposalChange[], shown: string, several: boolean) {
-    const name = group.startsWith('floor:') ? this.floorName(group.slice(6)) : tr(AREAS[list[0]!.area as keyof typeof AREAS]), on = !this.left.has(group), lines = this.words(group, list);
-    const target = group.startsWith('floor:') ? group : 'home', clash = list.some(c => c.conflict);
+  private part(group: string, name: string, target: string, lines: (string | TemplateResult)[], clash: boolean, shown: string, several: boolean) {
+    const on = !this.left.has(group);
     const toggle = () => { if (on) this.left.add(group); else this.left.delete(group); this.update(); };
-    return html`<div class=${`part ${on ? '' : 'off'}`} role="group" aria-label=${name}><div class="part-head"><button class="see" aria-pressed=${shown === target} title=${tr('Voir dans l’aperçu')} @click=${() => { this.shownGroup = target; this.update(); }}>${name}</button>${several ? html`<label class="switch"><input type="checkbox" aria-label=${tr('Garder : {name}', { name })} .checked=${on} @change=${toggle}></label>` : nothing}</div>
+    return html`<div class=${`part ${on ? '' : 'off'}`} role="group" aria-label=${name}><div class="part-head">${target ? html`<button class="see" aria-pressed=${shown === target} title=${tr('Voir dans l’aperçu')} @click=${() => { this.shownGroup = target; this.update(); }}>${name}</button>` : html`<strong>${name}</strong>`}${several ? html`<label class="switch"><input type="checkbox" aria-label=${tr('Garder : {name}', { name })} .checked=${on} @change=${toggle}></label>` : nothing}</div>
       <ul>${lines.slice(0, LINES).map(line => html`<li>${line}</li>`)}${lines.length > LINES ? html`<li><details><summary>${tr('et {n} autre|et {n} autres', { n: lines.length - LINES })}</summary><ul>${lines.slice(LINES).map(line => html`<li>${line}</li>`)}</ul></details></li>` : nothing}</ul>
       ${clash ? html`<p class="clash">${tr('Changé aussi dans la maison depuis : accepter remplace ce changement.')}</p>` : nothing}</div>`;
   }
@@ -191,12 +212,13 @@ export class ProposalDesk {
       if (c.area === 'name') return html`${both}`;
       if (c.area === 'appearance') return html`${tr(LABELS[key as keyof AppearanceConfig] ?? 'Apparence')}${this.plain(c) ? html` : ${both}` : nothing}`;
       if (c.area === 'devices') { const o = (c.after ?? {}) as { name?: string; areaId?: string; hidden?: boolean }, was = (c.before ?? {}) as typeof o, room = this.host.areas.find(a => a.area_id === o.areaId)?.name; return `${this.host.deviceName(key)} : ${[o.name !== was.name ? (o.name ? tr('s’appellera « {name} »', { name: o.name }) : tr('nom d’origine')) : '', o.areaId !== was.areaId ? room ?? tr('pièce d’origine') : '', o.hidden !== was.hidden ? (o.hidden ? tr('masqué') : tr('affiché')) : ''].filter(Boolean).join(', ') || tr('détails')}`; }
-      if (c.area === 'interface') { const name = ((c.after ?? c.before) as { name?: string })?.name; return c.path[1] === 'version' ? tr(c.after === 2 ? 'Nouveau Nexus activé' : 'Première interface') : c.kind === 'add' ? tr('{name} : nouvel écran', { name: name ?? key }) : c.kind === 'remove' ? tr('{name} : écran retiré', { name: name ?? key }) : `${name ?? key} : ${tr('détails')}`; }
+      if (c.area === 'interface') { const name = ((c.after ?? c.before) as { name?: string })?.name; if (c.path[1] === 'voice') return `${tr('Voix de la maison')} : ${this.voice(c.after as HouseVoice | undefined)}`; return c.path[1] === 'version' ? tr(c.after === 2 ? 'Nouveau Nexus activé' : 'Première interface') : c.kind === 'add' ? tr('{name} : nouvel écran', { name: name ?? key }) : c.kind === 'remove' ? tr('{name} : écran retiré', { name: name ?? key }) : `${name ?? key} : ${tr('détails')}`; }
       if (c.area === 'plan') return tr(({ enabled: c.after ? 'Plan 3D affiché' : 'Plan 3D masqué', site: 'Plan du terrain', buildings: 'Maisons du domaine', order: 'Ordre des niveaux' } as Record<string, MessageKey>)[c.path[1]!] ?? 'Plan 3D');
       if (c.area === 'presence') { const states = this.host.hass?.states ?? {}, person = c.path.length > 2 ? states[key]?.attributes.friendly_name : undefined; return typeof person === 'string' ? person : c.path.length > 2 ? tr('Appareils suivis') : tr(PRESENCE[key] ?? 'Présence et localisation'); }
       return tr('Affichez et ordonnez les destinations principales');
     });
   }
+  private voice(v?: HouseVoice) { return !v ? tr('Au choix de chaque écran') : v.speak === 'off' ? tr('Muette') : v.speak === 'device' ? tr('Voix de l’appareil') : [String(this.host.hass?.states[v.engine ?? '']?.attributes.friendly_name ?? v.engine), v.effect === 'holo' ? tr('Effet hologramme') : ''].filter(Boolean).join(', '); }
   private plain = (c: ProposalChange) => [c.before, c.after].every(v => v === undefined || ['string', 'number', 'boolean'].includes(typeof v)) && !(c.before === undefined && c.after === undefined);
   private value(v: unknown): string | TemplateResult {
     if (v === undefined) return tr('d’origine');

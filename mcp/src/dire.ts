@@ -31,6 +31,7 @@ export function direChangements(base: ProjectConfig, target: ProjectConfig, curr
     if (area === 'plan') return ({ enabled: `Plan 3D ${after ? 'affiché' : 'masqué'}`, site: `Plan de masse ${kind === 'remove' ? 'retiré' : 'modifié'}`, buildings: 'Maisons du domaine', order: 'Ordre des niveaux' } as Record<string, string>)[path[1]!] ?? path[1]!;
     if (area === 'devices') return `Équipement ${nomAppareil(id)} : ${court(after)}`;
     if (area === 'interface' && path[1] === 'screens') { const nom = ((after ?? before) as { name?: string }).name ?? id; return `Écran « ${nom} » ${kind === 'add' ? 'ajouté' : kind === 'remove' ? 'retiré' : `: ${court(after)}`}`; }
+    if (area === 'interface' && path[1] === 'voice') return `Voix de la maison : ${court(before)} → ${after === undefined ? 'au choix de chaque écran' : court(after)}`;
     return `${area === 'name' ? 'Nom de la maison' : path.join('.').replace(/^appearance\./, 'apparence.')} : ${court(before)} → ${court(after)}`;
   }
 }

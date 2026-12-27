@@ -7,8 +7,11 @@ from homeassistant.core import callback
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .facts_core import PERSONAS, TOPICS, clean_fact
 from .project import RevisionConflict
 from .proposals_core import ProposalBook, ProposalError
+from .proposals_extras import clean_extras
+from .scenes_core import validate_scene
 
 KEY = "mp_glass_proposals"
 NOTIFICATION = "mp_glass_proposals"
@@ -18,7 +21,8 @@ REVISION = vol.All(int, vol.Range(min=0))
 
 async def async_setup_proposals(hass, repository, validate, cleanup):
     store = Store(hass, 1, f"{DOMAIN}.proposals")
-    book = ProposalBook(store, repository, validate, await store.async_load())
+    book = ProposalBook(store, repository, validate, await store.async_load(),
+                        check_extras=lambda items: clean_extras(items, validate_scene, clean_fact, PERSONAS, TOPICS))
     book.cleanup = cleanup
     hass.data[KEY] = book
     notify(hass, book)
@@ -97,12 +101,12 @@ async def websocket_get(hass, connection, msg):
 
 @websocket_api.websocket_command({
     vol.Required("type"): "mp_glass/proposals/create", vol.Required("revision"): REVISION, vol.Required("project"): dict, vol.Required("title"): str,
-    vol.Optional("message", default=""): str, vol.Optional("author", default=""): str, vol.Optional("replaces"): IDENTIFIER})
+    vol.Optional("message", default=""): str, vol.Optional("author", default=""): str, vol.Optional("replaces"): IDENTIFIER, vol.Optional("extras"): list})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def websocket_create(hass, connection, msg):
     async def action(book):
-        return {"id": await book.create(msg["revision"], msg["project"], msg["title"], msg["message"], msg["author"], msg.get("replaces"))}
+        return {"id": await book.create(msg["revision"], msg["project"], msg["title"], msg["message"], msg["author"], msg.get("replaces"), msg.get("extras"))}
     await _answer(hass, connection, msg, action)
 
 
@@ -126,19 +130,19 @@ async def websocket_refuse(hass, connection, msg):
     await _answer(hass, connection, msg, action)
 
 
-def _saving(kind, method):
-    @websocket_api.websocket_command({vol.Required("type"): kind, vol.Required("proposal_id"): IDENTIFIER, vol.Required("revision"): REVISION, vol.Required("project"): dict})
+def _saving(kind, method, optional=None):
+    @websocket_api.websocket_command({vol.Required("type"): kind, vol.Required("proposal_id"): IDENTIFIER, vol.Required("revision"): REVISION, vol.Required("project"): dict, **(optional or {})})
     @websocket_api.require_admin
     @websocket_api.async_response
     async def command(hass, connection, msg):
         async def action(book):
-            record = await getattr(book, method)(msg["proposal_id"], msg["revision"], msg["project"])
+            record = await getattr(book, method)(msg["proposal_id"], msg["revision"], msg["project"], *([msg["extras"]] if "extras" in msg else []))
             await book.cleanup(record)
             return record
         await _answer(hass, connection, msg, action)
     return command
 
 
-websocket_accept = _saving("mp_glass/proposals/accept", "accept")
+websocket_accept = _saving("mp_glass/proposals/accept", "accept", {vol.Optional("extras"): list})
 websocket_take_back = _saving("mp_glass/proposals/take_back", "take_back")
 COMMANDS = (websocket_list, websocket_subscribe, websocket_get, websocket_create, websocket_withdraw, websocket_refuse, websocket_accept, websocket_take_back)

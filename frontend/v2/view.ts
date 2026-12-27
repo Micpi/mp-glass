@@ -3,7 +3,7 @@ import { HomeScreen, resolveLayout } from '../home-layout';
 import { pickerStyles, screenPicker } from '../home-picker';
 import type { PresenceConfig } from '../../shared/presence';
 import { homeStyles, moveTVFocus } from './home-styles';
-import type { ScreenProfiles } from '../../shared/models';
+import type { HomeLayout, HouseVoice, ScreenProfiles } from '../../shared/models';
 import { Commands } from './commands';
 import { DashboardConnection } from '../ha/connection';
 import { accessSummary, tally } from '../../shared/readings';
@@ -66,7 +66,7 @@ import { skyAir, type Air } from './sky';
 import type { PlanSun } from '../spatial/sunlight';
 import { addFact, factsOf, lessonMarker, LESSON_TURNS, loadFacts, removeFact, setPersona as setPersonaWS, TOPICS, type FactsListing } from './facts';
 import { cancelTimer, clockLabel, countdown, EMPTY as NO_TIMERS, snoozeRing, stopRing, TimerFeed, type Ring, type TimerItem, type TimerSnapshot } from './timers';
-import { audioSession, canRecord, mediaVoiceEngine, micWhileSpeaking, onlyWakeWord, claimVoice, canTranscribe, readVoicePrefs, Recorder, deviceVoices, engineVoices, speakOnDevice, speakWithHomeAssistant, speechEngines, transcribe, unlockAudio, writeVoicePrefs, VoicePlaybackError, VOICE_EVENT, type Speech, type VoicePrefs } from './voice';
+import { audioSession, canRecord, followsHouse, spokenVoice, mediaVoiceEngine, micWhileSpeaking, onlyWakeWord, claimVoice, canTranscribe, readVoicePrefs, Recorder, deviceVoices, engineVoices, speakOnDevice, speakWithHomeAssistant, speechEngines, transcribe, unlockAudio, writeVoicePrefs, VoicePlaybackError, VOICE_EVENT, type Speech, type VoicePrefs } from './voice';
 import { addWakeWord, wakeGone, wakeLabels, learnWake, loadWakeModels, removeWakeWord, WakeListener, wakeModel, wakeWords, type WakeWord } from './wake';
 import { createVoiceWord, recordSamples, SENTENCE_MS, speechSpan, WORD_MS, WORD_TIMES } from './wake-enroll';
 import { askAssist, comfortSuggestions, diagnosticTarget, fold, nexusAgent, houseAlerts, houseSummary, wantsHouseSummary, roomOverview, roomOverviewRequest, inQuietHours, people, QUIET_FROM, QUIET_TO, readPrefs, unseen, writePrefs, type Alert, type AlertLevel, type NexusPrefs, type Person } from './assist';
@@ -103,6 +103,8 @@ interface AreaSummary { id:string; name:string; icon?:string; picture?:string; d
 interface ViewConfig {
   mp_screens?: ScreenProfiles;
   mp_presence?: PresenceConfig;
+  /** How Nexus speaks on the screens without a voice of their own. */
+  mp_voice?: HouseVoice;
   mp_hidden?: string[];
   mp_names?: Record<string, string>;
   title?: string;
@@ -227,7 +229,7 @@ function engineLabel(hass: Hass | undefined, e: { id: string; name: string }) {
 }
 
 export class MPNexusView extends LitElement {
-  static properties = { cards:{attribute:false}, badges:{attribute:false}, hass:{attribute:false}, layout:{state:true}, room:{state:true}, full:{state:true}, layer:{state:true}, shownLayer:{state:true}, layers:{state:true}, detail:{state:true}, languageOpen:{state:true}, floorFilter:{state:true}, player:{state:true},  mediaTab:{state:true}, browsing:{state:true}, queue:{state:true}, mediaFavorites:{state:true}, mediaNotice:{state:true}, mediaSearch:{state:true}, mediaResults:{state:true}, mediaSearching:{state:true}, sub:{state:true}, scenesOpen:{state:true}, prefs:{state:true}, overlay:{state:true}, voiceState:{state:true}, voiceLevel:{state:true}, voiceHeard:{state:true}, voicePrefs:{state:true}, voiceEngines:{state:true}, voiceList:{state:true}, wakeList:{state:true}, wakeState:{state:true}, wakeOld:{state:true}, timerSnap:{state:true}, timerTick:{state:true}, enroll:{state:true}, query:{state:true}, answer:{state:true}, listening:{state:true}, draft:{state:true}, routineState:{state:true}, logbook:{state:true}, backupState:{state:true}, saver:{state:true}, saving:{state:true}, guests:{state:true}, guestDraft:{state:true}, invitation:{state:true}, guestNote:{state:true}, network:{state:true}, access:{state:true}, engine:{state:true}, musicSources:{state:true}, musicFlow:{state:true}, musicServicesOpen:{state:true}, remoteExtra:{state:true}, remoteMore:{state:true}, remoteSourceMenu:{state:true}, remoteText:{state:true} };
+  static properties = { previewLayout:{attribute:false}, cards:{attribute:false}, badges:{attribute:false}, hass:{attribute:false}, layout:{state:true}, room:{state:true}, full:{state:true}, layer:{state:true}, shownLayer:{state:true}, layers:{state:true}, detail:{state:true}, languageOpen:{state:true}, floorFilter:{state:true}, player:{state:true},  mediaTab:{state:true}, browsing:{state:true}, queue:{state:true}, mediaFavorites:{state:true}, mediaNotice:{state:true}, mediaSearch:{state:true}, mediaResults:{state:true}, mediaSearching:{state:true}, sub:{state:true}, scenesOpen:{state:true}, prefs:{state:true}, overlay:{state:true}, voiceState:{state:true}, voiceLevel:{state:true}, voiceHeard:{state:true}, voicePrefs:{state:true}, voiceEngines:{state:true}, voiceList:{state:true}, wakeList:{state:true}, wakeState:{state:true}, wakeOld:{state:true}, timerSnap:{state:true}, timerTick:{state:true}, enroll:{state:true}, query:{state:true}, answer:{state:true}, listening:{state:true}, draft:{state:true}, routineState:{state:true}, logbook:{state:true}, backupState:{state:true}, saver:{state:true}, saving:{state:true}, guests:{state:true}, guestDraft:{state:true}, invitation:{state:true}, guestNote:{state:true}, network:{state:true}, access:{state:true}, engine:{state:true}, musicSources:{state:true}, musicFlow:{state:true}, musicServicesOpen:{state:true}, remoteExtra:{state:true}, remoteMore:{state:true}, remoteSourceMenu:{state:true}, remoteText:{state:true} };
   static styles = [nexusStyles, nexusHarmony, pickerStyles, homeStyles];
 
   cards: HTMLElement[] = [];
@@ -281,7 +283,9 @@ export class MPNexusView extends LitElement {
   private initialRoom?: string;
   private homeContext = '';
   private folded = false;
-  private get homeLayout() { return resolveLayout(this.homeScreen.choice, this.profiles); }
+  /** The Studio shows the home page as another screen has it. */
+  previewLayout?: HomeLayout;
+  private get homeLayout() { return this.preview && this.previewLayout || resolveLayout(this.homeScreen.choice, this.profiles); }
   private watchProfiles() {
     if (this.preview) return;
     const connection = this.isConnected && this.hass?.connection;
@@ -392,6 +396,8 @@ export class MPNexusView extends LitElement {
   private voiceLevel = 0;
   private voiceHeard = '';
   private voicePrefs: VoicePrefs = readVoicePrefs();
+  private houseVoice?: HouseVoice;
+  private get spoken() { return spokenVoice(this.voicePrefs, this.houseVoice); }
   private voiceEngines?: { id: string; name: string }[];
   /** The wake word: the words this home can use, and whether this screen is listening for its own. */
   private wakeList?: WakeWord[];
@@ -490,6 +496,7 @@ export class MPNexusView extends LitElement {
     this.hiddenKey = '__refresh__';
     this.configuredProfiles = config?.mp_screens ?? {};
     this.presence = config?.mp_presence;
+    this.houseVoice = config?.mp_voice;
     this.projectName = config?.mp_project_name ?? config?.title ?? '';
     this.spatial = config?.mp_spatial;
     this.spatialOrigin = config?.mp_spatial_origin ?? 'project';
@@ -1318,12 +1325,12 @@ export class MPNexusView extends LitElement {
     if (home) {
       this.folded = false;
       if (this.homeContext) this.room = '';
-      if (style === 'immersion' && !this.onStage) {
+      // Around the hologram the whole house stands first, unless this screen was given a room.
+      if (style === 'immersion' && (roomId || !this.onStage)) {
         const rooms = this.placed;
-        const initial = rooms.find(p => p.room.id === roomId)
-          ?? rooms.find(p => this.prefs.screenArea && p.room.areaId === this.prefs.screenArea)
+        const initial = rooms.find(p => p.room.id === roomId) ?? (this.onStage ? undefined : rooms.find(p => this.prefs.screenArea && p.room.areaId === this.prefs.screenArea)
           ?? rooms.find(p => roomEntityIds(p.room).some(id => /^(light|cover|climate|media_player|switch)\./.test(id) && this.state(id)))
-          ?? rooms[0];
+          ?? rooms[0]);
         this.room = initial?.room.id ?? '';
       }
       this.layer = style === 'activite' ? 'media' : chosenLayer;
@@ -2416,7 +2423,7 @@ export class MPNexusView extends LitElement {
   private checkAnnouncements() {
     if (this.announceMode === 'off' || !this.hass) { this.announcements.reset(); return; }
     const alerts = this.alerts.filter(a => this.announceMode === 'all' || a.level === 'alarm');
-    const ready = document.visibilityState === 'visible' && !this.overlay && !this.announcementSpeech && this.voicePrefs.speak !== 'off' && !(this.prefs.quietNight && inQuietHours());
+    const ready = document.visibilityState === 'visible' && !this.overlay && !this.announcementSpeech && this.spoken.speak !== 'off' && !(this.prefs.quietNight && inQuietHours());
     const alert = this.announcements.next(alerts, Date.now(), ready);
     if (!alert) return;
     const message = alert.kind === 'battery' ? tr('Batterie faible') : alert.kind === 'heating-open' ? tr('En marche avec une fenêtre ouverte') : alert.kind === 'open' ? tr('Ouvert') : alert.kind === 'unlocked' ? tr('Déverrouillé') : alert.kind === 'update' ? tr('Mise à jour disponible') : alert.kind === 'sauna' ? tr('Le sauna est prêt') : tr('Alerte');
@@ -2840,7 +2847,7 @@ export class MPNexusView extends LitElement {
   private voicePrefsChanged = (e: Event) => { const prefs = (e as CustomEvent<VoicePrefs>).detail; if (prefs) this.applyVoicePrefs(prefs); };
   private voicePrefsStored = (e: StorageEvent) => { if (e.key === null || e.key === 'mp-nexus.voice') this.applyVoicePrefs(readVoicePrefs()); };
   private async say(text: string, turn: number) {
-    const hass = this.hass, prefs = this.voicePrefs;
+    const hass = this.hass, prefs = this.spoken;
     if (!hass || prefs.speak === 'off') { this.voiceState = 'idle'; this.followUp(); return; }
     await this.tabletVolume.beforeReply();
     if (turn !== this.voiceTurn) return;
@@ -3301,19 +3308,19 @@ export class MPNexusView extends LitElement {
   /** How Nexus answers aloud on this screen: the device's voice, a Home Assistant voice, or silence; which voice, and its colour. */
   private enginesAt = 0;
   private voiceChoice() {
-    const hass = this.hass, prefs = this.voicePrefs;
+    const hass = this.hass, prefs = this.spoken, follows = !!this.houseVoice && followsHouse(this.voicePrefs);
     // The list is read again now and then: an engine added to Home Assistant shows up without reloading the page.
     if (hass && (!this.voiceEngines || Date.now() - this.enginesAt > 30_000)) {
       this.enginesAt = Date.now(); this.voiceEngines ??= [];
       void speechEngines(hass, language()).then(list => { this.voiceEngines = list; });
     }
     if (hass && !this.facts && !this.factsAsked && nexusAgent(hass)) { this.factsAsked = true; void this.refreshFacts(); }
-    const value = prefs.speak === 'ha' && prefs.engine ? `ha:${prefs.engine}` : prefs.speak;
+    const value = follows ? 'house' : prefs.speak === 'ha' && prefs.engine ? `ha:${prefs.engine}` : prefs.speak;
     const keep = { wake: prefs.wake, nativeWake: prefs.nativeWake, nativeWakeService: prefs.nativeWakeService, wakeSensitivity: prefs.wakeSensitivity, wakeLearn: prefs.wakeLearn, wakeChime: prefs.wakeChime, tabletVolume: prefs.tabletVolume, followWait: prefs.followWait };
-    const set = (patch: Partial<VoicePrefs>) => { this.voicePrefs = { ...this.voicePrefs, ...patch }; writeVoicePrefs(this.voicePrefs); };
+    const set = (patch: Partial<VoicePrefs>) => { this.voicePrefs = { ...this.voicePrefs, speak: prefs.speak, engine: prefs.engine, voice: prefs.voice, effect: prefs.effect, ...patch, own: true }; writeVoicePrefs(this.voicePrefs); };
     const change = (e: Event) => {
       const v = (e.target as HTMLSelectElement).value;
-      this.voicePrefs = { ...keep, ...(v.startsWith('ha:') ? { speak: 'ha' as const, engine: v.slice(3) } : { speak: v === 'off' ? 'off' as const : 'device' as const }), effect: prefs.effect };
+      this.voicePrefs = { ...keep, ...(v === 'house' ? { speak: 'device' as const } : { own: true as const, effect: prefs.effect, ...(v.startsWith('ha:') ? { speak: 'ha' as const, engine: v.slice(3) } : { speak: v === 'off' ? 'off' as const : 'device' as const }) }) };
       this.voiceList = undefined;
       writeVoicePrefs(this.voicePrefs);
     };
@@ -3335,11 +3342,12 @@ export class MPNexusView extends LitElement {
       if (!hass) return;
       try { this.facts = await setPersonaWS(hass, next); } catch { /* An older integration. */ }
       // The butler comes with his colour; it can be taken off afterwards.
-      if (next === 'majordome' && !this.voicePrefs.effect) set({ effect: 'holo' });
+      if (next === 'majordome' && !prefs.effect && !follows) set({ effect: 'holo' });
       this.requestUpdate();
     };
     return html`<label class="rw"><span class="ib">${mpIcon('mic', 16)}</span><div><b>${tr('Voix de Nexus')}</b><small>${tr('Comment Nexus répond à voix haute')}</small></div>
       <select class="end" aria-label=${tr('Voix de Nexus')} @change=${change}>
+        ${this.houseVoice ? html`<option value="house" .selected=${follows}>${tr('Comme la maison')}</option>` : nothing}
         <option value="device" .selected=${value === 'device'}>${tr('Voix de l’appareil')}</option>
         ${(this.voiceEngines ?? []).map(e => html`<option value=${`ha:${e.id}`} .selected=${value === `ha:${e.id}`}>${engineLabel(hass, e)}</option>`)}
         <option value="off" .selected=${value === 'off'}>${tr('Muette')}</option>
@@ -3365,7 +3373,7 @@ export class MPNexusView extends LitElement {
     unlockAudio();
     this.speech?.stop();
     const text = butler ? tr('Bonjour Monsieur. Tout est en ordre dans la maison, à l’exception peut-être de la pile de linge.') : tr('Bonjour ! Je suis Nexus. Voici ma voix sur cet écran.');
-    const prefs = this.voicePrefs, hass = this.hass, sequence = ++this.previewSequence;
+    const prefs = this.spoken, hass = this.hass, sequence = ++this.previewSequence;
     this.voiceSoundError = '';
     void (async () => {
       const engine = hass ? mediaVoiceEngine(hass, prefs) : undefined;
@@ -3749,7 +3757,7 @@ export class MPNexusView extends LitElement {
           : html`<p class="note info">${tr('Vos choix s’appliquent à cet écran seulement.')}</p>`}
 
         <div class="rlab">${tr('Style du plan 3D')}</div>
-        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}${a.planStyle === 'hologram' ? row('home', tr('La maison se dessine à l’ouverture'), tr('En traits de lumière, chaque fois que vous ouvrez Nexus'), a.houseDrawing !== false, () => this.setDrawing(a.houseDrawing === false)) : nothing}</div>
+        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}${a.planStyle === 'hologram' ? row('home', tr('La maison se dessine à l’ouverture'), tr('Une constellation qui prend forme, chaque fois que vous ouvrez Nexus'), a.houseDrawing !== false, () => this.setDrawing(a.houseDrawing === false)) : nothing}</div>
         ${a.planStyle === 'hologram' ? html`<div class="rsub">${tr('Nord du plan')}</div><div class="layers" role="group" aria-label=${tr('Nord du plan')}>${([[undefined, 'Non réglé'], [0, 'En haut'], [90, 'À droite'], [180, 'En bas'], [270, 'À gauche']] as const).map(([value, label]) => html`<button aria-pressed=${a.planNorth === value} @click=${() => this.setLook({ planNorth: value })}><span>${tr(label)}</span></button>`)}</div>
         ${a.planNorth === undefined ? nothing : html`<label class="rng"><span><b>${tr('Nord du plan')}</b><small>${Math.round(a.planNorth)}°</small></span><input type="range" min="0" max="355" step="5" .value=${String(a.planNorth)} @input=${(e: Event) => this.setLook({ planNorth: Number((e.target as HTMLInputElement).value) })}></label>`}
         <p class="hint-text">${tr('Indiquez où est le nord quand le plan est vu de dessus : le soleil entre alors par les bonnes fenêtres.')}</p>` : nothing}

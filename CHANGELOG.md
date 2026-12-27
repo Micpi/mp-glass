@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.95.0 — Écrans, personnes, scènes, invités et voix
+
+- **La même constellation partout.** Une maison d’un seul étage naît maintenant de la galaxie, comme une maison à plusieurs niveaux, et la traverse aussi pour aller à l’écran de repos. L’ancien dessin en traits disparaît.
+- **Page Écrans.** Chaque écran est une ligne à toucher : son style, sa pièce de départ, l’affichage TV et ce qu’il montre des personnes. L’écran ouvert s’affiche à côté dans le vrai Nexus.
+- **Page Personnes.** Les occupants d’abord, chacun avec sa couleur et ses appareils. Les réglages plus rares sont rangés dessous, repliés.
+- **Invités dans le Studio.** Inviter pour une soirée ou pour toujours, donner un QR code, un lien ou un mot de passe, arrêter l’accès.
+- **Scènes dans le Studio.** Les créer et les modifier dans la page. La maison affichée à côté montre le résultat, sans rien commander.
+- **Voix de la maison.** Une voix commune à tous les écrans qui n’ont pas choisi la leur, le ton de Nexus, et ce qu’il sait de la maison, à compléter ou à oublier.
+- **Claude peut les proposer aussi.** Scènes, voix, personnalité, faits à retenir et invités rejoignent les propositions, avec l’aperçu, le choix partie par partie et « Revenir à avant ». Pour un invité, Claude ne propose que le nom, la durée et les droits : vous créez vous-même l’accès.
+- **Navigation.** Scènes et Assistants (propositions et voix) ont leur place dans la barre. Sur téléphone, un menu « Plus » range les dernières pages.
+- **Corrigé.** Avec l’hologramme, un écran réglé sur Immersion avec une pièce choisie s’ouvre maintenant dans cette pièce.
+- **Limites.** Le mot d’éveil se choisit toujours sur chaque écran, car il demande son micro. Un invité accepté se retire depuis la page Invités, pas avec « Revenir à avant ». ChatGPT n’est pas encore relié.
+- **Validation.** Chaque nouvelle page essayée avec de vrais appuis en 390 × 844, 320 × 568, 820 × 1180, 1024 × 768 et regardée en 3440 × 1440. Scène créée puis enregistrée sans rien commander, invitation donnée une seule fois puis arrêtée, proposition annulée proprement si la maison la refuse. Apparition vérifiée sur un étage et sur plusieurs.
+
 ## 0.94.0 — Claude propose, vous décidez
 
 - **Claude peut régler Nexus.** On lui demande « Meuble le salon » ou « Donne à Nexus une ambiance plus chaude », et il prépare le changement. Il ne touche jamais directement à la maison : il envoie une proposition.

@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 
 /** What the weather does to the house, each from 0 to 1. */
-export interface HouseAir { rain:number; snow:number; wind:number }
+export interface HouseAir { rain:number; snow:number; wind:number; storm?:number }
 /** An outer side of a room: `out` away from the house, `ma` and `mb` where its ends go one metre out, so that two sides meet at a corner. */
 interface Side { room:string; a:Point; b:Point; out:Point; from:number; ma:Point; mb:Point }
 const BREEZE=.2,DROPS=150,FLAKES=150,SPLASHES=80;

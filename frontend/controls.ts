@@ -97,7 +97,13 @@ export class MPGlassBar extends MPGlassControl {
     .face.ink b{color:var(--face);text-shadow:none}
     .face.ink-top .mp-icon{color:var(--face);filter:none}
     @media (prefers-reduced-motion:reduce){.fill,:host([horizontal]) .fill{transition:none}}
-  `;
+  .bar,:host([horizontal]) .bar{border:0;border-radius:10px;background:rgba(150,196,236,.13);box-shadow:inset 0 0 0 1px rgba(191,225,255,.24)}
+.fill{background:linear-gradient(0deg,color-mix(in srgb,var(--tone) 42%,transparent),color-mix(in srgb,var(--tone) 86%,transparent));border-top:3px solid #fff}:host([horizontal]) .fill{border:0;border-right:3px solid #fff;background:linear-gradient(90deg,color-mix(in srgb,var(--tone) 42%,transparent),color-mix(in srgb,var(--tone) 86%,transparent))}
+.face b,.face.ink b{color:#fff;font-size:17px;text-shadow:0 1px 6px rgba(0,8,18,.8)}.face.ink-top .mp-icon{color:#eaf4ff}
+/* Lying down: the value above the bar, nothing inside. */
+:host([horizontal]) .bar{overflow:visible}:host([horizontal]) .bar{container-type:inline-size}:host([horizontal]) .fill{border-radius:10px 0 0 10px;--end:max(0px,calc(10px - (100cqw - 100%)));border-radius:10px var(--end) var(--end) 10px/10px}:host([horizontal]) .face{inset:auto 0 100%;padding:0 0 8px;justify-content:flex-end}:host([horizontal]) .face .mp-icon{display:none!important}:host([horizontal]) .face b{font-size:15px;text-shadow:none}
+.middle b{font-weight:300}.middle :is(small,em){font-size:13px;letter-spacing:0;color:#c9dbeb}
+`;
   unit = '%';
   icon: MPIconName = 'sun';
   tone: 'warm'|'cool' = 'cool';
@@ -149,11 +155,17 @@ export class MPGlassDial extends MPGlassControl {
     .knob{fill:#fff;stroke:var(--tone,#69b7ff);stroke-width:4}
     .middle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;pointer-events:none;text-align:center}
     .middle b{font-size:44px;line-height:1.1;font-weight:500;letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:#f4f8fc}
-    .middle small{font-size:11px;letter-spacing:.04em;color:#9eb1c3}
-    .middle em{margin-top:3px;font-style:normal;font-size:11px;color:#c8d6e3}
-    @media (max-width:430px){.middle b{font-size:36px}.middle em{font-size:10px}}
+    .middle small{font-size:13px;letter-spacing:.04em;color:#9eb1c3}
+    .middle em{margin-top:3px;font-style:normal;font-size:13px;color:#c8d6e3}
+    @media (max-width:430px){.middle b{font-size:36px}.middle em{font-size:13px}}
     @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-  `;
+  .bar,:host([horizontal]) .bar{border:0;border-radius:10px;background:rgba(150,196,236,.13);box-shadow:inset 0 0 0 1px rgba(191,225,255,.24)}
+.fill{background:linear-gradient(0deg,color-mix(in srgb,var(--tone) 42%,transparent),color-mix(in srgb,var(--tone) 86%,transparent));border-top:3px solid #fff}:host([horizontal]) .fill{border:0;border-right:3px solid #fff;background:linear-gradient(90deg,color-mix(in srgb,var(--tone) 42%,transparent),color-mix(in srgb,var(--tone) 86%,transparent))}
+.face b,.face.ink b{color:#fff;font-size:17px;text-shadow:0 1px 6px rgba(0,8,18,.8)}.face.ink-top .mp-icon{color:#eaf4ff}
+/* Lying down: the value above the bar, nothing inside. */
+:host([horizontal]) .bar{overflow:visible}:host([horizontal]) .bar{container-type:inline-size}:host([horizontal]) .fill{border-radius:10px 0 0 10px;--end:max(0px,calc(10px - (100cqw - 100%)));border-radius:10px var(--end) var(--end) 10px/10px}:host([horizontal]) .face{inset:auto 0 100%;padding:0 0 8px;justify-content:flex-end}:host([horizontal]) .face .mp-icon{display:none!important}:host([horizontal]) .face b{font-size:15px;text-shadow:none}
+.middle b{font-weight:300}.middle :is(small,em){font-size:13px;letter-spacing:0;color:#c9dbeb}
+`;
   unit = '°';
   /** Colour of the arc: the mode the thermostat is in. */
   tone = '#69b7ff';

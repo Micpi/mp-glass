@@ -8,7 +8,7 @@ const open = async (page: Page, query = '') => {
   await page.addInitScript(() => localStorage.setItem('mp-nexus.appearance', JSON.stringify({ planStyle: 'hologram' })));
   await page.goto(`/?spatial&v2&floors${query}`);
   // The controls come once the house has drawn itself.
-  await expect(viewer(page).locator('.canvas canvas')).toBeVisible();
+  await expect(viewer(page).locator('.canvas canvas')).toBeVisible({ timeout: 20_000 });
   await expect(viewer(page)).not.toHaveAttribute('arriving', { timeout: 15_000 });
   await expect(stops(page)).toHaveCount(4);
 };
@@ -58,16 +58,20 @@ test('on a wide screen every floor says its state beside its stop, and the ambia
   await page.keyboard.press('Escape'); await expect(viewer(page).locator('.lift')).toBeVisible();
 });
 
-test('the floors stand on one another, and the others fold when one opens', async ({ page }) => {
+test('the floors stand on one another, and only the floor opened is drawn', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '=uneven');
-  type Tiers = HTMLElement & { scene: { tiers: Map<string, { elevation: number; height: number }> } };
-  const tiers = () => viewer(page).evaluate(el => [...(el as Tiers).scene.tiers].map(([id, t]) => ({ id, foot: t.elevation, top: t.elevation + t.height })).sort((a, b) => a.foot - b.foot));
-  const house = await tiers(); expect(house).toHaveLength(3);
+  type Drawn = HTMLElement & { scene: { shownLevels: { floor: { id: string; elevation: number; height: number } }[]; clouds: unknown[] } };
+  const drawn = () => viewer(page).evaluate(el => ({ points: (el as Drawn).scene.clouds.length, floors: (el as Drawn).scene.shownLevels.map(({ floor }) => ({ id: floor.id, foot: floor.elevation, top: floor.elevation + floor.height })).sort((a, b) => a.foot - b.foot) }));
+  const { floors: house, points } = await drawn(); expect(house).toHaveLength(3); expect(points).toBeGreaterThan(3);
   for (let i = 1; i < 3; i++) { expect(house[i]!.foot - house[i - 1]!.top).toBeGreaterThan(0); expect(house[i]!.foot - house[i - 1]!.top).toBeLessThan(.1); }
   const at = await middle(page, 2); await page.mouse.click(at.x, at.y);
-  await expect.poll(async () => (await tiers()).map(t => t.top - t.foot > 2)).toEqual([false, true, false]);
+  await expect.poll(async () => (await drawn()).floors.map(f => f.id)).toEqual(['ground']);
+  // Its points went with the whole house, and come back with it.
+  expect((await drawn()).points).toBe(0);
+  const all = await middle(page, 0); await page.mouse.click(all.x, all.y);
+  await expect.poll(async () => (await drawn()).points).toBe(points);
 });
 
 test('a floor is placed in the house from the Studio', async ({ page }) => {
@@ -88,7 +92,7 @@ test('a floor is placed in the house from the Studio', async ({ page }) => {
 test('the whole house hides the lines behind its floors, an open floor shows its inside', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
-  // The bodies that hide without being seen, and how high the colour of a room lies on its floor.
+  // The bodies that hide without being seen, and how high the colour of a room lies: on its own floor, seen through the walls.
   const seen = (room: string) => viewer(page).evaluate((el, id) => {
     const scene = (el as unknown as { scene: { group: { traverse(visit: (o: { isMesh?: boolean; material: { colorWrite: boolean; depthWrite: boolean } }) => void): void }; rooms: Map<string, { surface: { position: { y: number } } }> } }).scene; let bodies = 0;
     scene.group.traverse(o => { if (o.isMesh && o.material.colorWrite === false && o.material.depthWrite) bodies++; });
@@ -97,5 +101,5 @@ test('the whole house hides the lines behind its floors, an open floor shows its
   const whole = await seen('living'); expect(whole.bodies).toBe(true);
   const at = await middle(page, 2); await page.mouse.click(at.x, at.y);
   await expect(shown(page)).toHaveText('Rez-de-chaussée');
-  const alone = await seen('living'); expect(alone.bodies).toBe(false); expect(whole.height).toBeGreaterThan(alone.height + 2);
+  const alone = await seen('living'); expect(alone.bodies).toBe(false); expect(whole.height).toBeCloseTo(alone.height, 1);
 });

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.91.0 — Constellation
+
+- **La maison en points de lumière.** En hologramme, « Toute la maison » se dessine en fins contours et en étoiles posées sur les murs. À l’ouverture, une galaxie se rassemble et devient la maison. Les lumières et les températures brillent à leur vraie place, à l’intérieur.
+- **Passer d’un étage ou d’une pièce à l’autre.** Les points coulent d’un dessin au suivant. L’étage ouvert est seul à l’écran : les autres ne se replient plus en tranches.
+- **La maison suit la vie.** Les personnes présentes sont au-dessus du toit, avec leur initiale. Un orage passe dans le ciel de la maison. Pendant les heures de nuit, elle s’assombrit une fois toutes les lampes éteintes.
+- **L’écran de repos.** La maison devient une galaxie quelques secondes, reprend sa place, puis tourne lentement. L’heure est écrite en étoiles.
+- **La musique d’une pièce à l’autre.** Sur « Médias », la pochette de ce qui joue se pose sur sa pièce. On la glisse vers une autre pièce et la musique y continue. En restant un instant au-dessus, les deux pièces jouent ensemble. Un simple toucher ouvre la pièce.
+- **Une seule écriture partout.** Accueil, pièces, réglages, historique et pages du menu partagent les mêmes lettres, couleurs et marges. Rien n’est écrit en dessous de 13 px, et des boutons encadrés deviennent de simples mots. La sphère reste violette quand la musique joue, quelle que soit la pochette.
+- **Plus d’informations qui se superposent.** Les noms des étages et la maison suivent la hauteur réelle du résumé, même avec une suggestion longue. Sur les très petits téléphones, le bouton « Lumières » ne recouvre plus le dernier étage.
+- **Limites.** Continuer la musique ailleurs demande Music Assistant ou Sonos. Les autres enceintes d’un même système jouent seulement ensemble ; entre deux systèmes différents, rien n’est proposé. La maison en points concerne les plans à plusieurs étages en hologramme. Avec les effets coupés, tout reste immobile.
+- **Validation.** Pages comparées avec la maquette validée et recherche des textes qui se touchent, sur dix tailles de 320 à 3440 px. Pochette glissée au doigt sur téléphone et tablette, et au clavier.
+
 ## 0.90.1 — La maison entière, sans traits qui se croisent
 
 - **Des volumes nets.** Dans la vue « Toute la maison » de l’hologramme, les murs de devant cachent ceux de derrière. Il ne reste que le contour des étages et le dessin des pièces sur le dessus.

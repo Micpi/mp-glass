@@ -81,7 +81,7 @@ export function stateTone(kind: Kind, state: string): string {
   if (kind === 'climate') return ({ heat: '#ff9a5c', cool: '#5cd8ff', dry: '#b08cff', fan_only: '#71d7c0', heat_cool: '#ffd45c', auto: '#ffd45c' } as Record<string, string>)[state] ?? 'rgba(190,210,230,.22)';
   if (kind === 'media') return ['playing', 'on', 'buffering'].includes(state) ? '#c3a6ff' : state === 'paused' ? 'rgba(195,166,255,.45)' : 'rgba(190,210,230,.22)';
   if (kind === 'cover' || kind === 'opening') return ['open', 'opening'].includes(state) || state === 'on' ? '#8ff0c8' : 'rgba(190,210,230,.22)';
-  if (kind === 'light') return state === 'on' ? '#ffc540' : 'rgba(190,210,230,.22)';
+  if (kind === 'light') return state === 'on' ? '#f2bf69' : 'rgba(190,210,230,.22)';
   return state === 'on' || state === 'locked' || state === 'home' ? 'var(--accent,#69b7ff)' : 'rgba(190,210,230,.22)';
 }
 
@@ -100,7 +100,7 @@ export class MPGlassHistory extends LitElement {
     .head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
     .head p{margin:0;font-size:13px;font-weight:600;color:#dbe7f2}
     .periods{display:flex;gap:2px;margin-left:auto;padding:3px;border-radius:10px;border:1px solid var(--line);background:rgba(0,8,18,.2)}
-    .periods button{min-height:30px;min-width:40px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#9eb1c3;font:inherit;font-size:11px;font-weight:500;cursor:pointer;transition:background .18s ease,color .18s ease}
+    .periods button{min-height:30px;min-width:40px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#9eb1c3;font:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:background .18s ease,color .18s ease}
     .periods button[aria-pressed=true]{color:#eef6ff;background:rgba(206,230,255,.12);box-shadow:0 1px 3px rgba(0,0,0,.12)}
     .periods button:hover{color:#fff}
     .periods button:focus-visible{outline:2px solid var(--accent,#69b7ff);outline-offset:2px}
@@ -109,28 +109,31 @@ export class MPGlassHistory extends LitElement {
     svg{display:block;width:100%;height:100%}
     .grid{stroke:rgba(206,230,255,.12);stroke-width:1;vector-effect:non-scaling-stroke}
     .curve{fill:none;stroke:var(--accent,#69b7ff);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-    .curve.target{stroke:#ffc540;stroke-dasharray:3 3;filter:none;opacity:.85}
+    .curve.target{stroke:#f2bf69;stroke-dasharray:3 3;filter:none;opacity:.85}
     .area{fill:url(#mp-history-fill);stroke:none}
     .cursor-line{stroke:#ffffff88;stroke-width:1;vector-effect:non-scaling-stroke}
     .dot{fill:#fff;stroke:var(--accent,#69b7ff);stroke-width:2.5}
-    .bounds{position:absolute;inset:8px 10px auto auto;text-align:right;font-size:10px;color:#8fa5b9;text-shadow:0 1px 5px rgba(2,10,20,.95);pointer-events:none}
+    .bounds{position:absolute;inset:8px 10px auto auto;text-align:right;font-size:13px;color:#8fa5b9;text-shadow:0 1px 5px rgba(2,10,20,.95);pointer-events:none}
     .bounds b{display:block;color:#cfe0ef;font-weight:600}
-    .read{position:absolute;top:8px;left:10px;font-size:11px;color:#eef6ff;text-shadow:0 1px 5px rgba(2,10,20,.95);pointer-events:none}
-    .read small{display:block;color:#8fa5b9;font-size:10px}
+    .read{position:absolute;top:8px;left:10px;font-size:13px;color:#eef6ff;text-shadow:0 1px 5px rgba(2,10,20,.95);pointer-events:none}
+    .read small{display:block;color:#8fa5b9;font-size:13px}
     .band-row{display:flex;height:100%;width:100%}
     .band-row>span{height:100%;min-width:1px}
     .band-row>span:first-child{border-radius:7px 0 0 7px}
     .band-row>span:last-child{border-radius:0 7px 7px 0}
     .band-row>span:only-child{border-radius:7px}
-    .axis{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:10px;color:#8fa5b9;font-variant-numeric:tabular-nums}
-    .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:11px;color:#c8d6e3}
+    .axis{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:13px;color:#8fa5b9;font-variant-numeric:tabular-nums}
+    .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:13px;color:#c8d6e3}
     .legend span{display:inline-flex;align-items:center;gap:6px}
     .legend i{width:9px;height:9px;border-radius:3px;flex:0 0 auto}
     .legend small{color:#8fa5b9}
-    .note{margin:0;padding:18px 16px;border-radius:12px;background:rgba(206,230,255,.025);text-align:center;font-size:12px;line-height:1.6;color:#9eb1c3}
+    .note{margin:0;padding:18px 16px;border-radius:12px;background:rgba(206,230,255,.025);text-align:center;font-size:13px;line-height:1.6;color:#9eb1c3}
     .note .mp-icon{display:block;margin:0 auto 8px;color:#6f8599}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-  `;
+  .head p{font-size:15px}.periods{border:0;background:none;padding:0;gap:16px}.periods button{min-width:0;min-height:40px;padding:0 1px;border-radius:0;font-size:15px;color:#c9dbeb}.periods button[aria-pressed=true]{background:linear-gradient(#7cc4ff,#7cc4ff) 0 100%/100% 2px no-repeat;color:#fff;font-weight:600;box-shadow:none}
+.plot{border-color:rgba(191,225,255,.14)}.axis,.legend,.bounds,.read,.read small,.legend small{font-size:13px;color:#c9dbeb}
+.note{border:0;background:none;font-size:15px;color:#c9dbeb}
+`;
   hass?: Hass;
   entity = '';
   private hours: number = PERIODS[1];

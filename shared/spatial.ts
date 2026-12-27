@@ -482,19 +482,19 @@ function drawnTogether(ordered: SpatialFloor[]): boolean {
   return corners.every((own, i) => !i || own.filter(a => corners[i - 1]!.some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < .08)).length >= 3);
 }
 /** A folded floor is this thick, and this far from its neighbours; floors standing on one another keep only a line between them. */
-const FOLDED = .32, FOLD_GAP = .5, STOREY_GAP = .06;
+const STOREY_GAP = .06;
 /**
  * The floors of the house where they really stand, lowest first: one on the other, without a gap. Floors drawn on one another
- * keep their places; the others are brought over the middle of the house; each is then moved by its own `shift`. With `open`,
- * that floor keeps its height and the others are folded to slabs above and below it. Only the drawing uses these positions.
+ * keep their places; the others are brought over the middle of the house; each is then moved by its own `shift`. Only the
+ * drawing uses these positions.
  */
-export function gatherFloors(floors: SpatialFloor[], open = ''): SpatialFloor[] {
+export function gatherFloors(floors: SpatialFloor[]): SpatialFloor[] {
   const order = floors.map((floor, index) => ({ floor, index })).sort((a, b) => a.floor.elevation - b.floor.elevation || a.index - b.index).map(({ floor }) => floor);
   let elevation = 0;
   return (drawnTogether(order) ? order : centreFloors(order)).map(floor => {
-    const height = open && floor.id !== open ? FOLDED : floor.height, at = elevation;
-    elevation += height + (open ? FOLD_GAP : STOREY_GAP);
-    return { ...moveFloor(floor, floor.shift?.[0] ?? 0, floor.shift?.[1] ?? 0), elevation: at, height };
+    const at = elevation;
+    elevation += floor.height + STOREY_GAP;
+    return { ...moveFloor(floor, floor.shift?.[0] ?? 0, floor.shift?.[1] ?? 0), elevation: at };
   });
 }
 /** The house `floor` belongs to: its own when it exists, else the first one; '' on a plan without houses. */

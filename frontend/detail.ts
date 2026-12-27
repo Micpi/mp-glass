@@ -1,3 +1,4 @@
+import { fillRanges, followRange } from './range-fill';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { available, brightnessPercent, MPCapabilityEngine } from '../shared/capabilities';
@@ -56,7 +57,7 @@ export class MPGlassDetail extends LitElement {
     .orb{display:grid;place-items:center;width:46px;height:46px;flex:0 0 auto;border-radius:calc(var(--mp-radius,22px) * 14 / 22);color:#b6c9db;background:var(--mp-control-border,rgba(213,234,255,.12));border:1px solid var(--line);transition:background .2s ease,color .2s ease}
     .orb.on{color:var(--device-tone);background:color-mix(in srgb,var(--device-tone) 12%,transparent);border-color:color-mix(in srgb,var(--device-tone) 24%,transparent)}
     .title{min-width:0;margin-right:auto}
-    .title small{display:block;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+    .title small{display:block;color:var(--muted);font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
     .title h2{margin:4px 0 0;font:600 19px/1.3 var(--control-font);letter-spacing:-.02em;overflow-wrap:anywhere}
     button{font:inherit;color:inherit;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease}
     button:active:not(:disabled){transform:scale(.98)}
@@ -70,8 +71,8 @@ export class MPGlassDetail extends LitElement {
     .status-dot{width:7px;height:7px;flex:0 0 auto;border-radius:50%;background:#7e93a6}
     .status-dot.on{background:var(--device-tone);box-shadow:0 0 0 4px color-mix(in srgb,var(--device-tone) 9%,transparent)}
     .hero strong{font:600 23px/1.2 var(--control-font);letter-spacing:-.03em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-    .hero small{color:var(--muted);font-size:12px}
-    .hero .when{max-width:40%;color:var(--muted);font-size:11px;text-align:right}
+    .hero small{color:var(--muted);font-size:13px}
+    .hero .when{max-width:40%;color:var(--muted);font-size:13px;text-align:right}
     .group{display:grid;gap:16px;min-width:0;padding:16px;border-radius:calc(var(--mp-radius,22px) * 18 / 22);border:1px solid var(--line);background:var(--mp-control-border,rgba(213,234,255,.12));--accent:var(--device-tone)}
     .group mp-glass-bar{--mp-accent:var(--device-tone)}
     /* Vertical level bars keep their controls alongside; a light uses a full-width brightness bar. */
@@ -82,8 +83,8 @@ export class MPGlassDetail extends LitElement {
     .light-stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
     .light-stage mp-glass-bar{height:60px}
     .control-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .field-title{font-size:12px;font-weight:600;color:#c8d6e3}
-    .control-heading .power{min-height:38px;padding:0 14px;font-size:12px}
+    .field-title{font-size:13px;font-weight:600;color:#c8d6e3}
+    .control-heading .power{min-height:38px;padding:0 14px;font-size:13px}
     .light-options{display:grid;gap:18px;padding-top:4px}
     .color-field{display:grid;gap:10px}
     .power{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);border:1px solid var(--line);background:var(--mp-control-border,rgba(213,234,255,.12));color:#e5eef7;font-weight:600}
@@ -91,16 +92,16 @@ export class MPGlassDetail extends LitElement {
     .power.on{color:var(--warm);background:color-mix(in srgb,var(--warm) 12%,transparent);border-color:color-mix(in srgb,var(--warm) 30%,transparent)}
     .power.cool.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
     .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
-    .pair button,.modes button,.stepper button,.transport button,.volume button,.stack button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);border:1px solid var(--line);background:var(--mp-control-border,rgba(213,234,255,.12));font-size:12px;font-weight:600}
+    .pair button,.modes button,.stepper button,.transport button,.volume button,.stack button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);border:1px solid var(--line);background:var(--mp-control-border,rgba(213,234,255,.12));font-size:13px;font-weight:600}
     .pair button:hover:not(:disabled),.modes button:hover:not(:disabled),.stack button:hover:not(:disabled){border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 100.00%),100%),transparent)}
     /* The three commands of a shutter, stacked beside its bar. */
     .stack{display:grid;grid-template-rows:repeat(3,1fr);gap:8px;height:100%}
     .stack button{height:100%;font-size:13px}
     .stack button b{font:17px/1 system-ui,sans-serif}
     .modes{display:flex;flex-wrap:nowrap;gap:4px;padding:3px;overflow-x:auto;border-radius:calc(var(--mp-radius,22px) * 13 / 22);background:rgba(0,8,18,.2);scrollbar-width:thin;scrollbar-color:var(--mp-control-border,rgba(213,234,255,.12)) transparent}
-    .modes button{flex:1 0 auto;min-width:0;min-height:40px;padding:0 6px;gap:4px;font-size:11px;white-space:nowrap;border-color:transparent;background:transparent;border-radius:calc(var(--mp-radius,22px) * 10 / 22);color:var(--muted)}
+    .modes button{flex:1 0 auto;min-width:0;min-height:40px;padding:0 6px;gap:4px;font-size:13px;white-space:nowrap;border-color:transparent;background:transparent;border-radius:calc(var(--mp-radius,22px) * 10 / 22);color:var(--muted)}
     .climate-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end;gap:12px}
-    .program{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);border:1px solid var(--line);background:var(--mp-control-border,rgba(213,234,255,.12));font-size:12px;font-weight:600}
+    .program{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);border:1px solid var(--line);background:var(--mp-control-border,rgba(213,234,255,.12));font-size:13px;font-weight:600}
     .program[aria-pressed=true],.modes button[aria-pressed=true]{color:#eef6ff;background:color-mix(in srgb,var(--accent) 16%,transparent);border-color:color-mix(in srgb,var(--accent) 28%,transparent)}
     .modes button[aria-pressed=true][data-mode=heat]{color:#ffc29d;background:color-mix(in srgb,#ff9a5c 14%,transparent);border-color:color-mix(in srgb,#ff9a5c 28%,transparent)}
     .modes button[aria-pressed=true][data-mode=cool]{color:#9be8ff;background:color-mix(in srgb,#5cd8ff 12%,transparent);border-color:color-mix(in srgb,#5cd8ff 28%,transparent)}
@@ -108,10 +109,10 @@ export class MPGlassDetail extends LitElement {
     .dial-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px}
     .dial-row button{display:grid;place-items:center;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--mp-control-border,rgba(213,234,255,.12));color:#dae7f3}
     .dial-row button:hover:not(:disabled){background:color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 112.90%),100%),transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
-    label.slider{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;font-size:11.5px;color:#cfe0ef}
+    label.slider{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;font-size:13px;color:#cfe0ef}
     label.slider output{min-width:46px;text-align:right;color:#eef6ff;font-weight:600}
     label.slider.named{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
-    .slider-label{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;font-weight:500}
+    .slider-label{display:flex;align-items:center;gap:7px;min-width:0;font-size:13px;font-weight:500}
     label.slider.named input{grid-column:1/-1}
     input[type=range]{appearance:none;width:100%;height:22px;margin:0;background:transparent;cursor:pointer}
     input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(90deg,var(--accent),rgba(206,226,246,.22))}
@@ -135,29 +136,29 @@ export class MPGlassDetail extends LitElement {
     .playing .artwork{display:grid;place-items:center;width:60px;height:60px;flex:0 0 auto;border-radius:calc(var(--mp-radius,22px) * 14 / 22);background:color-mix(in srgb,var(--device-tone) 10%,transparent);color:var(--device-tone)}
     .playing div{min-width:0}
     .playing strong{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .playing small{display:block;margin-top:4px;color:#a9bdd0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .playing small{display:block;margin-top:4px;color:#a9bdd0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .transport{display:flex;align-items:center;justify-content:center;gap:12px}
     .transport button{min-width:54px;min-height:48px}
     .transport button.play{min-width:60px;min-height:52px;border-radius:calc(var(--mp-radius,22px) * 16 / 22);background:color-mix(in srgb,var(--device-tone) 16%,transparent);border-color:color-mix(in srgb,var(--device-tone) 30%,transparent);color:var(--device-tone)}
-    .volume{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;font-size:11.5px;color:#dfe9f3}
+    .volume{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;font-size:13px;color:#dfe9f3}
     .volume button{min-width:44px}
     .volume button[aria-pressed=true]{color:#ffbda9;border-color:rgba(255,189,169,.4)}
     .volume output{min-width:44px;text-align:right;font-weight:600}
-    label.pick{display:grid;gap:7px;min-width:0;font-size:12px;color:var(--muted)}
+    label.pick{display:grid;gap:7px;min-width:0;font-size:13px;color:var(--muted)}
     select{min-height:44px;width:100%;min-width:0;padding:0 12px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);border:1px solid var(--line);background:rgba(0,8,18,.22);color:#eef7ff;font:inherit}
     select option{background:#0b2237;color:#fff}
-    .error{margin:0;padding:11px 14px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);color:#ffc3ad;background:rgba(80,20,10,.35);border:1px solid rgba(255,170,140,.25);font-size:12.5px}
+    .error{margin:0;padding:11px 14px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);color:#ffc3ad;background:rgba(80,20,10,.35);border:1px solid rgba(255,170,140,.25);font-size:13px}
     mp-glass-history{min-width:0;--accent:var(--device-tone)}
     details{border-top:1px solid var(--line);padding-top:8px}
-    summary{min-height:40px;display:flex;align-items:center;gap:8px;list-style:none;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer}
+    summary{min-height:40px;display:flex;align-items:center;gap:8px;list-style:none;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
     summary::-webkit-details-marker{display:none}
     summary .chevron{display:flex;margin-left:auto;transition:transform .18s ease}
     details[open] summary .chevron{transform:rotate(90deg)}
-    dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px 16px;margin:10px 0 4px;font-size:11px;line-height:1.6}
+    dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px 16px;margin:10px 0 4px;font-size:13px;line-height:1.6}
     dt{color:#9db1c4;overflow-wrap:anywhere}
     dd{margin:0;text-align:right;overflow-wrap:anywhere}
     footer{display:flex;flex:0 0 auto;padding:10px 24px;border-top:1px solid var(--line);background:rgba(0,8,18,.12)}
-    .native{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:0;border-radius:calc(var(--mp-radius,22px) * 8 / 22);border:0;background:transparent;color:var(--muted);font-size:12px;text-align:left}
+    .native{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:0;border-radius:calc(var(--mp-radius,22px) * 8 / 22);border:0;background:transparent;color:var(--muted);font-size:13px;text-align:left}
     .native>.mp-icon:last-child{margin-left:auto}
     .native:hover{color:#eef6ff}
     @media (max-width:430px){dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:calc(var(--mp-radius,22px) * 20 / 22)}.sheet{max-height:calc(100dvh - 18px)}header{padding:18px 16px;gap:11px}.body{padding:18px 16px;gap:18px}footer{padding:8px 16px}.stage{grid-template-columns:88px minmax(0,1fr)}.title h2{font-size:17px}.hero strong{font-size:21px}.hero{flex-wrap:wrap}.hero .when{max-width:100%;text-align:left}.group{padding:14px}.climate-options{grid-template-columns:repeat(2,minmax(0,1fr))}.program{grid-column:1/-1}.colors{gap:10px}.dial-row{gap:6px}}
@@ -179,7 +180,31 @@ export class MPGlassDetail extends LitElement {
     @keyframes rise{from{opacity:0;transform:translateY(12px) scale(.98)}}
     @keyframes fade{from{opacity:0}}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-  `;
+  /* The card of a device and its thermostat: the same dark glass, its settings without boxes. */
+:host{--control-font:var(--mp-display-font);--line:rgba(191,225,255,.14);--muted:#c9dbeb;--warm:#ffd080}
+dialog::backdrop,dialog.thermal-popup::backdrop{background:rgba(2,8,16,.62);backdrop-filter:none}
+dialog.thermal-popup{--thermo-name:none}.thermal-popup .title small{display:none}
+dialog{font-size:15px;background:var(--nx-glass,linear-gradient(160deg,rgba(15,42,65,.97),rgba(6,22,38,.98)));border-color:var(--nx-edge,rgba(191,225,255,.18))}
+.title small,.thermal-popup .title small{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none}.title h2,.thermal-popup .title h2{font:600 22px/1.25 var(--control-font);margin-top:1px;letter-spacing:-.01em}
+.orb,.thermal-popup .orb{width:28px;height:28px;border:0;background:none!important;color:#9fd2ff}.orb.on{color:var(--device-tone)}
+.hero strong{font-size:22px;letter-spacing:-.01em}.hero small,.hero .when{font-size:13px}
+.group{padding:0;border:0;border-radius:0;background:none}
+.field-title,.slider-label,label.slider,label.pick,.volume{font-size:15px}label.slider output,.volume output{font-size:15px}
+:is(.pair,.stepper,.transport,.volume,.stack) button,.power,.program{border:0;background:none;font-size:15px;color:#e9f4ff}:is(.pair,.stepper,.stack) button:hover:not(:disabled),.power:hover:not(:disabled){background:rgba(150,196,236,.1)}
+.power,.control-heading .power{font-size:15px;color:#9fd2ff}.power:is(.on,.cool.on){color:var(--device-tone,#ffd080);background:none}
+/* The switch stands beside the state; a level is said above its bar, like in a room. */
+.body{position:relative}.group>.power,.control-heading .power{position:absolute;top:16px;right:24px;padding:0}.light-stage{gap:8px}.light-stage mp-glass-bar{height:30px;margin-top:0;--tone:#ffc96e}.body:has(.light-stage) .hero small{display:none}.slider-label{font-weight:400}.slider-label .mp-icon{display:none!important}
+.transport button.play{background:none;color:#fff}.transport svg{width:28px;height:28px}
+.modes{background:none;padding:0;gap:18px}.modes button{flex:0 1 auto;font-size:15px;padding:0 1px;border-radius:0}.modes button[aria-pressed=true],.modes button[aria-pressed=true][data-mode]{background:linear-gradient(var(--device-tone),var(--device-tone)) 0 100%/100% 2px no-repeat;border-color:transparent;color:#fff;font-weight:600;box-shadow:none}
+input[type=range]{height:30px;border-radius:10px;overflow:hidden;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 42%,transparent),color-mix(in srgb,var(--accent) 86%,transparent)) 0 0/calc(var(--v,0)*(100% - 3px)) 100% no-repeat,rgba(150,196,236,.13);box-shadow:inset 0 0 0 1px rgba(191,225,255,.24)}
+input[type=range]::-webkit-slider-runnable-track{height:30px;background:none}input[type=range]::-webkit-slider-thumb{width:3px;height:30px;margin:0;border:0;border-radius:0;background:#fff;box-shadow:none}
+label.slider.warm input[type=range]{background:linear-gradient(90deg,rgba(255,179,71,.55),rgba(255,246,227,.6))}label.slider.warm input[type=range]::-webkit-slider-runnable-track{background:none}label.slider.warm input[type=range]::-webkit-slider-thumb{box-shadow:0 0 0 1px rgba(6,22,38,.6)}
+input[type=range]::-moz-range-thumb{width:3px;height:30px;border:0;border-radius:0}
+select{font-size:15px;border-color:rgba(191,225,255,.24);background:rgba(150,196,236,.1)}
+.playing strong{font-size:17px}.playing small{font-size:15px;color:#c9dbeb}
+summary,.native,.error{font-size:15px}dl{font-size:13px}footer{background:none}
+.error{border:0;background:none;padding:0;color:#ffa3a0;font-size:15px}
+`;
   hass?: Hass;
   /** The entity shown; the window opens on the entity it is given and commands no other. */
   entity = '';
@@ -200,6 +225,7 @@ export class MPGlassDetail extends LitElement {
    */
   protected updated(changed:PropertyValues) {
     if(changed.has('entity')) this.dismissed=false;
+    fillRanges(this.renderRoot);this.renderRoot.addEventListener('input',followRange);
     const dialog=this.dialog;
     if(!dialog) return;
     if(this.showing&&!dialog.open) { this.showing=false; this.close(); }

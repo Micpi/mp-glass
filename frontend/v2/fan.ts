@@ -30,9 +30,12 @@ export class MPNexusFan extends LitElement {
     button.hot b{font-size:19px;font-weight:600}button.hot .sign>*{scale:1.95}button.hot .sign::before{scale:1.3}
     button:is(:hover,:focus-visible) .sign::before{scale:1.25}button:focus-visible{outline:none}button:focus-visible b{text-decoration:underline;text-underline-offset:4px}
     :host([data-peek]) button:not(.peek){opacity:calc(var(--o,1) * .28)}button.peek .sign>*{scale:2.05}button.peek .sign::before{scale:1.45}
-    :host([phone]) .sign{width:60px;height:60px}:host([phone]) button{margin-top:-30px;transform-origin:50% 30px}:host([phone]) .sign>*{scale:1.3}:host([phone]) .sign::before{inset:-26px}:host([phone]) button:is(.hot,.peek) .sign>*{scale:1.65}:host([phone]) b{font-size:15px}:host([phone]) button.hot b{font-size:16px}:host([phone]) small{font-size:12px}
+    :host([phone]) .sign{width:60px;height:60px}:host([phone]) button{margin-top:-30px;transform-origin:50% 30px}:host([phone]) .sign>*{scale:1.3}:host([phone]) .sign::before{inset:-26px}:host([phone]) button:is(.hot,.peek) .sign>*{scale:1.65}:host([phone]) b{font-size:15px}:host([phone]) button.hot b{font-size:16px}:host([phone]) small{font-size:13px}
     @media(prefers-reduced-motion:reduce){button,:host(:not([data-turning])) button{animation:none;transition:none}}
-    :host([still]) button{animation:none!important;transition:none!important}`;
+    :host([still]) button{animation:none!important;transition:none!important}b{font-size:15px;font-weight:600}small{font-size:13px;color:#c9dbeb}button.hot b{font-size:17px;font-weight:600}
+.sign::before{background:radial-gradient(closest-side,rgba(var(--rgb),.34),rgba(var(--rgb),.1) 50%,transparent)}
+:host([phone]) b{font-size:13px}:host([phone]) button.hot b{font-size:15px}:host([phone]) small{font-size:13px}
+`;
   items: FanItem[] = [];
   /** The scene put forward, and why. */
   chosen = '';

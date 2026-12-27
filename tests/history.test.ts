@@ -71,7 +71,7 @@ describe('the history Home Assistant kept', () => {
   });
 
   it('colours a state by what it says: a light on is warm, a shutter open is green, the unknown is grey', () => {
-    expect(stateTone('light', 'on')).toBe('#ffc540');
+    expect(stateTone('light', 'on')).toBe('#f2bf69');
     expect(stateTone('cover', 'open')).toBe('#8ff0c8');
     expect(stateTone('climate', 'cool')).toBe('#5cd8ff');
     expect(stateTone('media', 'playing')).toBe('#c3a6ff');

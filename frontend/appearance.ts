@@ -21,6 +21,10 @@ export function appearanceVariables(a: Partial<AppearanceConfig> = {}): Record<s
     '--mp-control-background': 'color-mix(in srgb,var(--mp-tint) clamp(0%,calc(var(--mp-opacity) * 68%),100%),transparent)',
     '--mp-control-hover': 'color-mix(in srgb,var(--mp-accent) 12%,var(--mp-control-background))',
     '--mp-control-border': 'color-mix(in srgb,var(--mp-accent) calc(var(--mp-border) * 100%),rgba(213,234,255,.12))',
+    // The dark glass of MP Nexus and its thin edge: the tint, opacity and border chosen, kept dark enough to read on.
+    '--nx-glass': 'linear-gradient(160deg,rgb(from color-mix(in srgb,var(--mp-tint) 80%,#06121f) r g b / min(1,calc(.64 + var(--mp-opacity) * .5))),rgba(6,22,38,.97))',
+    '--nx-panel': 'linear-gradient(160deg,rgb(from color-mix(in srgb,var(--mp-tint) 66%,#030d18) r g b / calc(.35 + var(--mp-opacity) * .5)),rgba(5,19,33,.8))',
+    '--nx-edge': 'color-mix(in srgb,var(--mp-accent) calc(var(--mp-border) * 35%),rgba(191,225,255,.12))',
     '--mp-panel-background': 'linear-gradient(145deg,rgb(from var(--mp-tint) r g b / var(--mp-opacity)),rgba(6,20,33,.96))',
     '--mp-primary-background': 'var(--mp-accent)',
     '--mp-display-font': a.fontStyle === 'modern' ? 'Inter,system-ui,sans-serif' : a.fontStyle === 'soft' ? 'ui-rounded,system-ui,sans-serif' : 'Georgia,serif',

@@ -2,6 +2,16 @@ import type { Messages } from './types';
 
 /** MP Nexus v2: its tabs, its pages, and the choice of interface in the Studio. */
 export const NEXUS = {
+  'Routines': ['Routines', 'Сценарии'],
+  'Masquer': ['Hide', 'Скрыть'],
+  'Pièce, appareil, question…': ['Room, device, question…', 'Комната, устройство, вопрос…'],
+  'Aucune autre pièce ne peut reprendre cette musique.': ['No other room can take over this music.', 'Ни одна другая комната не может продолжить эту музыку.'],
+  'Avec {room}': ['With {room}', 'Вместе: {room}'],
+  'Continuer : {room}': ['Continue: {room}', 'Продолжить: {room}'],
+  'Glisser vers une autre pièce pour y continuer la musique.': ['Drag to another room to continue the music there.', 'Перетащите в другую комнату, чтобы музыка продолжилась там.'],
+  '{here} et {there} jouent ensemble.': ['{here} and {there} play together.', '{here} и {there} играют вместе.'],
+  '{here} s’arrête, {there} continue.': ['{here} stops, {there} goes on.', '{here}: остановлено, {there}: продолжается.'],
+  'La musique continue : {room}.': ['The music goes on: {room}.', 'Музыка продолжается: {room}.'],
   'Placer le niveau dans la maison': ['Place the floor in the house', 'Положение этажа в доме'],
   'Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.': ['The floors stand on one another. If “{name}” is not in the right place above or below the others, move it here.', 'Этажи стоят друг на друге. Если «{name}» расположен неверно относительно других, сдвиньте его здесь.'],
   'Remettre à sa place d’origine': ['Put it back in its original place', 'Вернуть на исходное место'],
@@ -705,6 +715,16 @@ export const NEXUS = {
 
 /** German and Italian for MP Nexus v2; anything missing falls back to English. */
 export const NEXUS_DE: Partial<Record<keyof typeof NEXUS, string>> = {
+  'Routines': 'Routinen',
+  'Masquer': 'Ausblenden',
+  'Pièce, appareil, question…': 'Raum, Gerät, Frage…',
+  'Aucune autre pièce ne peut reprendre cette musique.': 'Kein anderer Raum kann diese Musik übernehmen.',
+  'Avec {room}': 'Mit {room}',
+  'Continuer : {room}': 'Weiter: {room}',
+  'Glisser vers une autre pièce pour y continuer la musique.': 'In einen anderen Raum ziehen, um die Musik dort fortzusetzen.',
+  '{here} et {there} jouent ensemble.': '{here} und {there} spielen zusammen.',
+  '{here} s’arrête, {there} continue.': '{here} stoppt, {there} spielt weiter.',
+  'La musique continue : {room}.': 'Die Musik läuft weiter: {room}.',
   'Placer le niveau dans la maison': 'Etage im Haus platzieren',
   'Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.': 'Die Etagen stehen übereinander. Falls „{name}“ über oder unter den anderen nicht richtig sitzt, verschieben Sie sie hier.',
   'Remettre à sa place d’origine': 'An den ursprünglichen Platz zurücksetzen',
@@ -935,6 +955,16 @@ export const NEXUS_DE: Partial<Record<keyof typeof NEXUS, string>> = {
   'Régler': 'Einstellen',
 };
 export const NEXUS_IT: Partial<Record<keyof typeof NEXUS, string>> = {
+  'Routines': 'Routine',
+  'Masquer': 'Nascondi',
+  'Pièce, appareil, question…': 'Stanza, dispositivo, domanda…',
+  'Aucune autre pièce ne peut reprendre cette musique.': 'Nessun’altra stanza può riprendere questa musica.',
+  'Avec {room}': 'Con {room}',
+  'Continuer : {room}': 'Continua: {room}',
+  'Glisser vers une autre pièce pour y continuer la musique.': 'Trascina in un’altra stanza per continuare lì la musica.',
+  '{here} et {there} jouent ensemble.': '{here} e {there} suonano insieme.',
+  '{here} s’arrête, {there} continue.': '{here} si ferma, {there} continua.',
+  'La musique continue : {room}.': 'La musica continua: {room}.',
   'Placer le niveau dans la maison': 'Posiziona il piano nella casa',
   'Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.': 'I piani sono appoggiati uno sull’altro. Se «{name}» non è al posto giusto sopra o sotto gli altri, spostalo qui.',
   'Remettre à sa place d’origine': 'Rimetti al posto originale',

@@ -31,15 +31,15 @@ export class MPRoomThermalHistory extends LitElement {
     select{height:44px;max-width:118px;background:transparent;border:0;color:inherit;padding:0 4px}select option{background:#122139;color:#eef6ff}
     .group button[aria-pressed=true]{color:#e4caff}.zoom button{font-size:17px;width:40px}
     .glass{overflow:hidden;border:1px solid var(--mp-control-border,#7183ad50);border-radius:var(--mp-radius,16px);background:var(--mp-control-background,#132744)}
-    .summary{padding:9px 10px 0;justify-content:space-between}.summary small{display:block;color:#b9c9e5;font-size:10px}.summary strong{font-size:16px;font-variant-numeric:tabular-nums}
-    .runtime{display:flex;gap:12px;padding:8px 10px 0;color:#ccdef4;font-size:11px;flex-wrap:wrap}
+    .summary{padding:9px 10px 0;justify-content:space-between}.summary small{display:block;color:#b9c9e5;font-size:13px}.summary strong{font-size:16px;font-variant-numeric:tabular-nums}
+    .runtime{display:flex;gap:12px;padding:8px 10px 0;color:#ccdef4;font-size:13px;flex-wrap:wrap}
     .runtime span{display:inline-flex;align-items:center;gap:5px}.runtime i{width:7px;height:7px;border-radius:50%;background:var(--phase)}
-    .stamp{color:#d8bfff;width:100%;font-size:11px;margin:0 0 2px}
+    .stamp{color:#d8bfff;width:100%;font-size:13px;margin:0 0 2px}
     svg{width:100%;height:auto;display:block;touch-action:none;cursor:ew-resize}
-    .legend{justify-content:center}.legend button{position:relative;font-size:11px;min-height:40px;color:#b8c5e1}
+    .legend{justify-content:center}.legend button{position:relative;font-size:13px;min-height:40px;color:#b8c5e1}
     .legend button[aria-pressed=true]{color:#f2eaff}.legend button[aria-pressed=true]::after{content:'';position:absolute;bottom:6px;left:calc(50% - 8px);width:16px;height:1.5px;border-radius:3px;background:var(--line)}
-    .minute{justify-content:space-between;font-size:11px}.minute input{width:100%;accent-color:#bca2ff;margin:0;min-height:36px}
-    p{margin:5px 0;color:#aabed2;font-size:11px}.notice{padding:10px 4px}
+    .minute{justify-content:space-between;font-size:13px}.minute input{width:100%;accent-color:#bca2ff;margin:0;min-height:36px}
+    p{margin:5px 0;color:#aabed2;font-size:13px}.notice{padding:10px 4px}
   `;
   hass?:Hass;
   entity='';

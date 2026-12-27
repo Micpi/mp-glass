@@ -342,12 +342,11 @@ for (const [width, height] of [[1600, 900], [820, 1180], [390, 844]] as const) {
   });
 }
 
-test('the sphere takes the colour of what plays, and rests when nothing does', async ({ page }) => {
+test('the sphere turns purple while music plays, whatever its cover, and rests when nothing does', async ({ page }) => {
   await choose(page); await page.goto('/?spatial&v2'); await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
   const orb = () => nexus(page).locator('mp-nexus-orb').evaluate(el => { const o = el as unknown as { mood: string; now: { hue: number } }; return [o.mood, Math.round(o.now.hue / 10) * 10]; });
   const play = (state: string, fill = '') => nexus(page).evaluate((el, { state, fill }) => { const v = el as unknown as { hass: { states: Record<string, { state: string; attributes: object }> } }, st = { ...v.hass.states }; for (const id in st) if (id.startsWith('media_player.')) st[id] = { ...st[id]!, state, attributes: { ...st[id]!.attributes, entity_picture: 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${fill}"/></svg>`) } }; v.hass = { ...v.hass, states: st }; }, { state, fill });
-  await play('playing', '#00ff00'); await expect.poll(orb).toEqual(['music', 120]);
-  await play('playing', '#ff0000'); await expect.poll(async () => Number((await orb())[1]) % 360).toBe(0);
+  await play('playing', '#00ff00'); await expect.poll(orb).toEqual(['music', 270]);
   await play('off'); await expect.poll(async () => (await orb())[0]).not.toBe('music'); await expect.poll(async () => Number((await orb())[1])).toBeGreaterThan(190);
 });
 

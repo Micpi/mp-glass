@@ -15,24 +15,24 @@ export class MPRoomThermalSchedule extends LitElement {
   :host{display:block;color:#edf4ff}.title{margin:0 0 2px;font-size:17px}
   .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;background:#a5b4df14;border-radius:11px;margin:9px 0}
   button,input,select{font:inherit;color:inherit}button{border:0;background:transparent;min-height:44px;padding:0 5px;cursor:pointer;touch-action:manipulation}
-  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #d5c7ff;outline-offset:-2px;border-radius:7px}.days button{position:relative;font-size:11px}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #d5c7ff;outline-offset:-2px;border-radius:7px}.days button{position:relative;font-size:13px}
   .days button[aria-pressed=true]:after{content:'';position:absolute;bottom:7px;left:calc(50% - 7px);width:14px;height:2px;background:#bfa6ff}
-  .hours{display:flex;justify-content:space-between;font-size:10px;color:#b9c9e6}
+  .hours{display:flex;justify-content:space-between;font-size:13px;color:#b9c9e6}
   .rail{position:relative;touch-action:none;height:48px;overflow:hidden;border-radius:9px;background:repeating-linear-gradient(90deg,#ffffff15 0 1px,transparent 1px 25%),#131f36}
-  .slot{position:absolute;height:100%;top:0;display:grid;place-items:center;isolation:isolate;color:#f2efff;font-size:10px;overflow:hidden;cursor:grab}
+  .slot{position:absolute;height:100%;top:0;display:grid;place-items:center;isolation:isolate;color:#f2efff;font-size:13px;overflow:hidden;cursor:grab}
   .slot:before{content:'';position:absolute;inset:10px 1px;z-index:-1;background:#3e5880;border-radius:6px}
   .slot[data-selected]:before{outline:1px solid #d5beff}.edge{position:absolute;top:0;height:100%;width:min(12px,33%);cursor:ew-resize}.edge:first-child{left:0}.edge:last-child{right:0}
-  .rows button{width:100%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #aebede22;font-size:12px}
+  .rows button{width:100%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #aebede22;font-size:13px}
   .rows button[aria-pressed=true]{color:#e1cfff}.rows .pill{color:#abd9fa;padding:1px 6px}
-  .editor{display:grid;grid-template-columns:1fr 1fr 1fr 36px;gap:6px;padding:7px 0 0;font-size:11px}
+  .editor{display:grid;grid-template-columns:1fr 1fr 1fr 36px;gap:6px;padding:7px 0 0;font-size:13px}
   label{display:grid;min-width:0;color:#aabed2}input,select{height:40px;min-width:0;box-sizing:border-box;border:0;background:transparent;color:#f4efff}
   select option{background:#121f37}.editor button{color:#ffb8cb}
   .tools{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
   .tools .primary{padding:0 12px;border-radius:9px;background:#ad8ee22a}
-  .program-control{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0 6px;padding:0 8px;border-radius:9px;background:#a5b4df14;font-size:12px}
+  .program-control{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0 6px;padding:0 8px;border-radius:9px;background:#a5b4df14;font-size:13px}
   .program-control .program-status{display:inline-flex;align-items:center;gap:7px;color:#d2e9fb}.program-status .mp-icon{color:#b6e4ff}.program-control button{color:#b6e4ff;flex:none}
   button:disabled{opacity:.42;cursor:default}
-  p{color:#b4c6de;font-size:11px;margin:4px 0}.notice{color:#e6d4ff}
+  p{color:#b4c6de;font-size:13px;margin:4px 0}.notice{color:#e6d4ff}
  `;
  hass?:Hass;
  entity?:HAState;

@@ -10,39 +10,16 @@ const MOODS: Record<OrbMood, { swell: number; speed: number; twist: number; hue:
 };
 /** The time between two beats, in seconds: Home Assistant does not tell the real one. */
 const BEAT = .66;
-const covers = new Map<string, Promise<{ hue: number; tint: number } | undefined>>();
-/** The colour a cover leaves, vivid points first; nothing when the page may not read it. */
-function coverHue(source: string) {
-  const known = covers.get(source); if (known) return known;
-  const read = new Promise<{ hue: number; tint: number } | undefined>(done => {
-    const image = new Image(); image.crossOrigin = 'anonymous'; image.onerror = () => done(undefined);
-    image.onload = () => { try {
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 12; const g = canvas.getContext('2d', { willReadFrequently: true })!; g.drawImage(image, 0, 0, 12, 12);
-      const { data } = g.getImageData(0, 0, 12, 12); let x = 0, y = 0, weight = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const [r, gr, b] = [data[i]! / 255, data[i + 1]! / 255, data[i + 2]! / 255], top = Math.max(r, gr, b), span = top - Math.min(r, gr, b); if (span < .06) continue;
-        const h = (top === r ? ((gr - b) / span + 6) % 6 : top === gr ? (b - r) / span + 2 : (r - gr) / span + 4) * Math.PI / 3; x += Math.cos(h) * span; y += Math.sin(h) * span; weight += span;
-      }
-      done(weight < 3 ? { hue: 205, tint: 30 } : { hue: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, tint: 92 });
-    } catch { done(undefined); } };
-    image.src = source;
-  });
-  if (covers.size > 40) covers.delete(covers.keys().next().value!);
-  covers.set(source, read); return read;
-}
 const POINTS = Array.from({ length: 620 }, (_, i) => { const y = 1 - 2 * (i + .5) / 620, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r] as const; });
 
 /** The Nexus: a sphere of light points. Some twenty-five pictures a second while it is in sight, a single one with effects off. */
 export class MPNexusOrb extends LitElement {
-  static properties = { mood: {}, art: {}, tint: { attribute: false }, still: { type: Boolean } };
+  static properties = { mood: {}, tint: { attribute: false }, still: { type: Boolean } };
   static styles = css`:host{display:block;position:relative;pointer-events:none}canvas{position:absolute;inset:0;width:100%;height:100%}`;
   mood: OrbMood = 'calm';
-  /** The picture of what plays: the sphere takes its colour. */
-  art = '';
   /** The colour of the scene shown or just run, whatever the mood; an alarm keeps its red. */
   tint?: number;
   still = false;
-  private cover?: { hue: number; tint: number };
   private now = { ...MOODS.calm };
   private turn = 0; private frame = 0; private last = 0;
   private quiet = matchMedia('(prefers-reduced-motion: reduce)');
@@ -51,13 +28,7 @@ export class MPNexusOrb extends LitElement {
   disconnectedCallback() { super.disconnectedCallback(); document.removeEventListener('visibilitychange', this.watch); this.quiet.removeEventListener('change', this.watch); cancelAnimationFrame(this.frame); this.frame = 0; }
   private get moving() { return this.isConnected && !this.still && !this.quiet.matches && !document.hidden; }
   protected render() { return html`<canvas aria-hidden="true"></canvas>`; }
-  private get goal() { return { ...MOODS[this.mood], ...this.mood === 'music' ? this.cover : undefined, ...this.tint !== undefined && this.mood !== 'alert' ? { hue: this.tint, tint: 95 } : undefined }; }
-  protected willUpdate(changed: Map<string, unknown>) {
-    if (!changed.has('art')) return;
-    const art = this.art; if (!art) { this.cover = undefined; return; }
-    // The colour of the last cover stays until the next one is read.
-    void coverHue(art).then(cover => { if (art !== this.art) return; this.cover = cover; this.requestUpdate(); });
-  }
+  private get goal() { return { ...MOODS[this.mood], ...this.tint !== undefined && this.mood !== 'alert' ? { hue: this.tint, tint: 95 } : undefined }; }
   protected updated() {
     if (!this.moving) { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame(() => { this.frame = 0; this.now = this.goal; this.draw(0, 0); }); return; }
     if (!this.last || !this.frame) this.frame = requestAnimationFrame(this.step);

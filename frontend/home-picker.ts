@@ -90,7 +90,7 @@ export function profileEditor(profiles: ScreenProfiles, plan: SpatialPlan | unde
 export const pickerStyles = css`
   .hs-picker,.hs-profile,.hs-picker label,.hs-picker form{display:grid;min-width:0;gap:10px}
   .hs-picker{margin:16px 0;flex:none;color:inherit;text-align:left}
-  .hs-picker small{display:block;color:var(--t2,#bccfe2);font-size:12px;line-height:1.45;white-space:normal}
+  .hs-picker small{display:block;color:var(--t2,#bccfe2);font-size:13px;line-height:1.45;white-space:normal}
   .hs-picker input:not([type=checkbox]),.hs-picker select{box-sizing:border-box;width:100%;max-width:100%;min-width:0;padding:9px 10px;min-height:42px;border-radius:12px;border:1px solid #93b7d951;background:#10293f;color:white;font:inherit;text-overflow:ellipsis}
   .hs-picker label{font-size:13px;gap:6px;grid-template-columns:minmax(0,1fr)}
   .hs-picker label.hs-tv{display:flex;align-items:center;gap:9px;min-height:42px}

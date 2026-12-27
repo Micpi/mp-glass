@@ -11,11 +11,6 @@ describe('floors gathered into the house', () => {
     house.slice(1).forEach((f, i) => { const gap = f.elevation - house[i]!.elevation - house[i]!.height; expect(gap).toBeGreaterThan(0); expect(gap).toBeLessThan(.1); });
     expect(floors).toEqual(saved);
   });
-  it('keeps the open floor whole and folds the others to slabs clear of it', () => {
-    const [low, ground, up] = gatherFloors([floor('low', -2, 0, 0, 10, 8), floor('ground', 0, 0, 0, 10, 8), floor('up', 3, 0, 0, 10, 8)], 'ground');
-    expect(ground!.height).toBe(2.5); expect(low!.height).toBeLessThan(.5); expect(up!.height).toBe(low!.height);
-    expect(ground!.elevation).toBeGreaterThan(low!.elevation + low!.height); expect(up!.elevation).toBeGreaterThan(ground!.elevation + ground!.height);
-  });
   it('leaves floors drawn on one another where they are, a wing included', () => {
     // A garage beside the house on the ground floor alone: the first floor stays over the house, not over the middle of both.
     const ground = floor('ground', 0, 0, 0, 10, 8); ground.rooms.push({ id: 'garage', name: 'garage', polygon: [[10, 0], [16, 0], [16, 8], [10, 8]] });

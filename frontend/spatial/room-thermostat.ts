@@ -21,13 +21,13 @@ export class MPRoomThermostat extends LitElement {
   static styles = css`
     :host{display:block;color:var(--mp-text-primary,#f0f7ff)}
     .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 1px 5px}
-    .top .identity strong{font-size:13px;font-weight:620;overflow-wrap:anywhere}.top .identity{display:flex;align-items:center;min-width:0;gap:8px;flex-wrap:wrap}.activity{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--status,#c9b8ff)}.activity::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 7px currentColor}
+    .top .identity strong{font-size:13px;font-weight:620;overflow-wrap:anywhere}.top .identity{display:flex;align-items:center;min-width:0;gap:8px;flex-wrap:wrap}.activity{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--status,#c9b8ff)}.activity::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 7px currentColor}
     button{color:inherit;font:inherit;min-height:44px;background:transparent;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     button:focus-visible,summary:focus-visible{outline:1.5px solid var(--mp-accent,#9bcfff);outline-offset:-2px;border-radius:8px}
     .links{display:flex;gap:0;align-items:center;flex:none}.links button+button{position:relative}.links button+button::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);height:18px;width:1px;background:var(--mp-control-border,#91a8cc32)}.links button[aria-expanded=true]{filter:drop-shadow(0 0 7px var(--mp-accent,#a8d7ff))}
     .history{width:50px;min-width:50px;min-height:48px;display:grid;place-items:center;padding:0;color:var(--mp-accent,#a8d7ff)}
     .modes{display:flex;justify-content:space-around;gap:4px;padding:5px 0 2px}
-    .modes button{min-width:0;flex:1;display:grid;place-content:center;justify-items:center;gap:4px;padding:4px 1px 7px;position:relative;font-size:11px;color:var(--mp-text-secondary,#bacce2)}
+    .modes button{min-width:0;flex:1;display:grid;place-content:center;justify-items:center;gap:4px;padding:4px 1px 7px;position:relative;font-size:13px;color:var(--mp-text-secondary,#bacce2)}
     .modes button[aria-pressed=true]{color:var(--mode)}
      .mode-symbol{position:relative;display:grid;place-items:center;width:20px;height:20px;isolation:isolate}
     .mode-symbol::before{content:'';position:absolute;inset:auto;width:62px;height:42px;z-index:-1;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--mode) 46%,transparent),color-mix(in srgb,var(--mode) 17%,transparent) 48%,transparent 73%);}
@@ -35,7 +35,7 @@ export class MPRoomThermostat extends LitElement {
     .modes button[aria-pressed=true] .mode-symbol svg{filter:drop-shadow(0 0 3px var(--mode))}
     .modes button[aria-pressed=true]::after,.fan button[aria-pressed=true]::after{content:'';position:absolute;bottom:2px;left:calc(50% - 8px);width:16px;height:1.5px;border-radius:2px;background:currentColor}
     details{margin-top:5px;border-top:1px solid var(--mp-control-border,#91a8cc32)}
-    summary{list-style:none;min-height:45px;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px}
+    summary{list-style:none;min-height:45px;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px}
     summary::-webkit-details-marker{display:none}summary small{margin-left:auto;color:var(--mp-text-secondary,#a9c2de)}
     details[open] summary .drop{transform:rotate(180deg)}
     .fan-disclosure summary{padding:0 6px;font-weight:630;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.fan-disclosure summary .air-icon,.fan-disclosure summary .drop{color:#a7d7ef;display:grid;place-items:center}
@@ -44,29 +44,32 @@ export class MPRoomThermostat extends LitElement {
     .fan-art .rotor{transform-box:view-box;transform-origin:center;animation:rotate var(--spin,3.4s) linear infinite;animation-play-state:paused}
     .fan-disclosure[open] .fan-shell[data-running] .rotor{animation-play-state:running}
     @keyframes rotate{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.fan-art .rotor{animation:none}}
-    .fan-kicker{display:flex;align-items:center;gap:7px;color:#a6d9fc;letter-spacing:.13em;font-weight:720;font-size:10px;text-transform:uppercase}
+    .fan-kicker{display:flex;align-items:center;gap:7px;color:#a6d9fc;letter-spacing:.13em;font-weight:720;font-size:13px;text-transform:uppercase}
     .fan-kicker::before{content:'';width:7px;height:7px;background:#8195aa;border-radius:50%}
     .fan-shell[data-running] .fan-kicker::before{background:#a0e9ff;box-shadow:0 0 9px #75e1ff}
     .fan-copy{text-shadow:0 1px 5px #0e1a31aa}
     .fan-value{font-size:clamp(20px,5.6vw,27px);font-weight:720;letter-spacing:-.04em;line-height:1.15;margin:7px 0 2px;overflow-wrap:anywhere}
-    .fan-note{display:block;color:#cadbef;font-size:11px;line-height:1.35}
+    .fan-note{display:block;color:#cadbef;font-size:13px;line-height:1.35}
     .fan{display:flex;flex-wrap:wrap;gap:2px;background:rgba(127,196,226,.09);border-radius:11px;margin:0 0 4px}
     .fan-shell .fan{margin:16px 0 0;background:var(--mp-control-background,#142a42ed);backdrop-filter:blur(8px)}
-    .fan button{position:relative;flex:1 1 56px;font-size:12px;padding:0 5px;color:#c4d7e9;overflow-wrap:anywhere}
+    .fan button{position:relative;flex:1 1 56px;font-size:13px;padding:0 5px;color:#c4d7e9;overflow-wrap:anywhere}
     .fan-shell .fan button{font-weight:610}
     .fan button[aria-pressed=true]{color:#e2f6ff}.fan button[aria-pressed=true]::after{color:#9fe8ff;box-shadow:0 0 7px #8ee6ffa0;bottom:7px}
-    @media(max-width:390px){.fan-shell{padding-inline:10px}.fan-art{width:190px;height:190px;right:-25px;top:-28px}.fan-shell .fan button{padding-inline:2px;font-size:11px;flex-basis:50px}}
+    @media(max-width:390px){.fan-shell{padding-inline:10px}.fan-art{width:190px;height:190px;right:-25px;top:-28px}.fan-shell .fan button{padding-inline:2px;font-size:13px;flex-basis:50px}}
     .heading-details{flex:1;min-width:0;display:grid;align-content:center;padding-block:5px}
-    .schedule-preview{display:grid;justify-items:start;gap:2px;margin:2px 0 0;color:#d4e5f7;font-size:12px;line-height:1.35}
+    .schedule-preview{display:grid;justify-items:start;gap:2px;margin:2px 0 0;color:#d4e5f7;font-size:13px;line-height:1.35}
     .schedule-preview button{min-height:26px;max-width:100%;display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;text-align:left;color:inherit;padding:0 2px 0 0}
     .schedule-preview button:hover strong{color:#eafaff}.schedule-preview button strong{color:#c6e7ff;font-variant-numeric:tabular-nums}.schedule-preview button span:last-child{white-space:nowrap}
     .schedule-preview .schedule-label{position:relative;padding-inline-start:19px;white-space:nowrap}
     .schedule-preview .schedule-info{position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%);color:#abd9f3;display:grid;place-items:center;width:13px;height:13px}
     .schedule-preview .schedule-info svg{display:block}
-    .schedule-preview small{color:#c6d6e8;font-size:11px}
-    .pane{padding:10px 0 2px}.soon{font-size:12px;color:#aabed2}
-    .notice{font-size:12px;color:#ffc3b1}
-  `;
+    .schedule-preview small{color:#c6d6e8;font-size:13px}
+    .pane{padding:10px 0 2px}.soon{font-size:13px;color:#aabed2}
+    .notice{font-size:13px;color:#ffc3b1}
+  .top .identity strong{display:var(--thermo-name,inline);font-size:15px;font-weight:600}.fan-disclosure summary{padding:0}details{border-color:rgba(191,225,255,.14)}.activity,.modes button,.fan button,.fan-note,.schedule-preview,.schedule-preview small,.soon,.notice{font-size:13px}summary{font-size:15px}summary small{font-size:13px}.fan-kicker{font-size:13px;letter-spacing:0;text-transform:none;font-weight:600}.fan-value{font-weight:600}
+.fan-shell{border:0;background:rgba(150,196,236,.085)}.fan,.fan-shell .fan{background:none}
+@media(max-width:430px){.modes{display:flex;justify-content:space-between;gap:0}.modes button{flex:0 0 auto;width:auto;min-width:44px;font-size:min(13px,3.35vw);letter-spacing:-.01em;padding-inline:0}}
+`;
   hass?: Hass;
   entity?: HAState;
   title = '';
@@ -169,7 +172,7 @@ export class MPRoomThermostat extends LitElement {
           <div class="fan-copy"><small class="fan-kicker">${tr('Ventilation')}</small><div class="fan-value">${activeSpeed}</div><small class="fan-note">${fanStatus}</small></div>
           <div class="fan" role="group" aria-label=${tr('Vitesse de ventilation')}>${fanModes.map(mode => html`<button type="button" aria-pressed=${fanMode === mode} ?disabled=${unavailable} @click=${() => this.change('set_fan_mode', { fan_mode: mode })}>${mode === 'auto' ? tr('Auto') : display(mode)}</button>`)}</div>
         </div></details>` : nothing}
-        ${presets.length ? html`<details><summary>${mpIcon('sparkle', 15)} ${tr('Préréglage')} <small>${String(state.attributes.preset_mode ?? '')}</small><span class="drop">${mpIcon('down', 12)}</span></summary><div class="fan" role="group" aria-label=${tr('Préréglage')}>${presets.map(preset => html`<button type="button" aria-pressed=${state.attributes.preset_mode === preset} ?disabled=${unavailable} @click=${() => this.change('set_preset_mode', { preset_mode: preset })}>${preset}</button>`)}</div></details>` : nothing}
+        ${presets.length ? html`<details><summary>${mpIcon('sparkle', 15)} ${tr('Préréglage')} <small>${state.attributes.preset_mode === 'none' ? tr('Aucun') : String(state.attributes.preset_mode ?? '')}</small><span class="drop">${mpIcon('down', 12)}</span></summary><div class="fan" role="group" aria-label=${tr('Préréglage')}>${presets.map(preset => html`<button type="button" aria-pressed=${state.attributes.preset_mode === preset} ?disabled=${unavailable} @click=${() => this.change('set_preset_mode', { preset_mode: preset })}>${preset === 'none' ? tr('Aucun') : preset}</button>`)}</div></details>` : nothing}
       `}
       ${this.error ? html`<p class="notice" role="alert">${tr('Indisponible pour le moment')}</p>` : nothing}`;
   }

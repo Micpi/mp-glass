@@ -20,8 +20,8 @@ const FIELD_MESH = [.3, 1.2, 2.2].map(phase => Array.from({length: 14}, (_, band
 }));
 const FIELD_DUST = Array.from({length: 75}, (_, i) => ({x: 19 + (i * 103 + 17) % 362,
   y: 58 + (i * 39 + 19) % 154, r: i % 6 === 0 ? 1.25 : .65})).filter((p, i) => i % 3 === 0 || Math.abs(p.y - 135) < 15);
-const heatLabel = {fr:'AIR CHAUD', en:'WARM AIR'};
-const coolLabel = {fr:'AIR FRAIS', en:'COOL AIR'};
+const heatLabel = {fr:'Air chaud', en:'WARM AIR'};
+const coolLabel = {fr:'Air frais', en:'COOL AIR'};
 
 const temperatureLabel = (k: ThermalKey) => tr(k === 'low' ? 'Minimum' : k === 'high' ? 'Maximum' : 'Consigne');
 const lineTone = (k: ThermalKey, m: ThermalModel) => k === 'low' || k === 'single' && (m.mode === 'heat' || m.action === 'heat') ? WARM :
@@ -38,19 +38,19 @@ export class MpNexusThermalWindow extends LitElement {
     @media(prefers-reduced-motion:reduce){.room-glow-start{transition:none}}
     .window{overflow:hidden;background:transparent}.plot{isolation:isolate}
     .ambient-value{fill:#fff;font-size:18px;font-weight:720;letter-spacing:-.03em;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:#0c1323;stroke-opacity:.72;stroke-width:2.6px;stroke-linejoin:round}
-    .ambient-caption{font-size:10px;font-weight:720;letter-spacing:.11em;text-transform:uppercase;paint-order:stroke;stroke:#0c1323;stroke-opacity:.55;stroke-width:1.6px}
+    .ambient-caption{font-size:13px;font-weight:720;letter-spacing:.11em;text-transform:uppercase;paint-order:stroke;stroke:#0c1323;stroke-opacity:.55;stroke-width:1.6px}
     .fixed-reading{display:grid;grid-template-columns:12px auto auto minmax(0,1fr);align-items:center;gap:8px;margin:6px 4.5% 2px;color:#d9e5f5;min-height:37px;line-height:1.15}
     .fixed-reading::after{content:'';height:1px;margin-left:4px;background:linear-gradient(90deg,color-mix(in srgb,var(--live) 45%,transparent),transparent)}
     .fixed-reading .reading-point{box-sizing:border-box;width:9px;height:9px;border:1px solid var(--live);border-radius:100%;display:grid;place-items:center;box-shadow:0 0 10px color-mix(in srgb,var(--live) 43%,transparent)}
     .reading-point::after{content:'';width:3px;height:3px;border-radius:100%;background:#fff}
-    .fixed-reading .reading-name{font-size:11px;font-weight:650;letter-spacing:.07em;color:#d0def0}
+    .fixed-reading .reading-name{font-size:13px;font-weight:650;letter-spacing:.07em;color:#d0def0}
     .fixed-reading strong{color:#f5f8ff;font-size:26px;font-weight:680;letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 0 14px color-mix(in srgb,var(--live) 26%,transparent)}
     .fixed-reading .reading-unit{font-size:.52em;font-weight:650;letter-spacing:0;color:var(--live)}
-    @media(max-width:360px){.fixed-reading{gap:6px}.fixed-reading .reading-name{font-size:10px}.fixed-reading strong{font-size:23px}}
+    @media(max-width:360px){.fixed-reading{gap:6px}.fixed-reading .reading-name{font-size:13px}.fixed-reading strong{font-size:23px}}
     .rail-value{fill:#fff;font-size:26px;font-weight:690;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
     .rail-unit{font-size:13px;font-weight:650;letter-spacing:0}
     .rail-caption{font-size:9px;font-weight:720;letter-spacing:.18em;text-transform:uppercase}
-    .ambient-unit{font-size:11px;letter-spacing:0;font-weight:640}
+    .ambient-unit{font-size:13px;letter-spacing:0;font-weight:640}
     .ambient-core{transform-box:fill-box;transform-origin:center;animation:breathe 4s ease-in-out infinite}
     @keyframes breathe{50%{transform:scale(1.13);opacity:.78}}
     .plot{display:block;width:100%;height:auto;overflow:visible;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
@@ -59,7 +59,7 @@ export class MpNexusThermalWindow extends LitElement {
     .mote{animation:drift var(--air-seconds,3s) linear infinite;stroke-dasharray:1.3 98.7;stroke-linecap:round}
     @keyframes drift{to{stroke-dashoffset:-100}}
     .window:not([data-flow]) .ambient-core,.window:not([data-visible]) .ambient-core,.window:not([data-visible]) .mote{animation-play-state:paused}
-    .set-status{margin:0 4.5% 8px;color:#cbd9ef;font-size:11px;text-align:center}
+    .set-status{margin:0 4.5% 8px;color:#cbd9ef;font-size:13px;text-align:center}
     @media(prefers-reduced-motion:reduce){.mote,.ambient-core{animation:none}}
     .targets{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:10px;padding:4px 12px 10px}
     .set{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;min-width:0;align-items:center;padding:2px;border-radius:14px;border:0;background:linear-gradient(105deg,color-mix(in srgb,var(--tone) 14%,transparent),color-mix(in srgb,var(--tone) 5%,transparent))}
@@ -68,10 +68,13 @@ export class MpNexusThermalWindow extends LitElement {
     .set button span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;border:0;background:transparent}
     .set button:active span{background:color-mix(in srgb,var(--tone) 13%,transparent)}.set button:disabled{opacity:.38;cursor:default}
     .set button:focus-visible{outline:2px solid var(--tone);outline-offset:-2px}
-    .value{display:grid;gap:2px;min-width:0;text-align:center}.value small{font-size:10px;color:var(--tone);overflow:hidden;text-overflow:ellipsis}
-    .value b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}.notice{margin:0;padding:0 12px 10px;color:#ffbeaa;font-size:12px}
+    .value{display:grid;gap:2px;min-width:0;text-align:center}.value small{font-size:13px;color:var(--tone);overflow:hidden;text-overflow:ellipsis}
+    .value b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}.notice{margin:0;padding:0 12px 10px;color:#ffbeaa;font-size:13px}
     @media(max-width:350px){.targets{gap:4px;padding-inline:5px}.value b{font-size:15px}}
-  `;
+  .ambient-caption,.rail-caption{font-size:calc(12px);letter-spacing:0;text-transform:none;font-weight:600}.fixed-reading .reading-name{font-size:15px;letter-spacing:0;font-weight:400}.fixed-reading strong{font-weight:350;font-size:28px}.set-status{font-size:13px}.set{background:none!important}
+.plot text:not([class]){font-size:calc(11px);font-weight:400;letter-spacing:0;opacity:1}@media(max-width:600px){.plot text:not([class]){font-size:14px}}
+.value small{font-size:13px}.value b{font-weight:600}
+`;
   entity?: HAState;
   unit = '°C';
   ambientCaption = false;

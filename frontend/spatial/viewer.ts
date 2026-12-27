@@ -21,7 +21,7 @@ import type { MessageKey } from '../locales';
 import { climateActionMode, entityLabel, COVER_STATES, HVAC, hvacIcon, kindOf, KIND_ICONS, MEDIA_STATES, stateName, type Kind } from '../entities';
 import '../detail';
 import { defineElement } from '../registry';
-import type { CameraView, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
+import type { CameraView, HousePerson, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
 import { hasNearby, placeNearby, type NearbyKind, type PlacedDevice } from '../../shared/nearby';
 import { chosenDevices, inAudience, PresenceFollower, presences, presenceSettings, type Presence, type PresenceConfig, type PresenceSettings, type ScreenPresence } from '../../shared/presence';
 import { isSaunaRoom, isSaunaThermostat, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
@@ -128,7 +128,7 @@ function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHi
 export type ArrangedList='furniture'|'openings'|'media'|'laundry';
 export const splitRef=(ref:string)=>{const cut=ref.indexOf(':');return [ref.slice(0,cut) as ArrangedList,ref.slice(cut+1)] as const;};
 export class MPSpatialViewer extends LitElement {
-  static properties = { floorNotes:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, gathered:{type:Boolean}, birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false} };
+  static properties = { people:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, asleep:{type:Boolean}, carrying:{type:Boolean,reflect:true}, floorNotes:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, gathered:{type:Boolean}, birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -189,9 +189,9 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage][inside]) :is(.lift,.deck,.legend){display:none}
     .canvas{position:absolute;inset:0}.canvas canvas{display:block;width:100%;height:100%;touch-action:pan-y;outline-offset:-4px}
     .glass{background:rgba(5,20,34,.58);border:1px solid var(--line);backdrop-filter:blur(16px) saturate(140%);box-shadow:0 10px 28px rgba(0,8,18,.28)}
-    .floor-tag{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:7px;max-width:calc(100% - 84px);min-height:32px;padding:0 12px;border-radius:999px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfe0ef;pointer-events:none;white-space:nowrap;overflow:hidden}
+    .floor-tag{position:absolute;top:12px;left:12px;z-index:2;display:inline-flex;align-items:center;gap:7px;max-width:calc(100% - 84px);min-height:32px;padding:0 12px;border-radius:999px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#cfe0ef;pointer-events:none;white-space:nowrap;overflow:hidden}
     .floors{position:absolute;top:12px;left:12px;z-index:2;display:flex;gap:2px;max-width:calc(100% - 84px);padding:3px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);overflow-x:auto;scrollbar-width:none}.floors::-webkit-scrollbar{display:none}
-    .floors button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border:0;border-radius:calc(var(--mp-radius,22px) * 11 / 22);background:transparent;font-size:12px;white-space:nowrap;color:#cfe0ef}
+    .floors button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border:0;border-radius:calc(var(--mp-radius,22px) * 11 / 22);background:transparent;font-size:13px;white-space:nowrap;color:#cfe0ef}
     .floors button[aria-pressed=true]{color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 75%,transparent),rgba(38,94,149,.7));box-shadow:inset 0 1px rgba(255,255,255,.2)}
     .rail{position:absolute;top:12px;right:12px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border-radius:calc(var(--mp-radius,22px) * 16 / 22)}
     .rail button{position:relative;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid transparent;border-radius:calc(var(--mp-radius,22px) * 12 / 22);background:transparent;color:#d6e6f5;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:background .15s,color .15s}
@@ -206,11 +206,11 @@ export class MPSpatialViewer extends LitElement {
       @container (max-width:510px){:host(:not([bare],[stacked])) .rail{gap:1px}:host(:not([bare],[stacked])) .rail button{width:30px;height:30px}}
       @media (max-height:440px){:host(:not([bare],[stacked])) .rail{gap:1px}:host(:not([bare],[stacked])) .rail button{width:30px;height:30px}}
     }
-    .hint{position:absolute;left:50%;bottom:12px;z-index:1;max-width:calc(100% - 24px);margin:0;padding:6px 13px;transform:translateX(-50%);border-radius:999px;font-size:11px;color:#cbdced;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+    .hint{position:absolute;left:50%;bottom:12px;z-index:1;max-width:calc(100% - 24px);margin:0;padding:6px 13px;transform:translateX(-50%);border-radius:999px;font-size:13px;color:#cbdced;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
     .hint[hidden]{display:none}.hint .touch{display:none}
     .labels{position:absolute;inset:0;z-index:1;pointer-events:none}
     /* A room's name on the plan: a one-line capsule, its readings on a second line when it has some. Its own width, even near the edge of the plan. */
-    .labels button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:max-content;max-width:160px;min-height:26px;padding:3px 12px;border-radius:999px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:rgba(6,22,38,.62);box-shadow:inset 0 1px rgba(255,255,255,.08),0 6px 18px rgba(0,8,18,.36);backdrop-filter:blur(12px) saturate(140%);font-size:12px;font-weight:600;line-height:1.3;letter-spacing:.01em;color:#f2f8ff;text-shadow:0 1px 2px rgba(0,8,18,.45);transition:background .2s,border-color .2s,box-shadow .2s}
+    .labels button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:max-content;max-width:160px;min-height:26px;padding:3px 12px;border-radius:999px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:rgba(6,22,38,.62);box-shadow:inset 0 1px rgba(255,255,255,.08),0 6px 18px rgba(0,8,18,.36);backdrop-filter:blur(12px) saturate(140%);font-size:13px;font-weight:600;line-height:1.3;letter-spacing:.01em;color:#f2f8ff;text-shadow:0 1px 2px rgba(0,8,18,.45);transition:background .2s,border-color .2s,box-shadow .2s}
     .labels .room-marker{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:190px;display:flex;align-items:center;gap:2px;padding:2px;border-radius:calc(var(--mp-radius,22px) * 16 / 22);border:1px solid #cee6ff26;background:#06162680;backdrop-filter:blur(12px)}
     .labels .room-marker>button{position:relative;transform:none;border:0;background:transparent;box-shadow:none;backdrop-filter:none}
     .labels .room-marker .ambient-peek{display:grid;place-items:center;box-sizing:border-box;line-height:0;flex:none;width:32px;height:32px;min-height:32px;padding:0;border-radius:50%;color:var(--equipment-tone,#a9bfce);transition:background .15s,color .15s}
@@ -232,9 +232,9 @@ export class MPSpatialViewer extends LitElement {
     @media (prefers-reduced-motion:reduce){.labels button.beacon{animation:none}}
     .labels button.rich{padding:4px 12px 5px;border-radius:calc(var(--mp-radius,22px) * 14 / 22)}
     .labels .name{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.labels .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .readings{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1px 8px;font-size:11.5px;font-weight:600;color:#cce3f2;font-variant-numeric:tabular-nums}
+    .readings{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1px 8px;font-size:13px;font-weight:600;color:#cce3f2;font-variant-numeric:tabular-nums}
     .reading{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.reading.temp{color:var(--tone)}
-    .reading.hvac{padding:1px 6px;border-radius:99px;font-size:10px;letter-spacing:.02em}
+    .reading.hvac{padding:1px 6px;border-radius:99px;font-size:13px;letter-spacing:.02em}
     .reading.hvac.heat{color:#ffb27d;background:rgba(255,146,92,.16);border:1px solid rgba(255,174,112,.38)}
     .reading.hvac.cool{color:#9df1ff;background:rgba(56,208,240,.26);border:1px solid rgba(125,232,255,.55)}
     .reading.hvac.fan_only{color:#8ce5d2;background:rgba(113,215,192,.15);border:1px solid rgba(113,215,192,.36)}
@@ -246,18 +246,18 @@ export class MPSpatialViewer extends LitElement {
     .shutter::before{content:'';position:absolute;inset:0 0 auto;height:var(--closed,100%);background:repeating-linear-gradient(0deg,currentColor 0 1px,transparent 1px 3px);transition:height .3s}
     .shutter.unknown{opacity:.45}.shutter.unknown::before{background:none}.shutter.unknown::after{content:'?';position:absolute;inset:0;text-align:center;font:9px/11px system-ui}
     /* The plan opens the same viewport-sized glass panel as Alerts and Search, outside the clipped canvas. */
-    .equipment-popup{position:fixed;inset:9dvh 0 auto;width:min(560px,calc(100vw - 32px));max-width:none;max-height:min(82dvh,720px);margin:0 auto;padding:0;overflow:hidden;border:1px solid var(--mp-control-border,rgba(213,234,255,.24));border-radius:calc(var(--mp-radius,22px) * 24 / 22);background:var(--mp-panel-background,#102f49);box-shadow:0 20px 50px rgba(0,8,18,var(--mp-shadow,.35)),inset 0 1px rgba(255,255,255,.12);backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%);-webkit-backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%);color:#f7fbff;font:14px/1.4 var(--mp-body-font,Inter,system-ui,sans-serif);cursor:auto}
+    .equipment-popup{position:fixed;inset:9dvh 0 auto;width:min(560px,calc(100vw - 32px));max-width:none;max-height:min(82dvh,720px);margin:0 auto;padding:0;overflow:hidden;border:1px solid var(--nx-edge,rgba(191,225,255,.18));border-radius:calc(var(--mp-radius,22px) * 24 / 22);background:var(--nx-glass,#102f49);box-shadow:0 20px 50px rgba(0,8,18,var(--mp-shadow,.35)),inset 0 1px rgba(255,255,255,.12);backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%);-webkit-backdrop-filter:blur(var(--mp-blur,22px)) saturate(145%);color:#f7fbff;font:14px/1.4 var(--mp-body-font,Inter,system-ui,sans-serif);cursor:auto}
     .equipment-popup.thermal-popup{--thermal-field-opacity:.43;text-shadow:0 1px 5px #071222a0}
     @media(prefers-contrast:more){.equipment-popup.thermal-popup{--thermal-field-opacity:.70}}
     .thermal-popup .equipment-body{padding-bottom:12px}.thermal-popup header{padding-bottom:5px}
     .equipment-popup.thermal-popup header .close{background:transparent;border-color:transparent}.equipment-popup.thermal-popup header .close:hover{background:rgba(197,220,243,.12)}.thermal-popup header .close:focus-visible{outline:2px solid var(--mp-accent,#9bcfff);outline-offset:-2px}
     .equipment-popup[open]{display:flex;flex-direction:column}.equipment-popup::backdrop{background:rgba(2,8,16,.45)}
-    .equipment-popup header{display:flex;align-items:center;gap:10px;flex:none;padding:16px 20px 12px}.equipment-popup header>div{flex:1;min-width:0}.equipment-popup h3{font:400 24px/1.15 var(--mp-display-font,Georgia,serif);margin:2px 0 0;overflow-wrap:anywhere}.equipment-popup h3[tabindex]:focus{outline:none}.equipment-popup small{color:var(--mp-text-secondary,#aebfd0);font-size:11px;line-height:1.4}.equipment-popup header small{display:block;font-size:10px;letter-spacing:.22em;text-transform:uppercase}
+    .equipment-popup header{display:flex;align-items:center;gap:10px;flex:none;padding:16px 20px 12px}.equipment-popup header>div{flex:1;min-width:0}.equipment-popup h3{font:400 24px/1.15 var(--mp-display-font,Georgia,serif);margin:2px 0 0;overflow-wrap:anywhere}.equipment-popup h3[tabindex]:focus{outline:none}.equipment-popup small{color:var(--mp-text-secondary,#aebfd0);font-size:13px;line-height:1.4}.equipment-popup header small{display:block;font-size:13px;letter-spacing:.22em;text-transform:uppercase}
     .equipment-popup .equipment-heading-icon,.equipment-popup .equipment-item-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);background:rgba(197,220,243,.1);border:1px solid var(--mp-control-border,rgba(213,234,255,.12));color:var(--mp-accent,#69b7ff)}
     .equipment-popup .equipment-hvac-icon{color:var(--equipment-tone,#a9bfce)}
     .equipment-popup .equipment-body{flex:1 1 auto;min-height:0;padding:0 20px 18px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(213,234,255,.2) transparent}
     .equipment-popup button{font:inherit;cursor:pointer;color:inherit}.equipment-popup header .close{display:grid;place-items:center;flex:none;width:38px;height:38px;min-height:38px;padding:0;border-radius:calc(var(--mp-radius,22px) * 14 / 22);border:1px solid var(--mp-control-border,rgba(213,234,255,.14));background:rgba(197,220,243,.1);color:#dbe8f5}.equipment-popup header .close:hover{background:rgba(197,220,243,.16)}
-    .equipment-popup .ambient-summary{margin:0 0 12px;color:var(--mp-text-secondary,#aebfd0);font-size:12px}.equipment-popup .ambient-list{border:1px solid var(--mp-control-border,rgba(213,234,255,.12));border-radius:calc(var(--mp-radius,22px) * 18 / 22);background:var(--mp-control-background,rgba(8,28,48,.42));padding:0 12px}
+    .equipment-popup .ambient-summary{margin:0 0 12px;color:var(--mp-text-secondary,#aebfd0);font-size:13px}.equipment-popup .ambient-list{border:1px solid var(--mp-control-border,rgba(213,234,255,.12));border-radius:calc(var(--mp-radius,22px) * 18 / 22);background:var(--mp-control-background,rgba(8,28,48,.42));padding:0 12px}
     .equipment-popup .ambient-item{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:10px 0;border:0;border-bottom:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:transparent;text-align:left}.equipment-popup .ambient-item:last-of-type{border-bottom:0}.equipment-popup .ambient-item:hover,.equipment-popup .ambient-item:focus-visible{background:var(--mp-control-hover,rgba(255,255,255,.05))}.equipment-popup .equipment-copy{flex:1;min-width:0;display:grid;gap:4px}.equipment-popup .ambient-item strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}
     /* A lamp in the list: what it is, its switch, then its brightness on the whole width. */
     .equipment-popup .lamp{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--mp-control-border,rgba(213,234,255,.12))}.equipment-popup .lamp:last-of-type{border-bottom:0}.equipment-popup .lamp .ambient-item{border:0}
@@ -272,19 +272,19 @@ export class MPSpatialViewer extends LitElement {
     @media(max-width:699px),(max-height:519px) and (max-width:999px){.equipment-popup{inset:auto 0 0;width:100%;max-height:88dvh;border-radius:28px 28px 0 0;padding-bottom:max(10px,env(safe-area-inset-bottom))}.equipment-popup header{padding:16px 16px 12px}.equipment-popup .equipment-body{padding:0 16px 18px}}
 
     .modes{position:absolute;left:12px;bottom:12px;z-index:2;display:flex;gap:3px;padding:3px;border-radius:calc(var(--mp-radius,22px) * 13 / 22)}
-    .modes button{display:flex;align-items:center;gap:6px;border:0;border-radius:calc(var(--mp-radius,22px) * 10 / 22);background:transparent;padding:7px 10px;min-height:34px;color:#bed4e4;font-size:12px}
+    .modes button{display:flex;align-items:center;gap:6px;border:0;border-radius:calc(var(--mp-radius,22px) * 10 / 22);background:transparent;padding:7px 10px;min-height:34px;color:#bed4e4;font-size:13px}
     .modes button[aria-pressed=true]{background:#74b9eb30;color:#fff}
     /* Three ambiances or more on a phone: the one shown keeps its name, the others their icon. */
     @container (max-width:479px){.modes.many button:not([aria-pressed=true]){padding:7px 9px}.modes.many button:not([aria-pressed=true]) .label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
-    .legend{position:absolute;bottom:62px;left:12px;right:62px;color:#cde0eb;font-size:10px;pointer-events:none}
+    .legend{position:absolute;bottom:62px;left:12px;right:62px;color:#cde0eb;font-size:13px;pointer-events:none}
     .legend b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px}.legend b.ring{box-sizing:border-box;border:2px solid}.legend span{margin-right:8px;white-space:nowrap}
     .cover-controls{grid-column:1/-1;display:flex;gap:6px;align-items:center;padding:4px 8px 8px}.cover-controls button{border:1px solid var(--line);border-radius:calc(var(--mp-radius,22px) * 9 / 22);background:#14354d;min-width:38px;min-height:36px}
-    .cover-controls label{flex:1;min-width:0;display:flex;align-items:center;gap:8px}.cover-controls output{font-size:11px;white-space:nowrap}
+    .cover-controls label{flex:1;min-width:0;display:flex;align-items:center;gap:8px}.cover-controls output{font-size:13px;white-space:nowrap}
     .labels i{width:7px;height:7px;flex:0 0 auto;border-radius:50%;background:var(--warm);box-shadow:0 0 10px #ffc53d}
     /* A door or a window open, and what plays in the room. */
     .reading.ajar{color:#8ff0c8}.reading.media,.reading.player{max-width:124px;color:#dccfff}.reading.player{color:#b9c8d8}.reading.media span,.reading.player span{overflow:hidden;text-overflow:ellipsis}
     /* Studio: the next tap on the plan places a door, a window, a television or a speaker. */
-    .picking{position:absolute;left:50%;bottom:12px;z-index:3;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:5px 5px 5px 14px;transform:translateX(-50%);border-radius:999px;font-size:12px;color:#eef7ff;border-color:color-mix(in srgb,var(--accent) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent),0 10px 28px rgba(0,8,18,.35)}
+    .picking{position:absolute;left:50%;bottom:12px;z-index:3;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:5px 5px 5px 14px;transform:translateX(-50%);border-radius:999px;font-size:13px;color:#eef7ff;border-color:color-mix(in srgb,var(--accent) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent),0 10px 28px rgba(0,8,18,.35)}
     .picking span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.picking button{flex:none;min-height:32px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:rgba(11,37,61,.85)}
     /* A floor of the whole house, labelled beside it with its state: pointing at the label or at the floor lights that floor up. */
     .labels button[data-floor]{min-height:30px;padding:4px 14px;font-size:13px}.labels button[data-floor].rich{padding:5px 14px 6px}
@@ -298,7 +298,7 @@ export class MPSpatialViewer extends LitElement {
     .more{position:absolute;top:6px;z-index:1;display:none;place-items:center;width:32px;height:32px;padding:0;border-radius:50%;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:rgba(6,22,38,.82);backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,8,18,.4);color:#eef7ff}
     .more:hover{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}.more.before{left:0}.more.before .mp-icon{transform:scaleX(-1)}.more.after{right:0}
     .rooms[data-before] .more.before,.rooms[data-after] .more.after{display:grid}
-    .chip{flex:0 0 auto;scroll-snap-align:start;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 11px;border-radius:999px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:rgba(6,24,40,.5);backdrop-filter:blur(14px);font-size:12.5px;color:#dce9f5;transition:background .2s,border-color .2s}
+    .chip{flex:0 0 auto;scroll-snap-align:start;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 11px;border-radius:999px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:rgba(6,24,40,.5);backdrop-filter:blur(14px);font-size:13px;color:#dce9f5;transition:background .2s,border-color .2s}
     .chip:hover,.chip.pointed{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
     .chip[aria-pressed=true]{color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 72%,transparent),rgba(38,94,149,.66));border-color:color-mix(in srgb,var(--accent) 78%,white);box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 22%,transparent)}
     .chip .glow{width:7px;height:7px;border-radius:50%;background:var(--warm);box-shadow:0 0 10px #ffc53d}
@@ -308,14 +308,14 @@ export class MPSpatialViewer extends LitElement {
     .card header{display:flex;align-items:center;gap:13px}
     .orb{display:grid;place-items:center;width:50px;height:50px;flex:0 0 auto;border-radius:var(--mp-icon-radius,16px);color:#e3f2ff;background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--accent) 42%,transparent),color-mix(in srgb,var(--accent) 8%,transparent));border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);box-shadow:0 0 28px color-mix(in srgb,var(--accent) 20%,transparent),inset 0 1px rgba(255,255,255,.16)}
     .card.lit .orb{color:#ffe7a0;background:radial-gradient(circle at 30% 25%,rgba(255,214,102,.42),rgba(255,180,40,.08));border-color:rgba(255,225,140,.34);box-shadow:0 0 30px rgba(255,192,45,.24),inset 0 1px rgba(255,255,255,.18)}
-    .title{flex:1;min-width:0}.title small{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#a9c0d6}
+    .title{flex:1;min-width:0}.title small{display:block;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#a9c0d6}
     .title h3{margin:3px 0 0;font:26px/1.05 var(--mp-display-font,Georgia,serif);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .close{display:grid;place-items:center;width:40px;height:40px;flex:0 0 auto;padding:0;border-radius:calc(var(--mp-radius,22px) * 13 / 22);border:1px solid var(--line);background:color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 56.45%),100%),transparent);color:#c7d8e8}.close:hover{background:rgba(81,132,179,.25);color:#fff}
     .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}.stat:last-child:nth-child(odd){grid-column:1/-1}
     .stat{min-width:0;padding:10px 12px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);background:rgba(255,255,255,.045);border:1px solid var(--mp-control-border,rgba(213,234,255,.12))}
     .stat small{display:block;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#9fb6cb}
     .stat strong{display:block;margin-top:5px;font:21px/1 var(--mp-display-font,Georgia,serif);font-weight:400;white-space:nowrap}.stat strong em{font-style:normal;font-size:14px;color:#a9bdd0}
-    .stat span{display:block;margin-top:4px;font-size:11px;color:#a9bdd0}
+    .stat span{display:block;margin-top:4px;font-size:13px;color:#a9bdd0}
     .stat.warm{border-color:rgba(255,214,110,.26);background:linear-gradient(145deg,rgba(255,205,80,.12),rgba(255,255,255,.03))}.stat.warm strong{color:#ffe08a}
     .master{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:12px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);border:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 72.58%),100%),transparent);font-weight:650;color:#dae7f3}
     .master.on{color:#0a2338;background:linear-gradient(135deg,#ffe481,#ffc540);border-color:#ffea9d;box-shadow:0 8px 22px rgba(255,192,45,.2),inset 0 1px rgba(255,255,255,.55)}
@@ -344,28 +344,28 @@ export class MPSpatialViewer extends LitElement {
     .device[data-kind=climate][data-hvac=heat_cool] .dev-icon,.device[data-kind=climate][data-hvac=auto] .dev-icon{color:#ffc574;background:rgba(255,197,116,.13);border-color:rgba(255,197,116,.34);box-shadow:0 0 18px rgba(255,197,116,.18)}
     .device[data-kind=opening].on .dev-icon,.device[data-kind=motion].on .dev-icon{color:#fff;background:color-mix(in srgb,var(--accent) 30%,transparent);border-color:color-mix(in srgb,var(--accent) 50%,transparent);box-shadow:0 0 18px color-mix(in srgb,var(--accent) 30%,transparent)}
     .text{min-width:0}.text strong{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .text small{display:block;margin-top:1px;font-size:11.5px;color:#a9bdd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .text small{display:block;margin-top:1px;font-size:13px;color:#a9bdd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .value{padding-right:8px;font:20px/1 var(--mp-display-font,Georgia,serif);font-weight:400;white-space:nowrap}
     .switch{display:grid;place-items:center;width:58px;height:46px;padding:0;border:0;background:transparent}
     .switch span{position:relative;width:46px;height:26px;border-radius:99px;background:color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 96.77%),100%),transparent);border:1px solid var(--mp-control-border,rgba(213,234,255,.12));transition:background .2s,border-color .2s,box-shadow .2s}
     .switch span::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#d7e5f2;box-shadow:0 2px 6px rgba(0,8,18,.4);transition:transform .22s cubic-bezier(.3,.7,.4,1)}
     .switch.on span{background:linear-gradient(135deg,#ffe481,#ffc540);border-color:#ffea9d;box-shadow:0 0 16px rgba(255,192,45,.35)}.switch.on span::after{transform:translateX(20px);background:#fff}
-    .dim{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:0 8px 8px 14px;color:#ffe08a;font-size:11px}.dim output{min-width:38px;text-align:right;color:#dfe9f3}
+    .dim{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:0 8px 8px 14px;color:#ffe08a;font-size:13px}.dim output{min-width:38px;text-align:right;color:#dfe9f3}
     input[type=range]{appearance:none;width:100%;height:22px;margin:0;background:transparent;cursor:pointer}
     input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:linear-gradient(90deg,var(--warm),rgba(206,226,246,.2))}
     input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:#fff;border:3px solid #ffc540;box-shadow:0 2px 8px rgba(0,8,18,.5)}
     input[type=range]::-moz-range-track{height:4px;border-radius:99px;background:rgba(206,226,246,.25)}input[type=range]::-moz-range-progress{height:4px;border-radius:99px;background:var(--warm)}
     input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid #ffc540}
-    .lead{margin:14px 0 0;color:#aec3d6;font-size:12.5px}
-    .section-title{margin:18px 2px 0;padding:9px 4px 4px;border-top:1px solid rgba(157,205,240,.26);font-size:11px;font-weight:700;letter-spacing:.16em;line-height:1.2;text-transform:uppercase;color:#d7eaff}.section-title+.devices{margin-top:7px}
+    .lead{margin:14px 0 0;color:#aec3d6;font-size:13px}
+    .section-title{margin:18px 2px 0;padding:9px 4px 4px;border-top:1px solid rgba(157,205,240,.26);font-size:13px;font-weight:700;letter-spacing:.16em;line-height:1.2;text-transform:uppercase;color:#d7eaff}.section-title+.devices{margin-top:7px}
     .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
     .pair button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);border:1px solid var(--mp-control-border,rgba(213,234,255,.12));background:color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 72.58%),100%),transparent);font-weight:600;color:#dae7f3}.pair button:hover:not(:disabled){border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--mp-tint,#12344f) clamp(0%,calc(var(--mp-opacity,.62) * 96.77%),100%),transparent)}
     /* A door or a window: open in green, its shutters, blinds and curtains below it, each with its commands. */
-    .state{flex:none;margin-right:6px;padding:3px 10px;border-radius:99px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));font-size:11.5px;font-weight:600;color:#cfe0ef;white-space:nowrap}
+    .state{flex:none;margin-right:6px;padding:3px 10px;border-radius:99px;border:1px solid var(--mp-control-border,rgba(213,234,255,.12));font-size:13px;font-weight:600;color:#cfe0ef;white-space:nowrap}
     .state.ajar{color:#8ff0c8;border-color:rgba(143,240,200,.4);background:rgba(143,240,200,.08)}
     .device.opening.ajar{background:linear-gradient(145deg,rgba(143,240,200,.08),rgba(255,255,255,.03));border-color:rgba(143,240,200,.3)}
     .device.opening.ajar .dev-icon{color:#8ff0c8;background:rgba(143,240,200,.1);border-color:rgba(143,240,200,.35);box-shadow:0 0 18px rgba(143,240,200,.18)}
-    .cover-line{grid-column:1/-1;display:flex;align-items:center;gap:7px;min-width:0;margin:2px 8px 0 14px;font-size:11.5px;color:#cfe0ef}
+    .cover-line{grid-column:1/-1;display:flex;align-items:center;gap:7px;min-width:0;margin:2px 8px 0 14px;font-size:13px;color:#cfe0ef}
     .cover-line span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cover-line small{margin-left:auto;padding-left:6px;color:#a9bdd0;white-space:nowrap}
     /* A television or a speaker: its commands under it while it is on. */
     .device[data-kind=media].on{background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 12%,transparent),rgba(255,255,255,.03));border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -374,11 +374,11 @@ export class MPSpatialViewer extends LitElement {
     .media-controls{grid-column:1/-1;display:grid;gap:8px;padding:2px 8px 8px 14px}
     .transport{display:flex;align-items:center;gap:6px}.transport button{display:grid;place-items:center;min-width:42px;min-height:38px;padding:0;border-radius:calc(var(--mp-radius,22px) * 11 / 22);border:1px solid var(--line);background:#14354d}
     .transport button.play{min-width:52px;background:color-mix(in srgb,var(--accent) 38%,#14354d);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
-    .volume{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;font-size:11px;color:#dfe9f3}.volume output{min-width:36px;text-align:right}
+    .volume{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;font-size:13px;color:#dfe9f3}.volume output{min-width:36px;text-align:right}
     .volume button{display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:calc(var(--mp-radius,22px) * 10 / 22);border:1px solid var(--line);background:transparent}.volume button[aria-pressed=true]{color:#ffbda9;border-color:#ffbda966}
     .volume input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--accent),rgba(206,226,246,.2))}.volume input[type=range]::-webkit-slider-thumb{border-color:var(--accent)}
     .volume input[type=range]::-moz-range-progress{background:var(--accent)}.volume input[type=range]::-moz-range-thumb{border-color:var(--accent)}
-    .media-controls label.source{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;font-size:11px;color:#a9bdd0}
+    .media-controls label.source{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;font-size:13px;color:#a9bdd0}
     .media-controls select{min-width:0;min-height:36px;padding:0 10px;border-radius:calc(var(--mp-radius,22px) * 10 / 22);border:1px solid var(--line);background:#0e2a42;color:#eef7ff;font:inherit}
     .open{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:14px;padding:0 14px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);color:#eef7ff;text-decoration:none;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.open:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
     .error{margin:0;padding:10px 14px;border-radius:calc(var(--mp-radius,22px) * 14 / 22);color:#ffc3ad;background:rgba(80,20,10,.35);border:1px solid rgba(255,170,140,.25)}.empty{padding:60px 24px;text-align:center}
@@ -396,21 +396,59 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][expandable]) .rail>*{flex-shrink:0}
     @container (max-height:374px){:host([bare][expandable]) .rail .zoom{display:none}}
     @container (max-height:301px){:host([bare][expandable]) .rail .sep{display:none}}
-    @container (max-width:480px){:host([bare][expandable]) .floors button{padding:0 6px;gap:3px;font-size:11px}}
+    @container (max-width:480px){:host([bare][expandable]) .floors button{padding:0 6px;gap:3px;font-size:13px}}
     :host([bare]) .legend{bottom:12px;right:62px}
     :host([quiet]) :is(.lift,.deck),:host([quiet]) .floors,:host([quiet]) .floor-tag,:host([quiet]) .rail,:host([quiet]) .hint,:host([quiet]) .legend,:host([sketch]) :is(.rail,.hint){display:none}
     @media (pointer:coarse){.rail .zoom{display:none}.rail button{width:40px;height:40px}.hint .touch{display:inline}.hint .fine{display:none}.more{display:none!important}}
     dialog.ask{width:min(380px,calc(100vw - 32px));padding:20px;border:1px solid rgba(159,210,255,.25);border-radius:calc(var(--mp-radius,22px) * 20 / 22);color:#eef6ff;background:linear-gradient(150deg,rgba(18,52,79,.96),rgba(7,26,44,.98) 70%);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px rgba(255,255,255,.12)}
     dialog.ask::backdrop{background:rgba(2,10,20,.6);backdrop-filter:blur(6px)}
     dialog.ask h3{margin:0;font:22px/1.15 var(--mp-display-font,Georgia,serif);font-weight:400}
-    dialog.ask p{margin:10px 0 0;font-size:12.5px;color:#b7ccdf}
+    dialog.ask p{margin:10px 0 0;font-size:13px;color:#b7ccdf}
     .ask-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
     .ask-actions button{min-height:42px;padding:0 14px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);border:1px solid var(--line);background:rgba(11,37,61,.8);color:#dbe9f5}
     .ask-actions .primary{background:#2a648e;border-color:#8acbff;color:#fff}
     dialog.ask .forget{margin-top:12px;min-height:38px;padding:0;border:0;background:transparent;color:#ffbda9;text-decoration:underline;text-underline-offset:3px}
     @keyframes rise{from{opacity:0;transform:translateY(8px)}}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-  `;
+  /* The house and its words: the names stand out of the drawing, the threads are fine, a colour says one thing. */
+:host([bare][stage]){--watch:#ffa3a0;--t2:#c9dbeb;--ink:0 1px 10px rgba(0,8,18,.9),0 0 2px rgba(0,8,18,.75)}
+.lift .way::before{width:1px;left:21.5px;background:linear-gradient(transparent,rgba(191,227,255,.5) 26px,rgba(191,227,255,.5) calc(100% - 26px),transparent)}
+.lift .stop::before{left:19px;top:calc(50% - 3px);width:6px;height:6px;box-shadow:none;background:#9fd2ff}
+.lift .bead{left:16px;top:calc(var(--at) * 100% - 6px);width:12px;height:12px;box-shadow:0 0 0 4px rgba(112,185,255,.28),0 0 14px 2px rgba(112,185,255,.55)}
+.lift .tell b{font-size:15px;font-weight:500;color:var(--t2)}.lift .stop[aria-pressed=true] .tell b{font-size:17px;font-weight:600;color:#fff}.deck b{font-size:17px;font-weight:600}
+.lift small,.deck small{font-size:13px;line-height:1.45;color:var(--t2)}.lift small i,.deck small i{width:6px;height:6px;margin-right:7px;vertical-align:1.5px;background:#ffd080;box-shadow:none}
+.lift small .note,.deck small .note{color:var(--watch);display:block;flex-basis:100%}.lift small .note::before,.deck small .note::before{content:"";display:inline-block;width:6px;height:6px;margin-right:11px;border-radius:50%;background:currentColor;vertical-align:1.5px}
+:host([bare][stage]) .legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 20px;font-size:13px;color:var(--t2);text-shadow:var(--ink)}:host([bare][stage]) .legend span{display:inline-flex;align-items:center;gap:7px;margin:0}:host([bare][stage]) .legend b{width:7px;height:7px;margin:0;flex:none}
+:host([bare][stage]) .labels button{font-size:15px;font-weight:600}:host([bare][stage]) .labels .reading.temp{font-size:17px}
+:host([bare][stage]) .labels .room-marker::before{content:"";position:absolute;z-index:-1;inset:-16px -30px;background:radial-gradient(closest-side,rgba(5,18,34,.74),rgba(5,18,34,.44) 50%,rgba(5,18,34,.13) 78%,transparent);pointer-events:none}
+.sun span{font-size:13px;color:#f4f9ff}/* What the sun says stands where nothing else is, beside the house; without such a place it keeps quiet. */
+.sun span{transform:none}.sun:is([data-at=ne],[data-at=nw]) span{top:-14px}.sun:is([data-at=se],[data-at=sw]) span{top:56px}.sun:is([data-at=ne],[data-at=se]) span{left:24px;right:auto}.sun:is([data-at=nw],[data-at=sw]) span{left:auto;right:24px}:is(.sun[data-at=""],:host([riding]) .sun) span{opacity:0!important}
+:host([inside]) .sun{display:none}
+.deck{left:24px}
+@media(max-width:700px){:host([bare][stage]) .labels button{font-size:13px}:host([bare][stage]) .labels .reading.temp{font-size:15px}.deck{left:16px}}
+/* The plan beside a page: its floors and tools are words and signs too. */
+:host(:not([stage])) :is(.floors,.rail,.hint).glass{border:0;background:none;box-shadow:none;backdrop-filter:none}:host(:not([stage])) .floors{gap:16px;padding:0;border-radius:0;left:var(--tabs,8px)}:host(:not([stage])) .floors button{min-height:40px;padding:0 1px;border-radius:0;font-size:15px;color:#c9dbeb}:host(:not([stage])) .floors button[aria-pressed=true]{background:linear-gradient(#7cc4ff,#7cc4ff) 0 100%/100% 2px no-repeat;font-weight:600;box-shadow:none}
+:host(:not([stage])) .rail button[aria-pressed=true]{background:none;border-color:transparent;color:#7cc4ff}:host(:not([stage])) .hint{font-size:13px;color:#c9dbeb;text-shadow:0 1px 8px rgba(0,8,18,.9)}
+:host(:not([stage])) .labels :is(.room-marker,button:not(.beacon)){border-color:transparent;background:none;box-shadow:none;backdrop-filter:none;font-size:13px;font-weight:600;text-shadow:0 1px 10px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host(:not([stage])) .readings{font-size:13px;font-weight:400;color:#c9dbeb}:host(:not([stage])) .legend{font-size:13px;color:#c9dbeb}
+:host([gathered]) .labels button[data-floor]{align-items:flex-start;padding:4px 0;text-align:left}:host([gathered]) .labels button[data-floor] .name{font-size:15px}:host([gathered]) .labels button[data-floor] .name i{display:none}:host([gathered]) .labels button[data-floor]:has(.name i) .readings::before{content:"";width:6px;height:6px;border-radius:50%;background:#ffd080}
+/* A room seen from close by in a page: the plan melts into the page instead of being cut by its frame. */
+:host([bare]:not([stage])) .canvas canvas{--side:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);--ends:linear-gradient(transparent,#000 7%,#000 88%,transparent);-webkit-mask-image:var(--side),var(--ends);-webkit-mask-composite:source-in;mask-image:var(--side),var(--ends);mask-composite:intersect}
+/* The names of the floors, held on a phone, stand on a shade that hides the lines of the house behind them. */
+.lift:not([data-way=named])::before{background:radial-gradient(farthest-side at 0 50%,rgba(3,13,24,.95),rgba(3,13,24,.9) 66%,transparent)}
+/* While music is carried, the rooms that can take it are named by their rings alone. */
+.labels :is(.room-marker,button:not(.beacon)){transition:opacity .2s}:host([carrying]) .labels :is(.room-marker,button:not(.beacon)){opacity:0!important}
+/* On the plan of a page: a room is named over a soft shade, as on the first screen, and the walls fade before the signs on the right. */
+:host([bare]:not([stage])) .labels .room-marker::before{content:"";position:absolute;z-index:-1;inset:-12px -22px;background:radial-gradient(closest-side,rgba(5,18,34,.78),rgba(5,18,34,.5) 50%,rgba(5,18,34,.14) 78%,transparent);pointer-events:none}
+:host([bare]:not([stage])) .labels .room-marker>button{color:#fff}
+:host([bare]:not([stage],[stacked])) .canvas canvas{--side:linear-gradient(90deg,transparent,#000 9%,#000 calc(100% - 104px),rgba(0,0,0,.25) calc(100% - 60px),transparent)}
+@media(max-width:700px){:host([bare][stacked]:not([stage])) .canvas canvas{--side:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent);--ends:linear-gradient(transparent,#000 8px,#000 calc(100% - 8px),transparent)}}
+@media(max-width:700px){:host([bare]:not([stage])) .floors{left:16px;max-width:calc(100% - 78px);padding-right:32px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}}
+/* The past of the plan is only looked at: its tools step aside and leave their place to the house. */
+@container style(--tools: none){:host([bare]:not([stage])) :is(.floors,.rail,.hint){display:none}}
+/* The names of the floors begin under the summary, however long it is. */
+:host([bare][stage]:not([titled])) .lift{top:max(var(--stage-top,0px),calc(var(--head,0px) + 52px))}
+@media(max-height:619px) and (orientation:portrait){:host([bare][stage]:not([titled])) .lift{top:var(--stage-top,0px);bottom:var(--stage-bottom,0px)}}
+`;
   plan?: SpatialPlan;
   hass?: Hass;
   /** Dashboard view of a Home Assistant area, when one exists. */
@@ -448,6 +486,12 @@ export class MPSpatialViewer extends LitElement {
   /** The room the page brings into view, '' for none: opened on its floor and framed by the camera. */
   /** The house rests alone on the screen, turning by so many degrees a second. */
   dream?: number;
+  /** The people of the house, each a star above the whole house while at home. */
+  people: HousePerson[] = [];
+  /** Night, every lamp out: the whole house sleeps. */
+  asleep = false;
+  /** Music is being carried over the plan: the names of the rooms step aside. */
+  carrying = false;
   /** Set once to have the house draw itself in light, as soon as it is there; told by `plan-birth` when it starts. */
   birth?: string;
   /** What falls and blows on the house of the hologram. */
@@ -638,8 +682,8 @@ export class MPSpatialViewer extends LitElement {
         const {SpatialScene}=await import('./scene');
         const host=this.renderRoot.querySelector<HTMLElement>('.canvas');
         if (!this.isConnected || !host || !this.currentFloor) return;
-        this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;});
-        this.scene.setHand(this.hand);this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);
+        this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;},this.bare);
+        this.scene.setHand(this.hand);this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);this.scene.setPeople(this.people);this.scene.setAsleep(this.asleep);
         if(this.stage)this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
         this.draw();this.arrive();
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
@@ -651,6 +695,8 @@ export class MPSpatialViewer extends LitElement {
     if(this.scene&&changed.has('birth')&&!this.loading)this.arrive();
     if(this.scene&&changed.has('sun'))this.scene.setSun(this.sun);
     if(this.scene&&changed.has('air'))this.scene.setAir(this.air);
+    if(this.scene&&changed.has('people'))this.scene.setPeople(this.people);
+    if(this.scene&&changed.has('asleep'))this.scene.setAsleep(this.asleep);
     if(this.scene&&this.stage&&changed.has('stage'))this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
     // Before a room is framed: waking up inside one flies there.
     if(this.scene&&(changed.has('dream')||this.dream!==undefined))this.scene.setDream(this.dream);
@@ -753,8 +799,8 @@ export class MPSpatialViewer extends LitElement {
     };
     if(!this.scene||!this.currentFloor) return;
     this.drawnGeometry=this.geometry();this.drawnContent=this.content();
-    const open=this.stacked?'':this.currentFloor.id,placed=this.lifted||this.gathered&&this.stacked?gatherFloors(this.plan!.floors,open):this.stacked?stackFloors(this.plan!.floors):[this.currentFloor];
-    this.scene.setFloors(placed.filter(f=>!open||f.id===open).map(level), this.walls, reset, this.topView, this.hologram, this.lifted?placed.filter(f=>open&&f.id!==open).map(level):undefined);
+    const open=this.stacked?'':this.currentFloor.id,placed=this.lifted||this.gathered&&this.stacked?gatherFloors(this.plan!.floors):this.stacked?stackFloors(this.plan!.floors):[this.currentFloor];
+    this.scene.setFloors(placed.filter(f=>!open||f.id===open).map(level), this.walls, reset, this.topView, this.hologram);
     // The plan opens on the view saved for this floor, the one Recentrer brings back.
     const view=reset?this.savedView:undefined;
     if(view){this.topView=view.top;this.scene.show(view);}
@@ -831,19 +877,19 @@ export class MPSpatialViewer extends LitElement {
   private place(positions: Map<string,{x:number;y:number;visible:boolean}>, levels: LevelProjection) {
     const stage=this.renderRoot.querySelector<HTMLElement>('.stage')!,frame=stage.getBoundingClientRect(),resting=this.dream!==undefined,occupied=resting?[]:this.occupied(frame);
     // On a narrow stage the floors of the house stand between their labels and the controls; the plan then comes back here, drawn again.
-    const aside=this.stacked&&frame.width<NARROW?Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-floor]'),l=>l.offsetWidth):[];
+    const aside=this.stacked&&frame.width<(this.gathered?1000:NARROW)?Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-floor]'),l=>l.offsetWidth):[];
     const rail=this.renderRoot.querySelector<HTMLElement>('.rail')?.offsetWidth??0;
     // There, the floors stand between the tabs of the floors (and the hint) above and the ambiances below, where their labels can be read.
-    const [top,bottom]=aside.length?this.bands(frame):[0,0];
+    const [top,bottom]=aside.length?this.bands(frame).map(v=>Math.max(v,this.gathered?12:0)) as [number,number]:[0,0];
     const kept=this.stage;
-    if(kept?this.scene?.reserve(kept.left,kept.right,kept.top,kept.bottom):this.scene?.reserve(aside.length?Math.max(...aside)+2*LABEL_GAP:0,aside.length?rail+LABEL_GAP:0,top,bottom)) return;
+    if(kept?this.scene?.reserve(kept.left,kept.right,kept.top,kept.bottom):this.scene?.reserve(aside.length?Math.max(...aside)+(this.gathered?3.2:2)*LABEL_GAP:0,aside.length?(this.gathered&&frame.width<700&&(frame.height>520||!rail)?28:rail+LABEL_GAP):0,top,bottom)) return;
     const sunEl=this.renderRoot.querySelector<HTMLElement>('.sun'),at=sunEl&&this.scene?.sunAt();
     if(sunEl&&!at)sunEl.toggleAttribute('hidden',true);
     if(sunEl&&at){
       // Around the whole house it always shows, at the edge of the page if need be; beside a room only where it is.
       const out=at.x<0||at.x>frame.width||at.y<0||at.y>frame.height;
       sunEl.style.transform=`translate(${Math.min(frame.width-34,Math.max(34,at.x)).toFixed(1)}px,${Math.min(frame.height-34,Math.max(34,at.y)).toFixed(1)}px)`;
-      sunEl.toggleAttribute('data-up',at.y>frame.height*.72);
+      {const W=100,slim=frame.width<700,free=([['ne',-8,-46],['nw',8-W,-46],['se',-8,24],['sw',8-W,24]] as const).find(([,dx,dy])=>{const x=at.x+dx,y=at.y+dy;return x>8&&x+W<frame.width-(slim?6:64)&&y>8&&!(x<370&&y<(slim?290:215))&&!this.scene!.hides(x-4,y-3,W+8,24)&&![...positions.values()].some(p=>p.visible&&Math.abs(p.x-x-W/2)<W/2+60&&Math.abs(p.y-y-9)<28);});sunEl.dataset.at=free?.[0]??'';}
       sunEl.toggleAttribute('hidden',out&&(!!this.selected||!at.near));
     }
     // No name shows while the house rests.
@@ -856,7 +902,7 @@ export class MPSpatialViewer extends LitElement {
     for (const [id, position] of ordered) {
       const label=labels.get(id);
       if(!label) continue;
-      const box={left:position.x-label.offsetWidth/2-3,right:position.x+label.offsetWidth/2+3,top:position.y-label.offsetHeight/2-3,bottom:position.y+label.offsetHeight/2+3};
+      const box={left:position.x-label.offsetWidth/2-1,right:position.x+label.offsetWidth/2+1,top:position.y-label.offsetHeight/2-1,bottom:position.y+label.offsetHeight/2+1};
       const visible=position.visible&&box.left>=0&&box.right<=frame.width&&box.top>=0&&box.bottom<=frame.height&&!occupied.some(b=>box.left<b.right&&box.right>b.left&&box.top<b.bottom&&box.bottom>b.top);
       if(visible)occupied.push(box);
       label.style.left=`${position.x}px`;label.style.top=`${position.y}px`;label.style.visibility=visible?'visible':'hidden';
@@ -884,7 +930,7 @@ export class MPSpatialViewer extends LitElement {
     }).sort((a,b)=>a.position.y-b.position.y);
     for(const l of labels){
       const half=l.width/2+3,box=(x:number):Box=>({left:x-half,right:x+half,top:l.y-l.height/2-3,bottom:l.y+l.height/2+3});
-      const left=l.position.left-LABEL_GAP-l.width/2,right=l.position.right+LABEL_GAP+l.width/2;
+      const left=this.gathered?Math.min(...labels.map(o=>o.position.left))-LABEL_GAP-Math.max(...labels.map(o=>o.width))+l.width/2:l.position.left-LABEL_GAP-l.width/2,right=l.position.right+LABEL_GAP+l.width/2;
       l.x=[left,right].find(x=>x-half>=0&&x+half<=frame.width&&!occupied.some(o=>overlap(box(x),o)))
         ??Math.min(Math.max(l.position.left>frame.width-l.position.right?left:right,half),frame.width-half);
     }
@@ -1036,6 +1082,12 @@ export class MPSpatialViewer extends LitElement {
   recentre(){this.topView=false;this.recenter();}
   /** Where the settings of a room act on the stage, in pixels. */
   spots(room:string){return this.scene?.spots(room);}
+  /** Where each room stands in the window, by floor and room; on one floor just above its name, so that both can be read. */
+  anchors(){
+    const out=new Map<string,{x:number;y:number}>(),box=this.renderRoot.querySelector('.canvas')?.getBoundingClientRect(),at=box&&this.scene?.anchors();if(!box||!at)return out;
+    for(const floor of this.shownFloors)for(const room of floor.rooms){const p=at.get(this.roomKey(floor,room));if(p)out.set(`${floor.id}/${room.id}`,{x:box.left+p.x,y:box.top+p.y-(this.stacked?0:42)});}
+    return out;
+  }
   /** Who the tracked devices place in a room, by name; nothing while names are hidden on this screen. */
   whoIn(room:string){
     return this.peopleOn(d=>d.room.id===room,this.placedDevices);

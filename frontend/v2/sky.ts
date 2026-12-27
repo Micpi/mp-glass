@@ -4,12 +4,12 @@ import { finite } from '../../shared/spatial-state';
 import { defineElement } from '../registry';
 
 /** What the sky does in front of the photo, each from 0 to 1. */
-export interface Air { cover: number; rain: number; snow: number; wind: number; fog: number }
+export interface Air { cover: number; rain: number; snow: number; wind: number; fog: number; storm?: number }
 const CLEAR: Air = { cover: 0, rain: 0, snow: 0, wind: 0, fog: 0 };
 /** The conditions Home Assistant names. A condition left out, « exceptional » among them, shows a clear photo. */
 const SKIES: Record<string, Partial<Air>> = {
-  partlycloudy: { cover: .3 }, cloudy: { cover: .75 }, fog: { cover: .5, fog: 1 }, hail: { cover: 1, rain: .7, snow: .3 }, lightning: { cover: 1 },
-  'lightning-rainy': { cover: 1, rain: 1 }, pouring: { cover: 1, rain: 1 }, rainy: { cover: .9, rain: .55 }, snowy: { cover: .9, snow: 1 },
+  partlycloudy: { cover: .3 }, cloudy: { cover: .75 }, fog: { cover: .5, fog: 1 }, hail: { cover: 1, rain: .7, snow: .3 }, lightning: { cover: 1, storm: 1 },
+  'lightning-rainy': { cover: 1, rain: 1, storm: 1 }, pouring: { cover: 1, rain: 1 }, rainy: { cover: .9, rain: .55 }, snowy: { cover: .9, snow: 1 },
   'snowy-rainy': { cover: 1, rain: .4, snow: .5 }, windy: { cover: .2, wind: .85 }, 'windy-variant': { cover: .6, wind: .85 },
 };
 const TO_KMH: Record<string, number> = { 'km/h': 1, 'm/s': 3.6, mph: 1.609, kn: 1.852, 'ft/s': 1.097 };

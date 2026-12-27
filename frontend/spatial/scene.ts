@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { HouseWeather, type HouseAir } from './weather';
-import { BIRTH, HouseBirth, smooth } from './birth';
+import { BIRTH, COMING, HouseBirth, smooth } from './birth';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { insideRoom } from '../../shared/spatial';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
@@ -92,7 +92,10 @@ const SLOP=14;
 const DREAM_PHI=.98,DREAM_SWAY=.07;
 /** People shown above the roof, at most. */
 const STARS=6;
-/** On its way to rest the house comes apart into a galaxy for this many seconds, then takes its place again. */
+/** The ways the points of the house come together, by their number in the shader. */
+const WAYS=['stars','rise','sweep','mist'] as const;
+export type Arrival=typeof WAYS[number];
+/** On its way to rest the house comes apart for this many seconds, then takes its place again. */
 const PASSAGE=2.7;
 /** The walls in straight pieces, those of the outside alone unless `all`, each with a room it belongs to. */
 const wallPieces=(segments:readonly WallSegment[],all=false)=>segments.filter(s=>all||s.rooms.length===1).map(s=>{const along=[s.a,...s.path??[],s.b];return {room:s.rooms[0]!,pieces:along.slice(1).map((q,i)=>({a:along[i]!,b:q}))};});
@@ -303,11 +306,13 @@ export class SpatialScene {
     this.render();
     return true;
   }
+  /** How the points come together, chosen in the look. */
+  arrival:Arrival='stars';
   private born?:HouseBirth;
   private bornFrame=0;
   private bornAt=0;
   /**
-   * The house comes out of a galaxy: its points wind down to their places, the glass appears where they settle, then its lit rooms
+   * The house comes out of points of light: they find their places, the glass appears where they settle, then its lit rooms
    * light up one after the other. The same for one floor or several. `done` once the page may show its names. False when nothing may move.
    */
   birth(done:()=>void){
@@ -316,6 +321,8 @@ export class SpatialScene {
     const eye=this.camera.position,end=this.solid?BIRTH.whole:BIRTH.floor;
     this.born=new HouseBirth(end,done);
     if(!this.solid){this.gather();this.formed=this.dawn=0;}
+    // Already standing, the whole house comes together once more.
+    else if(this.formed===1){cancelAnimationFrame(this.formFrame);this.formFrame=0;this.assemble();}
     for(const parts of this.rooms.values())parts.light=undefined;
     this.paint(0);
     // It comes round to the side it is seen from while it is drawn.
@@ -330,6 +337,7 @@ export class SpatialScene {
     this.bornAt=0;this.moveBirth(performance.now());
     return true;
   }
+  get arriving(){return !!this.born;}
   /** Somebody wants the house now: what is left of its drawing goes by at once. */
   private hurry(){if(this.born)this.born.rush=true;}
   private moveBirth=(now:number)=>{
@@ -1286,7 +1294,7 @@ export class SpatialScene {
   }
   /** The colour of a room while it is lit, `pale` while it is not, and how lit it is. */
   private tintOf(room:string,out:T.Color,pale:T.Color,most=1){const light=this.rooms.get(room)?.light,on=light?.on??0;out.copy(pale);if(light&&on)out.lerp(new T.Color(light.color),on*most);return on;}
-  /** The walls of a floor in points of light, each knowing its place in the galaxy. `lone`: a floor seen from inside, its partitions too. */
+  /** The walls of a floor in points of light, which come together as `arrival` says. `lone`: a floor seen from inside, its partitions too. */
   private addPoints(group:T.Group,floor:SpatialFloor,segments:WallSegment[],openings:readonly SceneOpening[],random:()=>number,lone=false){
     const low=floor.elevation,h=this.walls?floor.height:.1,high=low+h,pale=new T.Color('#9ccfff'),outer=wallPieces(segments,lone);
     const add=<O extends T.Object3D>(o:O,order:number)=>{o.renderOrder=order;o.raycast=()=>undefined;group.add(o);return o;};
@@ -1295,37 +1303,39 @@ export class SpatialScene {
     const holes=(a:readonly number[],b:readonly number[])=>{const l=Math.hypot(b[0]!-a[0]!,b[1]!-a[1]!)||1,t=[(b[0]!-a[0]!)/l,(b[1]!-a[1]!)/l];return openings.flatMap(o=>{const dx=o.center[0]-a[0]!,dz=o.center[1]-a[1]!,s=dx*t[0]!+dz*t[1]!;return Math.abs(dx*t[1]!-dz*t[0]!)<.25&&s>-.1&&s<l+.1?[{from:s-o.width/2,to:s+o.width/2,foot:span(o)[0],top:span(o)[1]}]:[];});};
     const rank=this.shownLevels.map(l=>l.floor.elevation).sort((a,b)=>b-a),ground0=rank.at(-1)!;
     const cloud=(room:string,points:{p:number[];u:number;w:number;e?:number;stay?:number}[])=>{
-      // Where each point waits: on a galaxy with two arms, as wide as the house.
-      const far=points.flatMap(()=>{const r=1.13*Math.pow(random(),1.35),arm=random()<.5?0:Math.PI,a=random()<.16?random()*6.283:arm-r*5.2+(random()+random()+random()-1.5)*(.95-.45*r);return [Math.cos(a)*r,(random()+random()-1)*.07*Math.exp(-r*2.)*Math.sqrt(Math.min(1,r/.12)),Math.sin(a)*r];});
+      // To which side each point drifts while it is away from its place.
+      const drift=points.flatMap(()=>[random()-.5,random()-.5,random()-.5]);
       const geometry=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(points.flatMap(p=>p.p),3)).setAttribute('up',new T.Float32BufferAttribute(points.map(p=>p.u),1)).setAttribute('edge',new T.Float32BufferAttribute(points.map(p=>p.e??0),1)).setAttribute('pane',new T.Float32BufferAttribute(points.map(p=>p.w),1))
-        .setAttribute('stay',new T.Float32BufferAttribute(points.map(p=>p.stay??0),1)).setAttribute('seed',new T.Float32BufferAttribute(points.map(()=>random()),1)).setAttribute('far',new T.Float32BufferAttribute(far,3));
+        .setAttribute('stay',new T.Float32BufferAttribute(points.map(p=>p.stay??0),1)).setAttribute('seed',new T.Float32BufferAttribute(points.map(()=>random()),1)).setAttribute('drift',new T.Float32BufferAttribute(drift,3));
       for(const [order,k] of [[2,.2],[5.5,1]] as [number,number][]){
-        const uniforms={behind:{value:order<5?1:0},least:{value:1.3},c:{value:new T.Color()},on:{value:0},k:{value:k},mid:{value:new T.Vector3()},wide:{value:10},form:{value:1},dim:{value:0},...this.sky};
-        const m=add(new T.Points(geometry,lightMaterial(`attribute float up,pane,seed,edge,stay;attribute vec3 far;uniform float time,form,tall,on,wide,dim,wind,snow,shake,land,behind,least;varying float white;uniform vec3 mid;varying float a;varying vec3 star;varying float loose;
+        const uniforms={behind:{value:order<5?1:0},least:{value:1.3},c:{value:new T.Color()},on:{value:0},k:{value:k},mid:{value:new T.Vector3()},wide:{value:10},way:{value:0},foot:{value:ground0},rise:{value:Math.max(1,Math.max(...this.shownLevels.map(l=>l.floor.elevation+l.floor.height))-ground0)},form:{value:1},dim:{value:0},...this.sky};
+        const m=add(new T.Points(geometry,lightMaterial(`attribute float up,pane,seed,edge,stay;attribute vec3 drift;uniform float way,foot,rise,time,form,tall,on,wide,dim,wind,snow,shake,land,behind,least;varying float white;uniform vec3 mid;varying float a;
           void main(){
-            float g=clamp(form*1.7-seed*.7,0.,1.);g=g*g*(3.-2.*g);float r=length(far.xz),turn=time*.14+form*1.4/(.4+r);mat2 spin=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
-            vec3 gal=mid+vec3(spin*far.xz,far.y).xzy*wide;
-            // Down from the galaxy each point winds around the house before it finds its place.
-            float w=(1.-g)*g*3.2;mat2 coil=mat2(cos(w),-sin(w),sin(w),cos(w));vec3 home=position-mid;home.xz=coil*home.xz;
-            vec3 at=mix(gal,mid+home,g);
+            // When each point sets off, and from where: a quiet rain of stars, walls rising from the ground, a wave across the house, or a mist.
+            float high=clamp((position.y-foot)/rise,0.,1.),side=clamp((position.x-mid.x+position.z-mid.z)/(wide*2.3)+.5,0.,1.);
+            float turn=way<.5?high*.5+seed*.5:way<1.5?high*.8+seed*.2:way<2.5?side*.84+seed*.16:seed,late=way<.5?1.:way<1.5?1.7:way<2.5?2.1:.55;
+            float g=clamp(form*(1.+late)-turn*late,0.,1.);g=1.-(1.-g)*(1.-g)*(1.-g);
+            vec3 from=way<.5?position+vec3(drift.x*.8,(.28+.3*seed)*wide,drift.z*.8):way<1.5?vec3(position.x+drift.x*.5,foot,position.z+drift.z*.5):way<2.5?position+drift*vec3(1.1,.5,1.1)+vec3(-.5,.5,-.5):position+drift*vec3(.95,.5,.95)*wide;
+            vec3 at=mix(from,position,g);at+=sin(vec3(1.1,.8,.9)*time+seed*40.)*.06*(1.-g);
             // The wind carries some of the dust off; the thunder makes the house shiver.
             float gale=max(0.,wind-.4)*1.7,flown=step(.93,seed)*(1.-edge)*gale*g,t=fract(time*.16+seed*91.);at.x+=flown*t*t*7.+sin(time*2.6+position.y*2.+position.z)*.05*gale*g;at.y+=flown*t*.8;at+=sin(vec3(47.,53.,41.)*time+seed*200.)*.05*shake*g;
             vec4 mv=modelViewMatrix*vec4(at,1.);gl_Position=projectionMatrix*mv;
-            // Away from the house, a point no longer hides behind its walls: the galaxy would show their outline.
+            // Away from the house, a point no longer hides behind its walls: what is missing would show their outline.
             gl_Position.z=mix(gl_Position.z,-.99*gl_Position.w,smoothstep(.02,.3,1.-g));
             // Settled, only the ranks of points stay, quiet; a soft light passes over them now and then, and one in twenty shines.
             float rest=smoothstep(.9,1.,form),kept=stay*rest,bright=kept*step(.95,seed);
             float crest=mod(time*2.2-(position.x+position.z)*.55-position.y*1.3,mix(34.,62.,kept));float band=exp(-crest*crest*mix(.5,.16,kept));
             float live=mix(.7+.3*sin(time*(1.1+seed*1.6)+seed*60.),.96+.04*sin(time*.8+seed*60.),kept),deep=(1.-kept)*clamp(abs(-mv.z+(modelViewMatrix*vec4(mid,1.)).z)/wide-.45,0.,1.);
-            a=(mix(1.,.42,up)*live*mix(1.,.1+.72*on,pane)+band*mix(.28,.22,kept)*(1.-pane)+bright*(.35+.35*sin(time*.6+seed*900.)))/(1.+1.6*deep);a=mix(.42*live*mix(.55,1.,smoothstep(0.,.22,r)),a,g);
+            a=(mix(1.,.42,up)*live*mix(1.,.1+.72*on,pane)+band*mix(.28,.22,kept)*(1.-pane)+bright*(.35+.35*sin(time*.6+seed*900.)))/(1.+1.6*deep);
+            // Unseen until it sets off, a little brighter on its way; the mist is there from the start.
+            a=mix(step(2.5,way)*smoothstep(0.,.22,form)*.5*live,a,smoothstep(0.,.5,g))+4.*g*(1.-g)*(way<.5?.38:way<1.5?.32:way<2.5?.5:0.)*step(form,.999);
             float ring=length(position-mid)-land*8.;a+=exp(-ring*ring*.5)*exp(-land*1.1)*step(.0005,land)*.7*g+shake*.55*g;
             a*=mix(1.,mix(.09,.95,edge),dim)*(1.-flown*t)*mix(1.-rest,1.-rest*behind,stay);white=snow*step(.88,up)*g*(1.-behind);a+=white*(.1+.25*seed);
-            star=mix(vec3(1.,.74,.42),mix(vec3(.4,.66,1.),vec3(.62,.5,1.),step(.86,seed)),smoothstep(.04,.42,r));loose=1.-g;
             gl_PointSize=max(mix(1.3,least,kept),(mix(.05+.022*seed+.008*band+.02*on*pane+.006*(1.-g)*seed,.05+.022*bright,kept)+.022*white*seed)*(1.+1.1*deep)*projectionMatrix[1][1]*tall*.5/-mv.z);if(a<.004)gl_Position=vec4(2.,2.,2.,1.);
           }`,
-          'uniform vec3 c;uniform float k;varying float a,loose,white;varying vec3 star;void main(){float d=length(gl_PointCoord-.5)*2.;float s=smoothstep(1.,.2,d);gl_FragColor=vec4(mix(mix(mix(c,star,loose),vec3(1.),.25*s),vec3(.93,.97,1.),min(1.,white))*a*k*s,1.);}',uniforms)),order);
+          'uniform vec3 c;uniform float k;varying float a,white;void main(){float d=length(gl_PointCoord-.5)*2.;float s=smoothstep(1.,.2,d);gl_FragColor=vec4(mix(mix(c,vec3(1.),.25*s),vec3(.93,.97,1.),min(1.,white))*a*k*s,1.);}',uniforms)),order);
         m.frustumCulled=false;m.userData.k=k;if(!lone)this.clouds.push(m);
-        m.onBeforeRender=()=>{if(!m.userData.gone){uniforms.on.value=this.tintOf(room,uniforms.c.value,pale,.85);uniforms.mid.value.set(this.center.x,ground0+(this.center.y-ground0)*.8,this.center.z);uniforms.wide.value=this.radius*(.86+.2*this.restful);uniforms.least.value=.7*this.renderer.getPixelRatio()+1.3;uniforms.form.value=this.formed;uniforms.dim.value=Math.min(1,Math.max(0,this.asleep*(rank.length*.8+.6)-rank.indexOf(low)*.8));uniforms.wide.value*=1-.22*this.restful;uniforms.k.value=k*this.dawn*(lone?this.thin:1);}(m.material as T.ShaderMaterial).uniformsNeedUpdate=true;};
+        m.onBeforeRender=()=>{if(!m.userData.gone){uniforms.on.value=this.tintOf(room,uniforms.c.value,pale,.85);uniforms.mid.value.set(this.center.x,ground0+(this.center.y-ground0)*.8,this.center.z);uniforms.wide.value=this.radius*(.86+.2*this.restful);uniforms.least.value=.7*this.renderer.getPixelRatio()+1.3;uniforms.form.value=this.formed;uniforms.way.value=WAYS.indexOf(this.arrival);uniforms.dim.value=Math.min(1,Math.max(0,this.asleep*(rank.length*.8+.6)-rank.indexOf(low)*.8));uniforms.wide.value*=1-.22*this.restful;uniforms.k.value=k*this.dawn*(lone?this.thin:1);}(m.material as T.ShaderMaterial).uniformsNeedUpdate=true;};
       }
     };
     for(const {room,pieces} of outer){
@@ -1437,7 +1447,7 @@ export class SpatialScene {
   /** The weather as it settles on the house, when somebody last came home, and how much of all this shows. */
   private blown={wind:0,snow:0,rain:0,storm:0};private landed=0;private flashAt=0;private restful=0;private asleep=0;
   private get lively(){return Math.max(0,this.formed*3-2);}
-  /** What stays of the glass and the lamps: nothing while the house is a galaxy, little while it sleeps. */
+  /** What stays of the glass and the lamps: nothing while the house is apart, little while it sleeps. */
   private get shine(){const come=this.solid?Math.min(1,Math.max(0,(this.formed-.8)/.2)):1;return (this.born?.seen??1)*come*come*(3-2*come)*Math.max(0,1-this.restful*2.6)*(1-.72*this.asleep);}
   /** On its way to the resting screen the house goes back to the stars for a moment, then gathers again. */
   private rest(dt:number){
@@ -1493,8 +1503,8 @@ export class SpatialScene {
     let began=0,long=2600,last=0,drawn=0,cost=0,checked=0,seen=true;this.formed=this.still?1:0;this.dawn=this.still?1:0;
     const step=(now:number)=>{
       this.formFrame=0;if(!this.solid){this.formed=this.dawn=1;return;}
-      if(!began){began=now;long=this.born?4300:1900;}
-      const t=(now-began)/long;if(!this.still){this.dawn=Math.min(1,t*4);this.formed=long>3000?Math.min(1,Math.max(0,(t-.34)/.66)):Math.min(1,.55+.45*(1-(1-Math.min(1,t))**2));}else this.formed=this.dawn=1;
+      if(!began){began=now;long=this.born?COMING*1000:1900;}
+      const t=(now-began)/long;if(!this.still){this.dawn=Math.min(1,t*4);this.formed=long>2000?Math.min(1,t):Math.min(1,.55+.45*(1-(1-Math.min(1,t))**2));}else this.formed=this.dawn=1;
       this.breathe(now);this.stand?.();const busy=this.follow(now,last?Math.min(.1,(now-last)/1000):0);last=now;
       // Scrolled out of sight, the house waits.
       if(now-checked>500){checked=now;const box=this.host.getBoundingClientRect();seen=box.width>0&&box.bottom>0&&box.top<innerHeight;}

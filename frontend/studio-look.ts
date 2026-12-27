@@ -5,7 +5,7 @@ import type { Hass } from './ha/client';
 import { tr, trDefault } from './i18n';
 import { mpIcon } from './icons';
 import type { MessageKey } from './locales';
-import { ACCENTS, AMBIANCES, ambianceOf, cssImage, DEFAULT_WALLPAPER, importedSource, libraryWallpaper, WALLPAPERS, type ImportedWallpaper } from './wallpapers';
+import { ACCENTS, AMBIANCES, ambianceOf, ARRIVALS, cssImage, DEFAULT_WALLPAPER, importedSource, libraryWallpaper, WALLPAPERS, type ImportedWallpaper } from './wallpapers';
 
 export type Look = Partial<AppearanceConfig>;
 /** What the pages of the look need from the Studio: the look as it is now, and one way to change it. A value left undefined is taken out. */
@@ -82,7 +82,7 @@ export function photoPage({ a, v2, hass, set, night, slot, imported, busy, note,
 
 const LAYERS = [['climate', 'Climat', 'Températures pièce par pièce'], ['openings', 'Ouvrants', 'Portes, fenêtres et volets'], ['media', 'Audio-vidéo', 'Télévisions et enceintes'], ['laundry', 'Buanderie', 'Lave-linge et sèche-linge']] as const;
 export function housePage({ a, set }: LookPage): TemplateResult {
-  const palette = planPalette(a.planColors, a.planGlow), chosen = a.planColors ?? {}, hologram = a.planStyle === 'hologram';
+  const palette = planPalette(a.planColors, a.planGlow), chosen = a.planColors ?? {}, hologram = a.planStyle === 'hologram', arrival = ARRIVALS.find(([id]) => id === a.houseArrival) ?? ARRIVALS[0];
   // Only the colours that differ from those of MP Nexus are kept: a later change of the defaults still reaches the others.
   const colours = (next: Partial<Record<PlanColor, string>>, key?: string) => {
     const kept = Object.fromEntries(PLAN_COLOR_KEYS.map(k => [k, next[k]?.toLowerCase()]).filter(([k, v]) => v && v !== DEFAULT_PALETTE[k as PlanColor]));
@@ -94,6 +94,7 @@ export function housePage({ a, set }: LookPage): TemplateResult {
   return html`<div class="controls">
       ${toggle(tr('Maison en hologramme'), hologram, on => set({ planStyle: on ? 'hologram' : undefined }), tr('La maison flotte sur la photo, sans cadre'))}
       ${hologram ? toggle(tr('La maison se dessine à l’ouverture'), a.houseDrawing !== false, on => set({ houseDrawing: on ? undefined : false }), tr('Une constellation qui prend forme, chaque fois que vous ouvrez Nexus')) : nothing}
+      ${hologram ? html`${words(tr('Apparition de la maison'), ARRIVALS.map(([id, label]) => [id, tr(label)] as const), arrival[0], id => set({ houseArrival: id === ARRIVALS[0][0] ? undefined : id }))}<p class="hint">${tr(arrival[2])}</p>` : nothing}
       ${range(tr('Intensité des halos'), 30, 180, percent(palette.glow), ' %', v => set({ planGlow: v === 100 ? undefined : v / 100 }, 'planGlow'), 5)}
     </div>
     <h3>${tr('Couleurs du plan 3D')}</h3>

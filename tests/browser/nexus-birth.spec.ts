@@ -48,7 +48,7 @@ test('a touch while the house draws itself hurries it', async ({ page }) => {
   await settled(page);
 });
 
-test('one floor comes out of the same stars as a whole house, goes through them to rest, and keeps none', async ({ page }) => {
+test('one floor comes out of the same points as a whole house, goes through them to rest, and keeps none', async ({ page }) => {
   test.slow();
   type Sky = HTMLElement & { scene: { born?: { age: number }; gathered?: object; formed: number; restful: number; setDream(speed?: number): void } };
   const sky = () => stage(page).evaluate(el => { const { gathered, formed, restful } = (el as Sky).scene; return { stars: !!gathered, formed, restful }; });
@@ -85,4 +85,22 @@ test('the setting turns the drawing off for this screen, and on again for the ne
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance')!).houseDrawing)).toBe(false);
   await row.click(); await expect(row).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => localStorage.getItem('mp-nexus.house-drawn'))).toBeNull();
+});
+
+test('another way for the house to appear is kept for this screen, and used by the plan', async ({ page }) => {
+  await fresh(page, { houseArrival: 'rise' });
+  await page.goto('/plus?spatial&v2');
+  const nexus = page.locator('mp-nexus-view-v2');
+  await nexus.getByRole('button', { name: /^Personnaliser/ }).click();
+  const ways = nexus.getByRole('group', { name: 'Apparition de la maison' }), kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance')!).houseArrival);
+  await expect(ways.getByRole('button', { name: 'Levée' })).toHaveAttribute('aria-pressed', 'true');
+  await ways.getByRole('button', { name: 'Étoiles' }).click();
+  expect(await kept()).toBeUndefined();
+  await ways.getByRole('button', { name: 'Balayage' }).click();
+  await expect(ways.getByRole('button', { name: 'Balayage' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await kept()).toBe('sweep');
+  await page.goto('/?spatial&v2');
+  await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
+  expect(await stage(page).evaluate(el => (el as unknown as { scene: { arrival: string } }).scene.arrival)).toBe('sweep');
+  await settled(page);
 });

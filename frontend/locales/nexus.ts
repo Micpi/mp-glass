@@ -888,6 +888,13 @@ export const NEXUS = {
   'Scène supprimée': ['Scene deleted', 'Сцена удалена'],
   'Nouvelle scène': ['New scene', 'Новая сцена'],
   '{name} : retiré de la scène': ['{name}: removed from the scene', '{name}: убрано из сцены'],
+  'Apparition de la maison': ['How the house appears', 'Появление дома'],
+  'Étoiles': ['Stars', 'Звёзды'],
+  'Levée': ['Rise', 'Подъём'],
+  'Les points descendent doucement et se posent': ['The points drift down gently and settle', 'Точки мягко опускаются и занимают свои места'],
+  'Les murs montent du sol, étage par étage': ['The walls rise from the ground, floor by floor', 'Стены поднимаются от земли, этаж за этажом'],
+  'Une vague de lumière la révèle d’un côté à l’autre': ['A wave of light reveals it from one side to the other', 'Волна света открывает его от края до края'],
+  'Une poussière de lumière se resserre autour d’elle': ['A dust of light gathers around it', 'Световая пыль собирается вокруг него'],
 } satisfies Messages;
 
 /** German and Italian for MP Nexus v2; anything missing falls back to English. */
@@ -1304,6 +1311,13 @@ export const NEXUS_DE: Partial<Record<keyof typeof NEXUS, string>> = {
   'Scène supprimée': 'Szene gelöscht',
   'Nouvelle scène': 'Neue Szene',
   '{name} : retiré de la scène': '{name}: aus der Szene entfernt',
+  'Apparition de la maison': 'Erscheinen des Hauses',
+  'Étoiles': 'Sterne',
+  'Levée': 'Aufbau',
+  'Les points descendent doucement et se posent': 'Die Punkte sinken sanft herab und setzen sich',
+  'Les murs montent du sol, étage par étage': 'Die Wände wachsen Etage für Etage aus dem Boden',
+  'Une vague de lumière la révèle d’un côté à l’autre': 'Eine Lichtwelle enthüllt es von einer Seite zur anderen',
+  'Une poussière de lumière se resserre autour d’elle': 'Lichtstaub verdichtet sich um das Haus',
 };
 export const NEXUS_IT: Partial<Record<keyof typeof NEXUS, string>> = {
   'Routines': 'Routine',
@@ -1718,4 +1732,11 @@ export const NEXUS_IT: Partial<Record<keyof typeof NEXUS, string>> = {
   'Scène supprimée': 'Scena eliminata',
   'Nouvelle scène': 'Nuova scena',
   '{name} : retiré de la scène': '{name}: tolto dalla scena',
+  'Apparition de la maison': 'Apparizione della casa',
+  'Étoiles': 'Stelle',
+  'Levée': 'Salita',
+  'Les points descendent doucement et se posent': 'I punti scendono dolcemente e si posano',
+  'Les murs montent du sol, étage par étage': 'I muri salgono dal suolo, piano dopo piano',
+  'Une vague de lumière la révèle d’un côté à l’autre': 'Un’onda di luce la rivela da un lato all’altro',
+  'Une poussière de lumière se resserre autour d’elle': 'Una polvere di luce si raccoglie intorno a lei',
 };

@@ -14,7 +14,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { AppearanceConfig, HAState, NavigationConfig } from '../../shared/models';
-import { accentOf, ACCENTS, activeWallpaper, AMBIANCES, ambianceOf, cleanLook, cssImage, DEFAULT_WALLPAPER, deleteWallpaper, importedSource, isImported, isNight, libraryWallpaper, listWallpapers, prepareWallpaper, readScreenLook, SCREEN_LOOK_KEY, uploadWallpaper, WALLPAPERS, wallpaperSource, writeScreenLook, type ImportedWallpaper, type ScreenLook } from '../wallpapers';
+import { accentOf, ACCENTS, activeWallpaper, AMBIANCES, ambianceOf, ARRIVALS, cleanLook, cssImage, DEFAULT_WALLPAPER, deleteWallpaper, importedSource, isImported, isNight, libraryWallpaper, listWallpapers, prepareWallpaper, readScreenLook, SCREEN_LOOK_KEY, uploadWallpaper, WALLPAPERS, wallpaperSource, writeScreenLook, type ImportedWallpaper, type ScreenLook } from '../wallpapers';
 import { mpIcon, type MPIconName } from '../icons';
 import { buildingPlan, planBuildings, withoutHidden, type SpatialFloor, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
 import { canMedia, contactSensor, coverOpen, coverPosition, finite, groupCover, mediaIsTv, mediaOn, mediaTvInput, mediaPlaying, mediaVolume, nowPlaying, accentPalette, DEFAULT_PALETTE, PLAN_COLOR_KEYS, PLAN_PALETTES, planPalette, roomContacts, roomEntityIds, roomTour, roomFlow, roomTemperature, type PlanColor, type PlanMode, type PlanPalette } from '../../shared/spatial-state';
@@ -840,7 +840,7 @@ export class MPNexusView extends LitElement {
     const plan = this.plan;
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?gathered=${!opts.stage} ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} data-aside=${opts.aside ?? nothing} .hass=${opts.hass ?? opts.peek ?? this.hass} .areaHref=${this.areaHref}
-      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .floorNotes=${opts.stage && !opts.hass ? this.floorNotes : {}} .sun=${opts.sun} .air=${opts.air} .dream=${opts.dream} .birth=${opts.birth ?? ''} @plan-birth=${this.houseDrawn} .sunHour=${opts.sunHour} .art=${opts.hass ? undefined : this.artOf} .artwork=${this.artwork} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
+      .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .floorNotes=${opts.stage && !opts.hass ? this.floorNotes : {}} .sun=${opts.sun} .air=${opts.air} .dream=${opts.dream} .birth=${opts.birth ?? ''} .arrival=${this.appearance.houseArrival ?? 'stars'} @plan-birth=${this.houseDrawn} .sunHour=${opts.sunHour} .art=${opts.hass ? undefined : this.artOf} .artwork=${this.artwork} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
       @plan-expand=${() => { this.full = true; }} .people=${this.inHouse(opts.hass)} ?asleep=${this.houseAsleep(opts.hass)}></mp-spatial-viewer>`);
   }
   /** The people shown above the house, always in the same order: those of the hour shown, when the past is played. */
@@ -3733,7 +3733,7 @@ export class MPNexusView extends LitElement {
   }
   private customizePanel() {
     const admin = !!this.hass?.user?.is_admin, house = this.lookScope === 'house', a = this.lookTarget, states = this.hass?.states ?? {};
-    const palette = planPalette(a.planColors, a.planGlow), chosen = a.planColors ?? {};
+    const palette = planPalette(a.planColors, a.planGlow), chosen = a.planColors ?? {}, arrival = ARRIVALS.find(([id]) => id === a.houseArrival) ?? ARRIVALS[0];
     const toggle = (on: boolean, label: string, change: () => void) => html`<button class="end" role="switch" aria-checked=${on} aria-label=${label} @click=${change}><span class=${`tgl ${on ? '' : 'off'}`}></span></button>`;
     const row = (icon: MPIconName, title: string, sub: string, on: boolean, change: () => void) => html`<div class="rw"><span class="ib">${mpIcon(icon, 16)}</span><div><b>${title}</b><small>${sub}</small></div>${toggle(on, title, change)}</div>`;
     const colour = (key: PlanColor, label: string) => html`<div class="pcl"><label class="pc" style=${`--sw:${palette[key]}`} title=${label}><input type="color" aria-label=${label} .value=${palette[key]} @input=${(e: Event) => this.setPlanColors({ ...chosen, [key]: (e.target as HTMLInputElement).value })}></label><span>${label}</span></div>`;
@@ -3758,6 +3758,8 @@ export class MPNexusView extends LitElement {
 
         <div class="rlab">${tr('Style du plan 3D')}</div>
         <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}${a.planStyle === 'hologram' ? row('home', tr('La maison se dessine à l’ouverture'), tr('Une constellation qui prend forme, chaque fois que vous ouvrez Nexus'), a.houseDrawing !== false, () => this.setDrawing(a.houseDrawing === false)) : nothing}</div>
+        ${a.planStyle === 'hologram' ? html`<div class="rsub">${tr('Apparition de la maison')}</div><div class="layers" role="group" aria-label=${tr('Apparition de la maison')}>${ARRIVALS.map(([id, label]) => html`<button aria-pressed=${arrival[0] === id} @click=${() => this.setArrival(id)}><span>${tr(label)}</span></button>`)}</div>
+        <p class="hint-text">${tr(arrival[2])}</p>` : nothing}
         ${a.planStyle === 'hologram' ? html`<div class="rsub">${tr('Nord du plan')}</div><div class="layers" role="group" aria-label=${tr('Nord du plan')}>${([[undefined, 'Non réglé'], [0, 'En haut'], [90, 'À droite'], [180, 'En bas'], [270, 'À gauche']] as const).map(([value, label]) => html`<button aria-pressed=${a.planNorth === value} @click=${() => this.setLook({ planNorth: value })}><span>${tr(label)}</span></button>`)}</div>
         ${a.planNorth === undefined ? nothing : html`<label class="rng"><span><b>${tr('Nord du plan')}</b><small>${Math.round(a.planNorth)}°</small></span><input type="range" min="0" max="355" step="5" .value=${String(a.planNorth)} @input=${(e: Event) => this.setLook({ planNorth: Number((e.target as HTMLInputElement).value) })}></label>`}
         <p class="hint-text">${tr('Indiquez où est le nord quand le plan est vu de dessus : le soleil entre alors par les bonnes fenêtres.')}</p>` : nothing}
@@ -3884,6 +3886,11 @@ export class MPNexusView extends LitElement {
     this.setLook({ houseDrawing: on ? undefined : false });
     // Turned on, it is seen at the next return home.
     if (on) { visits.due = true; try { localStorage.removeItem(HOUSE_DRAWN_KEY); } catch { /* Then tomorrow. */ } }
+  }
+  private setArrival(id: typeof ARRIVALS[number][0]) {
+    this.setLook({ houseArrival: id === ARRIVALS[0][0] ? undefined : id });
+    // Seen at the next return home.
+    if (this.appearance.houseDrawing !== false) visits.due = true;
   }
   /** The page of the house itself rests: its controls fade away and the house starts to turn from where it stands. */
   private resting = false;

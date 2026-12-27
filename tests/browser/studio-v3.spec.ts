@@ -100,10 +100,22 @@ test('the real Nexus stands beside the settings: it follows them at once, and no
   expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mp-nexus.appearance') ?? '{}')))).toEqual([]);
 });
 
+test('another way for the house to appear plays at once beside the settings', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const studio = await openStudio(page, { query: '&section=hologram', lit: true, project: { appearance: { preset: 'glass-blue', planStyle: 'hologram' }, interface: { version: 2 } } });
+  const scene = () => studio.locator('.nexus mp-spatial-viewer').first().evaluate(el => { const { scene } = el as unknown as { scene?: { arrival: string; formed: number; arriving: boolean } }; return scene && { arrival: scene.arrival, formed: scene.formed, arriving: scene.arriving }; });
+  await expect.poll(scene, { timeout: 30_000 }).toEqual({ arrival: 'stars', formed: 1, arriving: false });
+  await studio.getByRole('group', { name: 'Apparition de la maison' }).getByRole('button', { name: 'Balayage' }).click();
+  await expect.poll(async () => (await scene())?.arriving).toBe(true);
+  await expect.poll(scene, { timeout: 30_000 }).toEqual({ arrival: 'sweep', formed: 1, arriving: false });
+});
+
 test('the 3D house, the night photo and a hidden device are set here and saved with the house', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const studio = await openStudio(page, { query: '&section=hologram' });
   await studio.getByLabel('Maison en hologramme').check();
+  await studio.getByRole('group', { name: 'Apparition de la maison' }).getByRole('button', { name: 'Levée' }).click();
   await studio.getByRole('button', { name: 'Néon' }).click();
   await studio.getByLabel('Intensité des halos').fill('140');
   await studio.getByLabel('Buanderie').uncheck();
@@ -118,7 +130,7 @@ test('the 3D house, the night photo and a hidden device are set here and saved w
   await studio.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(studio.locator('.save-note')).toBeVisible();
   const saved = await page.evaluate(() => window.studioTest.saved.at(-1)!);
-  expect(saved.appearance).toMatchObject({ planStyle: 'hologram', planGlow: 1.4, hiddenLayers: ['laundry'], planNorth: 90, nightWallpaper: 'ocean' });
+  expect(saved.appearance).toMatchObject({ planStyle: 'hologram', houseArrival: 'rise', planGlow: 1.4, hiddenLayers: ['laundry'], planNorth: 90, nightWallpaper: 'ocean' });
   expect(Object.keys(saved.appearance.planColors!).length).toBeGreaterThan(3);
   expect(saved.overrides[key!]).toMatchObject({ hidden: true });
 });

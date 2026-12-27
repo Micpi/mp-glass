@@ -278,6 +278,14 @@
         "houseDrawing": {
           "type": "boolean"
         },
+        "houseArrival": {
+          "enum": [
+            "stars",
+            "rise",
+            "sweep",
+            "mist"
+          ]
+        },
         "planNorth": {
           "type": "number",
           "minimum": 0,

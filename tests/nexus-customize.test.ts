@@ -3,7 +3,7 @@ import type { HAState } from '../shared/models';
 import { defaultProject, parseProject } from '../shared/project';
 import { withoutHidden, type SpatialPlan } from '../shared/spatial';
 import { accentPalette, DEFAULT_PALETTE, PLAN_COLOR_KEYS, PLAN_PALETTES, planPalette, roomAmbient, temperatureColor } from '../shared/spatial-state';
-import { cleanLook } from '../frontend/wallpapers';
+import { ARRIVALS, cleanLook } from '../frontend/wallpapers';
 
 const state = (entity_id: string, value: string, attributes: Record<string, unknown> = {}): HAState => ({ entity_id, state: value, attributes });
 const plan: SpatialPlan = { version: 1, enabled: true, floors: [{ id: 'f', name: 'RDC', elevation: 0, height: 2.6, rooms: [{
@@ -57,5 +57,7 @@ describe('Personnaliser: what is set aside', () => {
     expect(() => parseProject({ ...project, appearance: { ...appearance, planStyle: 'other' } })).toThrow();
     expect(cleanLook({ planStyle: 'hologram' })).toEqual({ planStyle: 'hologram' });
     expect(cleanLook({ planStyle: 'other' })).toEqual({});
+    for (const [houseArrival] of ARRIVALS) { expect(cleanLook({ houseArrival })).toEqual({ houseArrival }); expect(() => parseProject({ ...project, appearance: { ...appearance, houseArrival } })).not.toThrow(); }
+    expect(cleanLook({ houseArrival: 'galaxy' })).toEqual({}); expect(() => parseProject({ ...project, appearance: { ...appearance, houseArrival: 'galaxy' } })).toThrow();
   });
 });

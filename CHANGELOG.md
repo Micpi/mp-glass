@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.96.0 — Quatre façons d’apparaître
+
+- **Plus de galaxie.** Il ne reste que l’effet : des points de lumière qui se rassemblent pour former la maison, à l’ouverture de Nexus et en allant vers l’écran de repos.
+- **Quatre apparitions au choix.** Étoiles (par défaut) : les points descendent doucement et se posent. Levée : les murs montent du sol, étage par étage. Balayage : une vague de lumière révèle la maison d’un côté à l’autre. Brume : une poussière de lumière se resserre autour d’elle.
+- **Un réglage « Apparition de la maison ».** Dans le Studio, page Apparence, Maison 3D : la maison affichée à côté rejoue aussitôt l’apparition choisie. Aussi dans Plus, Personnaliser, pour un seul écran ou pour toute la maison.
+- **Plus rapide.** Les points se rassemblent en 3 secondes environ au lieu de 4, sur un étage comme sur plusieurs.
+- **Au retour après une absence**, une maison à plusieurs étages rejoue maintenant toute son apparition, points compris.
+- **Claude peut le proposer.** Le réglage rejoint ceux que l’extension connaît ; il faut installer la nouvelle extension pour cela.
+- **Validation.** Quatre apparitions comparées sur un étage et sur trois, ordinateur et téléphone. Réglage regardé en 390 × 844, 320 × 568, 820 × 1180 et 1440 × 900, dans le Studio et dans Personnaliser.
+
 ## 0.95.0 — Écrans, personnes, scènes, invités et voix
 
 - **La même constellation partout.** Une maison d’un seul étage naît maintenant de la galaxie, comme une maison à plusieurs niveaux, et la traverse aussi pour aller à l’écran de repos. L’ancien dessin en traits disparaît.

@@ -22,7 +22,7 @@ import type { MessageKey } from '../locales';
 import { climateActionMode, entityLabel, COVER_STATES, HVAC, hvacIcon, kindOf, KIND_ICONS, MEDIA_STATES, stateName, type Kind } from '../entities';
 import '../detail';
 import { defineElement } from '../registry';
-import type { CameraView, HousePerson, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
+import type { Arrival, CameraView, HousePerson, LaundryState, LevelProjection, MediaState, OpeningState, SceneLaundry, SceneLevel, SceneMedia, SceneOpening, SpatialScene } from './scene';
 import { hasNearby, placeNearby, type NearbyKind, type PlacedDevice } from '../../shared/nearby';
 import { chosenDevices, inAudience, PresenceFollower, presences, presenceSettings, type Presence, type PresenceConfig, type PresenceSettings, type ScreenPresence } from '../../shared/presence';
 import { isSaunaRoom, isSaunaThermostat, saunaOf, SAUNA_COLOR } from '../../shared/sauna';
@@ -129,7 +129,7 @@ function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHi
 export type ArrangedList='furniture'|'openings'|'media'|'laundry';
 export const splitRef=(ref:string)=>{const cut=ref.indexOf(':');return [ref.slice(0,cut) as ArrangedList,ref.slice(cut+1)] as const;};
 export class MPSpatialViewer extends LitElement {
-  static properties = { people:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, asleep:{type:Boolean}, carrying:{type:Boolean,reflect:true}, floorNotes:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, gathered:{type:Boolean}, birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false}, workshop:{type:Boolean,reflect:true}, locked:{type:Boolean}, measuring:{type:Boolean,reflect:true}, taped:{state:true} };
+  static properties = { people:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, asleep:{type:Boolean}, carrying:{type:Boolean,reflect:true}, floorNotes:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, gathered:{type:Boolean}, birth:{attribute:false}, arrival:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false}, workshop:{type:Boolean,reflect:true}, locked:{type:Boolean}, measuring:{type:Boolean,reflect:true}, taped:{state:true} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -505,6 +505,8 @@ export class MPSpatialViewer extends LitElement {
   carrying = false;
   /** Set once to have the house draw itself in light, as soon as it is there; told by `plan-birth` when it starts. */
   birth?: string;
+  /** How the points of the house come together; another choice is shown at once. */
+  arrival:Arrival='stars';
   /** What falls and blows on the house of the hologram. */
   air?: { rain:number; snow:number; wind:number };
   focusRoom = '';
@@ -715,14 +717,18 @@ export class MPSpatialViewer extends LitElement {
         this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;},this.bare);
         this.scene.setHand(this.hand);this.scene.steady=this.workshop;this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);this.scene.setPeople(this.people);this.scene.setAsleep(this.asleep);
         if(this.stage)this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
-        this.draw();this.arrive();
+        this.scene.arrival=this.arrival;this.draw();this.arrive();
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
       finally { this.loading=false; }
     } else if (this.scene && (changed.has('plan') || changed.has('floor') || changed.has('walls') || changed.has('hologram') || this.geometry()!==this.drawnGeometry || this.content()!==this.drawnContent)) {
       // An edit that leaves the outlines as they were (a name, a link, a window placed) keeps the camera where it is.
       this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry&&!(this.workshop&&this.drawnRooms===this.roomNames())), changed.get('floor') as string|undefined);
     }
-    if(this.scene&&changed.has('birth')&&!this.loading)this.arrive();
+    if(this.scene){
+      const before=this.scene.arrival;this.scene.arrival=this.arrival;
+      if(changed.has('birth')&&!this.loading)this.arrive();
+      else if(before!==this.arrival&&!this.loading&&!this.scene.arriving)this.comeAgain();
+    }
     if(this.scene&&changed.has('sun'))this.scene.setSun(this.sun);
     if(this.scene&&changed.has('air'))this.scene.setAir(this.air);
     if(this.scene&&changed.has('people'))this.scene.setPeople(this.people);
@@ -862,10 +868,10 @@ export class MPSpatialViewer extends LitElement {
     if(!this.birth||!this.scene)return;
     this.scene.setFlowMotion(!this.calm);
     // Once only, even when the plan is drawn again meanwhile.
-    this.birth='';
-    if(this.scene.birth(()=>this.removeAttribute('arriving')))this.setAttribute('arriving','');
+    this.birth='';this.comeAgain();
     this.dispatchEvent(new CustomEvent('plan-birth',{bubbles:true,composed:true}));
   }
+  private comeAgain(){if(this.scene?.birth(()=>this.removeAttribute('arriving')))this.setAttribute('arriving','');}
   /** Lets a scene that just ran pass through the hologram, over the rooms of the devices it set. */
   playScene(entities:readonly string[],color:string){
     const ids=new Set(entities);

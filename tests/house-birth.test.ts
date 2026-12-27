@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { BIRTH, HouseBirth } from '../frontend/spatial/birth';
 import { houseDay, Visits } from '../frontend/v2/plus';
 
-describe('the house coming out of the stars', () => {
+describe('the house coming out of points of light', () => {
   it('has its points in place before its glass stands alone, whether one floor or several', () => {
     for (const end of Object.values(BIRTH)) {
       const birth = new HouseBirth(end, () => undefined); expect(birth.formed).toBe(0);
-      birth.step(1, []); expect(birth.formed).toBe(0); expect(birth.dawned).toBeGreaterThan(.9); expect(birth.seen).toBe(0);
+      birth.step(1, []); expect(birth.formed).toBeLessThan(.5); expect(birth.dawned).toBeGreaterThan(.9); expect(birth.seen).toBe(0);
       birth.step(4, []); expect(birth.formed).toBe(1); expect(birth.seen).toBe(1); expect(birth.over).toBe(true);
     }
     // One floor: the glass waits until nearly every point is there.
-    const floor = new HouseBirth(BIRTH.floor, () => undefined); floor.step(3.3, []); expect(floor.seen).toBe(0); expect(floor.formed).toBeGreaterThan(.6);
+    const floor = new HouseBirth(BIRTH.floor, () => undefined); floor.step(2, []); expect(floor.seen).toBe(0); expect(floor.formed).toBeGreaterThan(.6);
   });
   it('lights the rooms one after the other once the house is there, and hurries when touched', () => {
     const run = (rush: boolean) => {

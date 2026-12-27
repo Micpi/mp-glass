@@ -1,10 +1,10 @@
 export const smooth=(from:number,to:number,t:number)=>{const k=Math.min(1,Math.max(0,(t-from)/(to-from)));return k*k*(3-2*k);};
 /** Seconds until the glass of the house shows: the whole house keeps its points, a floor on its own waits for them to settle. */
-export const BIRTH={whole:2.2,floor:3.8};
-/** Seconds the points take to come down from the galaxy, the first third of them spent turning there. */
-const COMING=4.3;
+export const BIRTH={whole:2.1,floor:2.5};
+/** Seconds the points take to find their places. */
+export const COMING=2.9;
 
-/** The time line of the house coming out of the stars: its points settle, its glass shows, then its lamps light up. */
+/** The time line of the house coming out of points of light: its points settle, its glass shows, then its lamps light up. */
 export class HouseBirth {
   /** Seconds since it began. */
   age=0;
@@ -19,7 +19,7 @@ export class HouseBirth {
   /** When the light of the first room may come. */
   private get dawn(){return this.end+.45;}
   /** How far the points have come together, and how far they have lit up, from 0 to 1. */
-  get formed(){return Math.min(1,Math.max(0,(this.age/COMING-.34)/.66));}
+  get formed(){return Math.min(1,this.age/COMING);}
   get dawned(){return Math.min(1,this.age/COMING*4);}
   /**
    * `dt` seconds further. `waiting`: the rooms whose light has yet to come, in their order; the one lit now is returned.

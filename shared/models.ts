@@ -57,8 +57,10 @@ export interface AppearanceConfig {
   planStyle?: 'hologram';
   /** The weather over the photo, with the hologram; shown unless false. */
   photoWeather?: boolean;
-  /** The hologram draws itself in light the first time it is opened in a day; it does unless false. */
+  /** The hologram draws itself in light each time Nexus is opened; it does unless false. */
   houseDrawing?: boolean;
+  /** How the points of the hologram come together, on opening and on the way to rest; unset is 'stars'. */
+  houseArrival?: 'stars' | 'rise' | 'sweep' | 'mist';
   /** Where north is on the plan seen from above, in degrees clockwise from its top: the sun then shines through the right windows. */
   planNorth?: number;
   /** How bright the halos of the plan shine: 1 as designed. */

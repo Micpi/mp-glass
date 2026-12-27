@@ -82,7 +82,7 @@ async function openStudio(page: Page, initial?: ScreenProfiles) {
     document.body.replaceChildren(panel);
   }, initial);
   const studio = page.locator('mp-glass-settings');
-  await studio.locator('.steps button').filter({ hasText: 'Style' }).click();
+  await studio.locator('.rail button').filter({ hasText: 'Écrans' }).click();
   return studio;
 }
 
@@ -101,7 +101,7 @@ test('Studio saves independent profiles, a phone follows one profile, then retur
   await expect(studio.locator('[data-preview=immersion] .hp-plan > h3')).toHaveText('Salon');
   await profiles.last().locator('select').selectOption('activite');
   await expect(studio.locator('[data-preview=activite] .hp-album')).toBeVisible();
-  await studio.locator('.actions').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await studio.locator('.top-actions').getByRole('button', { name: 'Enregistrer', exact: true }).click();
   const saved = await page.evaluate(() => (window as unknown as { savedScreens: ScreenProfiles }).savedScreens);
   expect(Object.values(saved)).toEqual([{ name: 'Tablette salon', style: 'immersion', roomId: 'living' }, { name: 'Ordinateur', style: 'activite' }]);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -188,7 +188,7 @@ test('saving in Studio updates two open screens independently, without a navigat
     });
     const studio = await openStudio(page, initial.screens);
     const profile = studio.locator('.hs-profile').first();
-    const save = studio.locator('.actions').getByRole('button', { name: 'Enregistrer', exact: true });
+    const save = studio.locator('.top-actions').getByRole('button', { name: 'Enregistrer', exact: true });
     await profile.locator('select').first().selectOption('activite');
     await expect(a.locator('.app')).toHaveAttribute('data-home', 'maison');
     await save.click();

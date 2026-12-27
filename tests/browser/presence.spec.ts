@@ -129,7 +129,6 @@ test('the Studio edits, undoes and saves presence, for the home and for one scre
     const { defaultProject } = await import(projectModule), { home } = await import(fixturesModule), { examplePlan } = await import(planModule);
     const snapshot = home(1), panel = document.createElement('mp-glass-settings');
     let record = { revision: 0, project: { ...defaultProject(), spatial: examplePlan(), interface: { version: 2, screens: { screen_tv: { name: 'Télévision', style: 'original' } } } } };
-    localStorage.setItem('mp-glass.studio.expert:test', '1');
     Object.assign(panel, { hass: { connection: {}, language: 'fr', user: { id: 'test', is_admin: true },
       states: { ...snapshot.states, 'person.camille': { entity_id: 'person.camille', state: 'home', attributes: { friendly_name: 'Camille' } },
         [phone]: { entity_id: phone, state: 'Récepteur 1', attributes: { suivi: 'a_proximite', appareil: 'Téléphone', type: 'tel', distance: 1 } } },
@@ -147,7 +146,7 @@ test('the Studio edits, undoes and saves presence, for the home and for one scre
     document.body.replaceChildren(panel);
   }, PHONE);
   const studio = page.locator('mp-glass-settings');
-  await studio.locator('.rail button', { hasText: 'Présence et localisation' }).click();
+  await studio.locator('.rail button', { hasText: 'Personnes' }).click();
   await studio.getByLabel('Regroupement', { exact: true }).selectOption('people');
   await studio.getByLabel('Clés', { exact: true }).uncheck();
   await studio.getByLabel('Mode invité : tout anonymiser').check();

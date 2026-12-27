@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.92.0 — Le Studio à l’image de Nexus
+
+- **Votre vraie page à côté des réglages.** Le Studio affiche maintenant le vrai Nexus, avec votre photo et votre maison, à la place d’un dessin simplifié. Chaque réglage s’y voit tout de suite. Cet aperçu ne commande rien : on peut le regarder sans risque d’allumer une lampe.
+- **Un seul Studio.** Le mode essentiel et le mode expert disparaissent. En haut, cinq mots : Maison, Plan 3D, Apparence, Écrans, Personnes. Sur téléphone, la maison reste visible au-dessus des réglages et ces mots sont en bas, sous le pouce.
+- **La page Maison dit ce qu’il reste à faire.** Équipements à ranger, pièces du plan à relier, pièces sans meubles : chaque ligne a son bouton pour y aller. Dessous, ce que contient la maison et la recherche d’un réglage.
+- **Apparence complète.** Ces choix n’existaient que sur le dashboard, ils sont maintenant aussi dans le Studio : les ambiances, le fond de nuit, la lumière et la météo sur la photo, la maison en hologramme et son dessin à l’ouverture, les palettes et les douze couleurs du plan, l’intensité des halos, les calques, le nord du plan, le résumé et les scènes de l’accueil.
+- **Tous les équipements au même endroit.** Un équipement déjà rangé peut être renommé, changé de pièce ou masqué, avec une recherche.
+- **Un écran qui a ses propres réglages le dit.** Le Studio propose alors de les prendre pour toute la maison, ou de les retirer.
+- **Limites.** La page Plan 3D garde ses outils actuels dans le nouveau cadre. Les pages Interface et Personnes montrent encore un aperçu simplifié. Les appareils suivis ne sont pas dessinés dans l’aperçu des autres pages. Avec l’ancienne interface v1, l’aperçu reste simplifié.
+- **Validation.** Pages comparées avec la maquette validée, de 320 à 3440 px de large, et touchées au doigt sur deux tailles de téléphone. La recherche mène à chacun des réglages qu’elle propose.
+
 ## 0.91.0 — Constellation
 
 - **La maison en points de lumière.** En hologramme, « Toute la maison » se dessine en fins contours et en étoiles posées sur les murs. À l’ouverture, une galaxie se rassemble et devient la maison. Les lumières et les températures brillent à leur vraie place, à l’intérieur.

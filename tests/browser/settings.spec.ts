@@ -53,11 +53,8 @@ test('strategy and settings use registry/project contracts and retain manual ove
     {type:'lovelace/dashboards/create',url_path:'mp-glass',title:'MP Nexus',icon:'mdi:view-dashboard',show_in_sidebar:true,require_admin:false},
     {type:'lovelace/config/save',url_path:'mp-glass',config:{strategy:{type:'custom:mp-glass'}}},
   ]);
-  // The Studio opens on the essential depth; the rail of sections belongs to the expert one, remembered for this user.
-  await expect(page.getByRole('button',{name:/Équipements/})).toHaveCount(0);
-  await page.getByRole('button',{name:'Mode expert'}).click();
-  expect(await page.evaluate(()=>localStorage.getItem('mp-glass.studio.expert:test'))).toBe('1');
-  await page.getByRole('button',{name:/Équipements/}).click();
+  // One Studio for everyone: it opens on what is left to do, and every section is one word away.
+  await page.locator('.subs').getByRole('button',{name:'Équipements'}).click();
   await expect(page.getByText('Éclairage principal',{exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Pièce',exact:true}).selectOption('salon');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -98,10 +95,9 @@ test('one room change in the Studio moves the equipment on the plan and on the r
     panel.hass=hass;document.body.replaceChildren(panel);
     Object.assign(window,{settingsTest:{hass,record:()=>record}});
   });
-  await page.getByRole('button',{name:'Mode expert'}).click();
-  await page.getByRole('button',{name:/Équipements/}).click();
-  await expect(page.locator('.device').filter({hasText:'Bureau · Température'})).toBeVisible();
-  await page.getByRole('button',{name:/Plan 3D/}).click();
+  await page.locator('.subs').getByRole('button',{name:'Équipements'}).click();
+  await expect(page.locator('.device:not([data-device])').filter({hasText:'Bureau · Température'})).toBeVisible();
+  await page.locator('.rail').getByRole('button',{name:'Plan 3D'}).click();
   const editor=page.locator('mp-spatial-editor');
   await expect(editor.getByRole('note')).toContainText('Plan par défaut');
   await expect(editor.getByText('Équipements automatiques · 2')).toBeVisible();
@@ -118,7 +114,7 @@ test('one room change in the Studio moves the equipment on the plan and on the r
   expect(dashboard.views[0]!.mp_spatial!.floors[0]!.rooms.map(r=>[r.name,r.entityIds])).toEqual([['Salon',['light.circuit_0']],['Cuisine',['light.circuit_1']]]);
   expect(dashboard.views.find(v=>v.path==='area-kitchen')!.cards.map(c=>c.entity)).toEqual(['light.circuit_1']);
 });
-test('the guided path assigns rooms by selection, undoes, imports and resolves a conflict without losing edits',async({page})=>{
+test('the Studio assigns rooms by selection, undoes, imports and resolves a conflict without losing edits',async({page})=>{
   await page.goto('/');
   await page.evaluate(async()=>{
     const projectModule='/shared/project.ts';const fixturesModule='/tests/fixtures.ts';
@@ -143,14 +139,13 @@ test('the guided path assigns rooms by selection, undoes, imports and resolves a
     panel.hass=hass;document.body.replaceChildren(panel);
     Object.assign(window,{settingsTest:{record:()=>record,bump:()=>{record={revision:record.revision+1,project:{...record.project,project:{name:'Renommée ailleurs'}}};}}});
   });
-  // Step 1: what was found, in plain words, and the dashboard link at hand.
-  await expect(page.getByText('Trois étapes pour votre dashboard')).toBeVisible();
-  await expect(page.getByRole('link',{name:'Voir le dashboard'})).toBeVisible();
-  const homeless=page.locator('.stats .surface').filter({hasText:'Sans pièce'});
-  await expect(homeless).toContainText('3');
-  await page.getByRole('button',{name:/Continuer/}).click();
-  // Step 2: select all three, one room for the selection.
-  await expect(page.locator('.device')).toHaveCount(3);
+  // What is left to do, in plain words, with the word that leads there.
+  await expect(page.getByRole('heading',{name:/Tout est prêt, sauf \d points/})).toBeVisible();
+  await page.locator('.todo .line').filter({hasText:'3 équipements à ranger'}).getByRole('button',{name:'Ranger'}).click();
+  await expect(page.locator('.stats .surface').filter({hasText:'Sans pièce'})).toContainText('3');
+  // Select all three, one room for the selection.
+  const review=page.locator('.device:not([data-device])');
+  await expect(review).toHaveCount(3);
   const undo=page.getByRole('button',{name:'Annuler la dernière modification'});
   await expect(undo).toBeDisabled();
   await page.getByRole('checkbox',{name:'Tout sélectionner'}).check();
@@ -159,12 +154,11 @@ test('the guided path assigns rooms by selection, undoes, imports and resolves a
   await expect(page.getByText('Tout est en place : chaque équipement reconnu a sa pièce.')).toBeVisible();
   // One undo brings the three back; redo the assignment.
   await undo.click();
-  await expect(page.locator('.device')).toHaveCount(3);
+  await expect(review).toHaveCount(3);
   await expect(undo).toBeDisabled();
   await page.getByRole('checkbox',{name:'Tout sélectionner'}).check();
   await page.getByRole('combobox',{name:'Pièce pour la sélection'}).selectOption('kitchen');
-  // Step 3: one preset is the whole style choice.
-  await page.getByRole('button',{name:/Continuer/}).click();
+  await page.locator('.rail').getByRole('button',{name:'Apparence'}).click();
   await page.getByRole('button',{name:'Glass Warm'}).click();
   // Saved elsewhere meanwhile: the conflict says what differs and keeps the edits made here.
   await page.evaluate(()=>(window as unknown as {settingsTest:{bump:()=>void}}).settingsTest.bump());
@@ -178,13 +172,13 @@ test('the guided path assigns rooms by selection, undoes, imports and resolves a
   expect(saved.project.project.name).toBe('Maison test');
   expect(saved.project.appearance.preset).toBe('glass-warm');
   expect(saved.project.overrides).toEqual({'stable-0':{areaId:'kitchen'},'stable-1':{areaId:'kitchen'},'stable-2':{areaId:'kitchen'}});
-  // Expert depth: a project file can be imported with a summary of what it changes, and each device is explained in words.
-  await page.getByRole('button',{name:'Mode expert'}).click();
-  await page.getByRole('button',{name:/Équipements/}).click();
+  // A project file can be imported with a summary of what it changes, and each device is explained in words.
+  await page.locator('.rail').getByRole('button',{name:'Maison'}).click();
+  await page.locator('.subs').getByRole('button',{name:'Équipements'}).click();
   const imported=structuredClone(saved.project);imported.project.name='Villa importée';imported.overrides={'stable-0':{areaId:'salon'}};
   await page.getByLabel('Importer un projet').setInputFiles({name:'projet.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
   await expect(page.getByRole('status').filter({hasText:'Projet importé'})).toContainText('Projet importé : le nom de la maison, 3 équipements (pièce, nom ou visibilité). Vérifiez l’aperçu puis enregistrez.');
-  const circuit=page.locator('.device').filter({hasText:'Circuit 1'});
+  const circuit=page.locator('.device:not([data-device])').filter({hasText:'Circuit 1'});
   await expect(circuit).toBeVisible();
   await circuit.getByText('Pourquoi cette carte ?').click();
   await expect(circuit.locator('.why')).toContainText('Home Assistant le déclare comme lumière');

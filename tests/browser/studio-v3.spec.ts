@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import type { ProjectConfig } from '../../shared/models';
 import { openStudio } from './studio-fixture';
 
 const screens = { screen_tv: { name: 'Télévision', style: 'original' as const, presence: { identities: false } } };
@@ -8,12 +9,10 @@ const inside = async (page: Page, locator: Locator) => {
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
   expect(box.y).toBeGreaterThanOrEqual(0); expect(box.y + box.height).toBeLessThanOrEqual(height);
 };
-const expert = (page: Page) => page.addInitScript(() => localStorage.setItem('mp-glass.studio.expert:test', '1'));
 
 for (const [name, width, height] of [['wide', 1920, 1080], ['desktop', 1440, 900], ['laptop', 1280, 720], ['tablet', 1024, 768], ['portrait', 820, 1180], ['phone', 390, 844], ['small phone', 320, 640]] as const) {
   test(`the bar keeps every action on a ${name}, with a draft and unsaved edits`, async ({ page }) => {
-    await expert(page);
-    await page.setViewportSize({ width, height });
+      await page.setViewportSize({ width, height });
     const studio = await openStudio(page, { deployed: false, query: '&section=identity' });
     await studio.getByLabel('Nom de la maison').fill('Une maison au nom vraiment très long pour la barre');
     await expect(studio.getByText('Modifications non enregistrées')).toBeVisible();
@@ -33,10 +32,9 @@ for (const [name, width, height] of [['wide', 1920, 1080], ['desktop', 1440, 900
 }
 
 test('the search reaches every setting it knows, under the words its section shows', async ({ page }) => {
-  await expert(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   const studio = await openStudio(page, { project: { interface: { version: 2, screens } } });
-  await expect(studio.getByRole('heading', { name: 'Vue d’ensemble' })).toBeVisible();
+  await expect(studio.getByRole('heading', { name: /Tout est prêt/ })).toBeVisible();
   const missed = await studio.evaluate(async element => {
     const navModule = '/frontend/studio-nav.ts', { SETTINGS, revealSetting } = await import(navModule) as typeof import('../../frontend/studio-nav');
     const panel = element as HTMLElement & { go: (section: string) => void; updateComplete: Promise<unknown> }, missing: string[] = [];
@@ -48,39 +46,82 @@ test('the search reaches every setting it knows, under the words its section sho
   });
   expect(missed).toEqual([]);
   const search = studio.getByRole('searchbox', { name: 'Rechercher un réglage' });
+  await studio.locator('nav.rail').getByRole('button', { name: 'Maison' }).click();
   await search.fill('opacite');
   await studio.getByRole('button', { name: /Opacité des marqueurs/ }).click();
   await expect(studio.getByRole('heading', { name: 'Présence et localisation' })).toBeVisible();
   await expect(studio.getByLabel('Opacité des marqueurs')).toBeFocused();
+  await studio.locator('nav.rail').getByRole('button', { name: 'Maison' }).click();
   await search.fill('zzz');
   await expect(studio.getByText('Aucun réglage ne correspond.')).toBeVisible();
   await search.press('Escape');
-  await expect(studio.locator('.rail').getByRole('button', { name: 'Identité' })).toBeVisible();
+  await expect(studio.locator('.lines.todo')).toBeVisible();
 });
 
-test('the overview says what each domain holds and opens what is left to do', async ({ page }) => {
-  await expert(page);
+test('the first page says what is left to do and what the house holds, one word away from each', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const studio = await openStudio(page, { project: { interface: { version: 2, screens } } });
-  const card = (id: string) => studio.locator(`.domain-card[data-domain=${id}]`);
-  await expect(studio.locator('.domain-card')).toHaveCount(5);
-  await expect(card('home')).toContainText(/\d+ équipements à ranger/);
-  await expect(card('people')).toContainText('4 appareils suivis');
-  await expect(card('screens')).toContainText('MP Nexus v2 · 1 profil d’écran');
-  await expect(card('look')).toContainText('Glass Blue');
-  await card('home').click();
+  const line = (name: string) => studio.locator('button.line').filter({ hasText: name });
+  await expect(studio.locator('.todo')).toContainText(/\d+ équipements à ranger/);
+  await expect(line('Appareils suivis')).toContainText('4');
+  await expect(line('Écrans réglés')).toContainText('1');
+  await expect(line('Style')).toContainText('Nuit bleue');
+  await studio.locator('.todo').getByRole('button', { name: 'Ranger' }).click();
   await expect(studio.getByRole('heading', { name: 'Équipements', exact: true })).toBeVisible();
-  // The address follows the section, so a reload or a shared link comes back to it; the essential depth forgets it.
+  // The address follows the section, so a reload or a shared link comes back to it.
   expect(new URL(page.url()).searchParams.get('section')).toBe('devices');
-  await studio.getByRole('button', { name: 'Mode essentiel' }).click();
-  expect(new URL(page.url()).searchParams.has('section')).toBe(false);
-  await expect(studio.locator('.steps')).toBeVisible();
-  await studio.locator('.everything .domain-card[data-domain=people]').click();
-  await expect(studio.getByRole('heading', { name: 'Présence et localisation' })).toBeVisible();
+});
+
+test('the real Nexus stands beside the settings: it follows them at once, and nothing in it answers or commands', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // This screen was given a look of its own, from the dashboard.
+  await page.addInitScript(() => localStorage.setItem('mp-nexus.appearance', JSON.stringify({ accent: '#ff7d9c' })));
+  const studio = await openStudio(page, { query: '&section=content', project: { appearance: { preset: 'glass-blue', planStyle: 'hologram' } } }), nexus = studio.locator('.nexus mp-nexus-view-v2');
+  await expect(nexus.locator('.hclock')).toBeVisible();
+  expect(await nexus.evaluate(e => (e as HTMLElement).inert)).toBe(true);
+  await studio.getByLabel('Horloge').uncheck();
+  await expect(nexus.locator('.hclock')).toHaveCount(0);
+  await studio.getByRole('button', { name: 'Annuler la dernière modification' }).click();
+  await expect(nexus.locator('.hclock')).toBeVisible();
+  const accent = () => nexus.evaluate(e => getComputedStyle(e).getPropertyValue('--mp-accent').trim());
+  expect(await accent()).not.toBe('#ff7d9c');
+  await studio.locator('nav.rail').getByRole('button', { name: 'Apparence' }).click();
+  await studio.getByRole('button', { name: 'Désert', exact: true }).click();
+  await expect.poll(accent).toBe(await studio.evaluate(e => (e as unknown as { response: { project: ProjectConfig } }).response.project.appearance.accent));
+  // Taken for the whole house, then forgotten here once saved.
+  await studio.getByRole('button', { name: 'Les prendre pour toute la maison' }).click();
+  await expect.poll(accent).toBe('#ff7d9c');
+  expect(await page.evaluate(() => localStorage.getItem('mp-nexus.appearance'))).toContain('ff7d9c');
+  await studio.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(studio.locator('.save-note')).toBeVisible();
+  expect(await page.evaluate(() => window.studioTest.saved.at(-1)!.appearance.accent)).toBe('#ff7d9c');
+  expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mp-nexus.appearance') ?? '{}')))).toEqual([]);
+});
+
+test('the 3D house, the night photo and a hidden device are set here and saved with the house', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const studio = await openStudio(page, { query: '&section=hologram' });
+  await studio.getByLabel('Maison en hologramme').check();
+  await studio.getByRole('button', { name: 'Néon' }).click();
+  await studio.getByLabel('Intensité des halos').fill('140');
+  await studio.getByLabel('Buanderie').uncheck();
+  await studio.getByRole('button', { name: 'À droite', exact: true }).click();
+  await studio.locator('.subs').getByRole('button', { name: 'Photo' }).click();
+  await studio.getByRole('button', { name: 'Nuit', exact: true }).click();
+  await studio.getByRole('button', { name: 'Océan', exact: true }).click();
+  await studio.locator('nav.rail').getByRole('button', { name: 'Maison' }).click();
+  await studio.locator('.subs').getByRole('button', { name: 'Équipements' }).click();
+  const device = studio.locator('[data-device]').first(), key = await device.getAttribute('data-device');
+  await device.getByRole('checkbox').uncheck();
+  await studio.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(studio.locator('.save-note')).toBeVisible();
+  const saved = await page.evaluate(() => window.studioTest.saved.at(-1)!);
+  expect(saved.appearance).toMatchObject({ planStyle: 'hologram', planGlow: 1.4, hiddenLayers: ['laundry'], planNorth: 90, nightWallpaper: 'ocean' });
+  expect(Object.keys(saved.appearance.planColors!).length).toBeGreaterThan(3);
+  expect(saved.overrides[key!]).toMatchObject({ hidden: true });
 });
 
 test('presence is previewed on the plan as it is edited, for the home and for the screen in hand', async ({ page }) => {
-  await expert(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   // This browser hides the devices on its own plan: the preview still shows what the home gets.
   await page.addInitScript(() => localStorage.setItem('mp-glass.plan-nearby', '0'));
@@ -98,42 +139,37 @@ test('presence is previewed on the plan as it is edited, for the home and for th
   await expect(markers).toHaveCount(3);
 });
 
-test('on a phone the domains stay at hand and the preview opens above the settings', async ({ page }) => {
-  await expert(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const studio = await openStudio(page), rail = studio.locator('.rail');
-  await inside(page, rail);
-  await rail.getByRole('button', { name: 'Apparence' }).click();
-  await rail.getByRole('button', { name: 'Arrière-plan' }).click();
-  await expect(studio.getByRole('heading', { name: 'Arrière-plan' })).toBeVisible();
-  await page.mouse.wheel(0, 600);
-  await inside(page, rail);
-  await inside(page, studio.getByRole('button', { name: 'Enregistrer', exact: true }));
-  await rail.getByRole('button', { name: 'Style & matière' }).click();
-  await expect(studio.locator('.preview')).toHaveCount(0);
-  await studio.getByRole('button', { name: 'Voir l’aperçu' }).click();
-  await inside(page, studio.locator('.preview'));
-  await studio.getByRole('button', { name: 'Masquer l’aperçu' }).click();
-  await rail.getByRole('button', { name: 'Vue d’ensemble' }).click();
-  await studio.getByRole('searchbox').fill('horloge');
-  await studio.locator('.found-list button').first().click();
-  await expect(studio.getByLabel('Horloge')).toBeFocused();
-  await studio.getByLabel('Autres actions').click();
-  await studio.getByRole('button', { name: 'Mode essentiel' }).click();
-  await expect(rail).toHaveCount(0);
-  await expect(studio.locator('.steps')).toBeVisible();
-  expect(await overflow(page)).toBeLessThanOrEqual(1);
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true });
+  for (const [width, height] of [[390, 844], [320, 640]] as const) test(`on a phone of ${width} px the house stays above its settings and the domains under the thumb`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const studio = await openStudio(page), rail = studio.locator('nav.rail');
+    await inside(page, rail);
+    await rail.getByRole('button', { name: 'Apparence' }).tap();
+    await studio.locator('.subs').getByRole('button', { name: 'Photo' }).tap();
+    await expect(studio.getByRole('heading', { name: 'Arrière-plan' })).toBeVisible();
+    await inside(page, studio.locator('.preview'));
+    await studio.locator('.form-panel').evaluate(e => e.scrollTo(0, 600));
+    await inside(page, rail);
+    await inside(page, studio.getByRole('button', { name: 'Enregistrer', exact: true }));
+    await rail.getByRole('button', { name: 'Maison' }).tap();
+    await studio.getByRole('searchbox').fill('horloge');
+    await studio.locator('.found-list button').first().tap();
+    await expect(studio.getByLabel('Horloge')).toBeFocused();
+    await studio.getByLabel('Horloge').tap();
+    await expect(studio.getByLabel('Horloge')).not.toBeChecked();
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+  });
 });
 
 test('the Studio follows the room Home Assistant leaves it, beside its sidebar', async ({ page }) => {
-  await expert(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   const studio = await openStudio(page);
   await expect(studio).toHaveAttribute('size', 'desktop');
   await studio.evaluate(element => { element.style.width = '1024px'; element.style.marginLeft = '256px'; });
   await expect(studio).toHaveAttribute('size', 'tablet');
-  for (const section of ['Maison', 'Occupants', 'Écrans', 'Apparence', 'Fonctionnalités']) {
-    await studio.locator('.rail').getByRole('button', { name: section, exact: true }).click();
+  for (const section of ['Maison', 'Plan 3D', 'Apparence', 'Écrans', 'Personnes']) {
+    await studio.locator('nav.rail').getByRole('button', { name: section, exact: true }).click();
     expect(await overflow(page), section).toBeLessThanOrEqual(1);
   }
 });

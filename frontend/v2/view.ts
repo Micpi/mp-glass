@@ -232,6 +232,8 @@ export class MPNexusView extends LitElement {
 
   cards: HTMLElement[] = [];
   badges: HTMLElement[] = [];
+  /** Shown by the Studio beside its settings, set before the page is plugged in: it draws the look of the house, listens to nothing and commands nothing. */
+  preview = false;
   private incoming?: Hass;
   get hass(): Hass | undefined { return this.link.hass; }
   set hass(value: Hass | undefined) { this.incoming = value; }
@@ -281,6 +283,7 @@ export class MPNexusView extends LitElement {
   private folded = false;
   private get homeLayout() { return resolveLayout(this.homeScreen.choice, this.profiles); }
   private watchProfiles() {
+    if (this.preview) return;
     const connection = this.isConnected && this.hass?.connection;
     const feed = connection ? screenFeed(connection) : undefined;
     if (feed === this.liveProfiles) return;
@@ -535,7 +538,7 @@ export class MPNexusView extends LitElement {
   };
   /** The look shown: the house's (or its draft while an administrator edits it), then what this screen sets for itself. */
   private applyLook() {
-    this.appearance = { ...(this.houseDraft ?? this.houseLook), ...this.screenLook };
+    this.appearance = { ...(this.houseDraft ?? this.houseLook), ...(this.preview ? {} : this.screenLook) };
     applyAppearance(this, this.appearance);
     const a = this.appearance;
     this.toggleAttribute('hologram', a.planStyle === 'hologram');
@@ -557,6 +560,12 @@ export class MPNexusView extends LitElement {
   }
   connectedCallback() {
     super.connectedCallback();
+    if (this.preview) {
+      this.resize.observe(this);
+      this.clock = window.setInterval(() => this.requestUpdate(), 15_000);
+      this.measure();
+      return;
+    }
     if (document.visibilityState === 'visible') visits.come(this);
     this.takeAskedRoom();
     this.header = claimHeader(this);
@@ -628,6 +637,13 @@ export class MPNexusView extends LitElement {
     this.queueLoading = false;
   }
   protected updated(changed: PropertyValues) {
+    if (this.preview) {
+      const head = this.renderRoot.querySelector('.shead') ?? undefined;
+      if (head !== this.headSeen) { this.headWatch.disconnect(); this.headSeen = head; if (head) this.headWatch.observe(head); }
+      if (head) this.measureHead();
+      fillRanges(this.renderRoot); this.observeProtectedImages();
+      return;
+    }
     if (changed.has('hass')) this.watchScenes(changed.get('hass') as Hass | undefined);
     if (!this.online) return;
     const button = this.renderRoot.querySelector<HTMLElement>('.room-strip [aria-pressed=true]') ?? undefined;
@@ -672,6 +688,7 @@ export class MPNexusView extends LitElement {
 
   /** The app fills the visible HA WebView, including after iPhone rotation or a native inset change. */
   private measure = () => {
+    if (this.preview) { this.fit(this.clientWidth, this.parentElement?.clientHeight || innerHeight); return; }
     const viewport = window.visualViewport;
     const top = Math.max(0, this.getBoundingClientRect().top - (viewport?.offsetTop ?? 0));
     // WKWebView can report a visual viewport shortened by the home-indicator inset.
@@ -680,11 +697,13 @@ export class MPNexusView extends LitElement {
     const screen = Math.max(innerHeight, document.documentElement.clientHeight);
     const viewportHeight = screen - visible > 100 ? visible : Math.max(visible, screen);
     const height = Math.max(1, Math.floor(viewportHeight - top));
-    const width = this.clientWidth || viewport?.width || innerWidth;
+    this.fit(this.clientWidth || viewport?.width || innerWidth, height);
+  };
+  private fit(width: number, height: number) {
     this.style.setProperty('--mp-app-height', `${height}px`);
     const layout: Layout = width < 700 || (height < 520 && width < 1000) ? 'phone' : width >= 1200 ? 'desk' : height > width ? 'portrait' : 'rail';
     if (layout !== this.layout || this.getAttribute('layout') !== layout) { this.layout = layout; this.setAttribute('layout', layout); }
-  };
+  }
   private escape = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || this.detail || e.composedPath().some(node => node instanceof HTMLDialogElement && node.open)) return;
     if (this.languageOpen) this.languageOpen = false;
@@ -3843,7 +3862,7 @@ export class MPNexusView extends LitElement {
   private birth = '';
   private houseDrawn = () => { this.birth = ''; };
   private greet() {
-    if (!visits.due && !this.woken || !this.onStage || this.saving || this.full || document.visibilityState !== 'visible') return;
+    if (this.preview || !visits.due && !this.woken || !this.onStage || this.saving || this.full || document.visibilityState !== 'visible') return;
     const opened = visits.due; visits.due = this.woken = false;
     if (this.room || this.replay || this.appearance.houseDrawing === false || this.appearance.motion === false) return;
     // Each time Nexus is opened, once a day when the screen wakes; a day still to come, as the browser tests keep, holds it back.

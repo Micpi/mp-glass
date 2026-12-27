@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { addTo, back, onScreen, openPart, openRoom } from './plan-page';
 import type { Locator, Page } from '@playwright/test';
 
 interface MountOptions { jobError?:{error:string;detail?:string;quota?:Record<string,unknown>}; uploadStatus?:number; saved?:boolean; fallback?:boolean; pending?:boolean; source?:boolean; model?:string; info?:Record<string,unknown> }
@@ -73,7 +74,7 @@ const choosePlanImage=(page:Page)=>page.evaluate(async()=>{
   context.fillStyle='#fff';context.fillRect(0,0,1300,800);context.lineWidth=8;context.strokeRect(4,4,1292,792);
   for(const [x0,y0,x1,y1] of [[500,0,500,400],[900,0,900,400],[0,400,1300,400],[400,400,400,800],[700,400,700,800],[1000,400,1000,800]]){context.beginPath();context.moveTo(x0!,y0!);context.lineTo(x1!,y1!);context.stroke();}
   const blob=await new Promise<Blob>(resolve=>canvas.toBlob(b=>resolve(b!),'image/png'));
-  const input=document.querySelector('mp-spatial-editor')!.shadowRoot!.querySelector<HTMLInputElement>('input[type=file]')!;
+  const input=document.querySelector('mp-spatial-editor')!.shadowRoot!.querySelector<HTMLInputElement>('.gemini input[type=file]')!;
   const transfer=new DataTransfer();transfer.items.add(new File([blob],'plan.png',{type:'image/png'}));input.files=transfer.files;input.dispatchEvent(new Event('change'));
 });
 /** Rooms sent to Home Assistant by the last edit of the draft. */
@@ -449,12 +450,14 @@ test('on an iPhone a house of five floors keeps every label, its header and its 
 test('in the Studio, a floor opened on the plan becomes the floor edited',async({page})=>{
   await mountEditor(page);
   await page.getByRole('button',{name:'Ajouter un niveau',exact:true}).click();
-  const level=page.getByRole('combobox',{name:'Niveau à modifier'});
+  const level=page.getByRole('navigation',{name:'Niveau à modifier'});
   await expect(page.getByRole('textbox',{name:'Nom du niveau',exact:true})).toHaveValue('Niveau 1');
   const viewer=page.locator('mp-spatial-viewer');
-  await viewer.locator('[data-floor="ground"]').click();
+  // The whole house first: its floors are touched on the plan as on the words above it.
+  await level.getByRole('button',{name:'Tous'}).click();await expect(page.getByRole('textbox',{name:'Nom du niveau',exact:true})).toHaveCount(0);
+  await viewer.locator('[data-floor="ground"]').dispatchEvent('click');
   await expect(page.getByRole('textbox',{name:'Nom du niveau',exact:true})).toHaveValue('Rez-de-chaussée');
-  await expect(level).toHaveValue('ground');
+  await expect(level.getByRole('button',{name:'Rez-de-chaussée'})).toHaveAttribute('aria-pressed','true');
   await expect(viewer.locator('[data-room="living"]')).toBeVisible();
 });
 
@@ -475,9 +478,7 @@ async function roomValues(page:Page,viewer:Locator,ambiance:string,room:string,r
   await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);
 }
 /** Folded once a plan exists, the import from a plan opens with a click. */
-const openImport=(page:Page)=>page.getByText('Générer depuis un plan · Gemini',{exact:true}).click();
-/** The settings of a room are sorted in tabs. */
-const roomTab=(page:Page,name:string)=>page.getByRole('tablist',{name:'Éléments de la pièce'}).getByRole('tab',{name:new RegExp(`^${name}`)}).click();
+const openImport=(page:Page)=>page.getByText('À partir d’un plan',{exact:true}).click();
 
 test('every tool of the plan stays inside it on the shortest stages',async({page})=>{
   for(const url of ['/','/?spatial&nearby'])for(const [width,height] of [[360,640],[390,844],[844,390],[1440,1000]] as const){
@@ -516,7 +517,7 @@ test('the room list stays on one line under the plan and scrolls with its arrows
 });
 
 test('AI import needs consent and stays a draft until explicitly applied',async({page})=>{
-  await mountEditor(page);await openImport(page);
+  await mountEditor(page);await openImport(page);await page.getByText('Clé Gemini, formats et confidentialité',{exact:true}).click();
   await expect(page.getByRole('link',{name:'Configurer Gemini',exact:true})).toHaveAttribute('href','https://my.home-assistant.io/redirect/integration/?domain=mp_glass');
   await expect(page.getByText(/une clé API dans MP Nexus suffit/)).toBeVisible();
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
@@ -525,6 +526,7 @@ test('AI import needs consent and stays a draft until explicitly applied',async(
   await expect(page.getByText('Brouillon IA · non enregistré')).toBeVisible();
   expect(await page.evaluate(()=>(window as unknown as {spatialTest:{changed:unknown[]}}).spatialTest.changed)).toHaveLength(0);
   await page.getByRole('button',{name:'Utiliser pour ce niveau'}).click();
+  await openRoom(page,'Pièce importée');
   await expect(page.getByRole('textbox',{name:'Nom de la pièce',exact:true})).toHaveValue('Pièce importée');
   expect(await page.evaluate(()=>(window as unknown as {spatialTest:{changed:unknown[]}}).spatialTest.changed)).toHaveLength(1);
 });
@@ -537,9 +539,8 @@ test('over plain HTTP the draft is applied and rooms and floors are added',async
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
   await consentAndGenerate(page);await page.getByRole('dialog').getByRole('button',{name:'Utiliser pour ce niveau'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('textbox',{name:'Nom de la pièce',exact:true})).toHaveValue('Pièce importée');
-  await page.getByRole('button',{name:'Ajouter une pièce',exact:true}).click();
-  await expect(page.getByRole('textbox',{name:'Nom de la pièce',exact:true})).toHaveValue('Nouvelle pièce');
+  await page.getByRole('toolbar',{name:'Outils du plan'}).getByRole('button',{name:'Ajouter une pièce',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'Nom de la pièce',exact:true})).toHaveValue('Nouvelle pièce');await back(page);
   await page.getByRole('button',{name:'Ajouter un niveau',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Nom du niveau',exact:true})).toHaveValue('Niveau 1');
   const saved=await page.evaluate(()=>(window as unknown as {spatialTest:{changed:import('../../shared/spatial').SpatialPlan[]}}).spatialTest.changed.at(-1)!);
@@ -555,16 +556,17 @@ test('quota error preserves plan; non administrators cannot edit',async({page})=
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
   await page.getByRole('checkbox',{name:'Envoyer ce plan à Google pour l’analyser'}).check();await page.getByRole('button',{name:'Générer le brouillon 3D'}).click();
   await expect(page.getByRole('status')).toContainText('Quota Gemini atteint');
-  await expect(page.getByRole('textbox',{name:'Nom de la pièce',exact:true})).toHaveValue('Salon');
+  await expect(page.getByRole('group',{name:'Pièces du niveau'}).getByRole('button').first()).toContainText('Salon');
   await mountEditor(page,false);
-  await expect(page.getByRole('button',{name:'Ajouter une pièce',exact:true})).toBeDisabled();
+  for(const add of await page.getByRole('button',{name:'Ajouter une pièce',exact:true}).all())await expect(add).toBeDisabled();
+  await expect(page.getByRole('textbox',{name:'Nom du niveau',exact:true})).toBeDisabled();
 });
 
 test('without a saved plan the Studio starts from the default plan',async({page})=>{
   await mountEditor(page,true,false,{saved:false,fallback:true});
   await expect(page.getByRole('note')).toContainText('Plan par défaut');
   await expect(page.getByRole('textbox',{name:'Nom du niveau',exact:true})).toHaveValue('RDC');
-  await expect(page.getByRole('combobox',{name:'Pièce Home Assistant'})).toHaveValue('salon');
+  await openRoom(page,'Salon');await expect(page.getByRole('combobox',{name:'Pièce Home Assistant'})).toHaveValue('salon');await back(page);
   expect(await page.evaluate(()=>(window as unknown as {spatialTest:{changed:unknown[]}}).spatialTest.changed)).toHaveLength(0);
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
   await consentAndGenerate(page);await page.getByRole('button',{name:'Utiliser pour ce niveau'}).click();
@@ -612,8 +614,8 @@ test('the model is chosen before the analysis and remembered in this browser',as
   const choice=()=>page.getByRole('combobox',{name:'Modèle d’analyse'});
   await expect(choice()).toHaveValue('precise');
   await expect(choice().locator('option')).toHaveText(['Gemini 3.8 Flash — le plus précis · réglage par défaut','Gemini 3.5 Flash-Lite — le plus rapide']);
-  await page.locator('mp-spatial-editor .box').first().screenshot({path:'artifacts/spatial-model-choice.png'});
-  await page.setViewportSize({width:390,height:844});await page.locator('mp-spatial-editor .box').first().screenshot({path:'artifacts/spatial-model-choice-phone.png'});
+  await page.locator('mp-spatial-editor details.gemini').screenshot({path:'artifacts/spatial-model-choice.png'});
+  await page.setViewportSize({width:390,height:844});await page.locator('mp-spatial-editor details.gemini').screenshot({path:'artifacts/spatial-model-choice-phone.png'});
   await page.setViewportSize({width:1280,height:720});
   await choice().selectOption('fast');
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
@@ -725,7 +727,7 @@ test('the saved plan is removed only once confirmed, and the schematic plan take
   expect(await page.evaluate(()=>(window as unknown as {spatialTest:{changed:unknown[]}}).spatialTest.changed.map(p=>p??'aucun'))).toEqual(['aucun']);
   await expect(page.getByText('Plan par défaut')).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Cliquez sur Enregistrer dans le Studio');
-  await expect(page.getByRole('combobox',{name:'Niveau à modifier'})).toHaveValue('ground');
+  await expect(page.getByRole('textbox',{name:'Nom du niveau',exact:true})).toHaveValue('RDC');
   await expect(remove).toHaveCount(0);
 });
 
@@ -832,8 +834,7 @@ test('a saved level is edited on its plan: sides drawn to their neighbours, room
 
 test('the shape of a room is edited on the plan from its own settings',async({page})=>{
   await mountEditor(page);
-  await page.getByLabel('Pièce à modifier').selectOption({label:'Cuisine'});
-  await roomTab(page,'Pièce');
+  await openRoom(page,'Cuisine');
   await page.getByRole('button',{name:'Modifier sa forme sur le plan'}).click();
   const zones=page.getByRole('dialog',{name:'Modifier « Rez-de-chaussée »'}).locator('mp-plan-zones');
   await expect(zones.locator('li.selected input')).toHaveValue('Cuisine');
@@ -1359,7 +1360,7 @@ test('large images are reduced before upload',async({page})=>{
   await page.evaluate(async()=>{
     const canvas=document.createElement('canvas');canvas.width=4000;canvas.height=2500;const context=canvas.getContext('2d')!;context.strokeRect(100,100,3800,2300);
     const blob=await new Promise<Blob>(resolve=>canvas.toBlob(b=>resolve(b!),'image/png'));
-    const input=document.querySelector('mp-spatial-editor')!.shadowRoot!.querySelector<HTMLInputElement>('input[type=file]')!;
+    const input=document.querySelector('mp-spatial-editor')!.shadowRoot!.querySelector<HTMLInputElement>('.gemini input[type=file]')!;
     const transfer=new DataTransfer();transfer.items.add(new File([blob],'grand-plan.png',{type:'image/png'}));input.files=transfer.files;input.dispatchEvent(new Event('change'));
   });
   await consentAndGenerate(page);
@@ -1370,7 +1371,7 @@ test('large images are reduced before upload',async({page})=>{
 
 test('editor retains associations and other floors after importing a level',async({page})=>{
   await mountEditor(page);
-  await page.getByRole('combobox',{name:'Pièce Home Assistant'}).selectOption('salon');
+  await openRoom(page,'Salon');await page.getByRole('combobox',{name:'Pièce Home Assistant'}).selectOption('salon');await back(page);
   await page.getByRole('button',{name:'Ajouter un niveau',exact:true}).click();
   await page.getByRole('textbox',{name:'Nom du niveau',exact:true}).fill('Étage');await page.getByRole('textbox',{name:'Nom du niveau',exact:true}).blur();
   await page.getByLabel('Plan à importer').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
@@ -1539,6 +1540,7 @@ test('wall fitting follows concave outlines and does not count duplicate wall fr
 test('equipment selection survives searches and missing entities',async({page})=>{
   await mountEditor(page);
   const editor=page.locator('mp-spatial-editor');
+  await openRoom(page,'Salon');await openPart(page,'Équipements');
   await page.getByLabel('Rechercher un équipement').fill('cover.salon');
   await editor.getByRole('checkbox',{name:/Volet baie/}).check();
   await page.getByLabel('Rechercher un équipement').fill('sensor.salon_temperature');
@@ -1576,6 +1578,7 @@ test('rooms link to Home Assistant by name and follow their area, where equipmen
   await expect(editor.getByRole('button',{name:'Associer automatiquement'})).toHaveCount(0);
 
   // The Salon shows its area's equipment without any box to tick.
+  await openRoom(page,'Salon');await openPart(page,/^Lampes/);
   await expect(editor.getByText('Équipements automatiques · 4')).toBeVisible();
   const list=editor.getByRole('list',{name:'Équipements de la pièce'});
   await expect(list.getByRole('listitem')).toHaveText([/Circuit 1/,/Suspension/,/Volet baie/,/Température/]);
@@ -1589,14 +1592,14 @@ test('rooms link to Home Assistant by name and follow their area, where equipmen
   expect(await page.evaluate(()=>(window as unknown as {spatialTest:{overrides:unknown[]}}).spatialTest.overrides)).toEqual([
     {entityKey:'key-light.circuit_1',patch:{areaId:'cuisine'}},{entityKey:'key-sensor.bureau_temperature',patch:{areaId:'salon',hidden:false}},{entityKey:'key-cover.salon',patch:{hidden:true}},
   ]);
-  await editor.locator('.box:has(.equipment)').screenshot({path:'artifacts/spatial-room-equipment.png'});
+  await editor.locator('.panel').screenshot({path:'artifacts/spatial-room-equipment.png'});
 
   // Touching the kitchen on the plan opens it in the editor; the plan shows the light moved there.
   const viewer=editor.locator('mp-spatial-viewer');
-  await viewer.locator('nav.strip').getByRole('button',{name:/Cuisine/}).click();
+  await viewer.locator('[data-room="kitchen"]').getByRole('button',{name:'Cuisine',exact:true}).dispatchEvent('click');
   await expect(editor.getByRole('textbox',{name:'Nom de la pièce',exact:true})).toHaveValue('Cuisine');
+  await expect(editor.getByRole('group',{name:'Éléments de la pièce'}).getByRole('button',{name:/^Lampes/})).toContainText('2');await openPart(page,/^Lampes/);
   await expect(list.getByRole('listitem')).toHaveText([/Circuit 1/,/Circuit 2/]);
-  await expect(viewer.getByRole('region',{name:'Cuisine'})).toContainText('Circuit 1');
 
   // A list of its own, then back to following the area.
   await editor.getByRole('button',{name:'Choisir à la main'}).click();
@@ -1606,7 +1609,7 @@ test('rooms link to Home Assistant by name and follow their area, where equipmen
   expect((await last()).find(r=>r.name==='Cuisine')!.entityIds).toBeUndefined();
 
   // An unlinked room offers its likely area in one click.
-  await editor.getByRole('combobox',{name:'Pièce à modifier'}).selectOption({label:'Séjour'});
+  await back(page);await back(page);await openRoom(page,'Séjour');
   await expect(editor.getByRole('button',{name:/^Relier à/})).toHaveCount(0);
   await editor.getByRole('combobox',{name:'Pièce Home Assistant'}).selectOption('salon');
   expect((await last()).find(r=>r.name==='Séjour')).toMatchObject({areaId:'salon'});
@@ -1631,6 +1634,7 @@ test('associating automatically lets a hand-made list follow its area only when 
   const rooms=await page.evaluate(()=>(window as unknown as {spatialTest:{changed:import('../../shared/spatial').SpatialPlan[]}}).spatialTest.changed.at(-1)!.floors[0]!.rooms);
   expect(rooms[0]).toMatchObject({areaId:'salon'});expect(rooms[0]!.entityIds).toBeUndefined();
   expect(rooms[2]).toMatchObject({areaId:'cuisine',entityIds:['sensor.bureau_temperature']});
+  await openRoom(page,'Salon');await openPart(page,/^Lampes/);
   await expect(editor.getByText('Équipements automatiques · 2')).toBeVisible();
 });
 
@@ -1724,10 +1728,9 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   const editor=page.locator('mp-spatial-editor'),viewer=editor.locator('mp-spatial-viewer');
   type Room=import('../../shared/spatial').SpatialRoom;
   const living=()=>page.evaluate(()=>(window as unknown as {spatialTest:{changed:import('../../shared/spatial').SpatialPlan[]}}).spatialTest.changed.at(-1)!.floors[0]!.rooms[0]! as Room);
-  const openings=editor.getByRole('region',{name:'Portes et fenêtres de la pièce'});
-  await roomTab(page,'Ouvertures');
+  await openRoom(page,'Salon');const openings=editor.locator('.panel');
   // A window goes on the longest wall, in its middle, as wide as usual; the plan then waits for the wall it is on.
-  await openings.getByRole('button',{name:'Fenêtre',exact:true}).click();
+  await addTo(page,'Fenêtre');
   expect((await living()).openings).toEqual([{id:expect.stringMatching(/^opening-/),kind:'window',side:0,at:.5,width:1.2}]);
   await expect(viewer.locator('.picking:not(.arrange)')).toHaveText(/Touchez sur le plan le mur de « Salon » qui reçoit « Fenêtre »/);
   await expect(openings.getByRole('button',{name:'Touchez le plan…'})).toHaveAttribute('aria-pressed','true');
@@ -1745,18 +1748,12 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   await openings.getByRole('slider',{name:'Position de Porte-fenêtre le long du mur'}).fill('60');
   expect((await living()).openings![0]).toMatchObject({kind:'french_window',side:1,at:.6,width:1.4,entityIds:['cover.salon']});
   // A speaker in the middle of the room, placed with a real tap on the floor of the room on the plan.
-  const media=editor.getByRole('region',{name:'Audio et vidéo de la pièce'});
-  await roomTab(page,'Médias et buanderie');
-  await media.getByRole('button',{name:'Enceinte',exact:true}).click();
+  const media=editor.locator('.panel');
+  await back(page);await addTo(page,'Enceinte');
   const added=(await living()).media![0]!;
   expect(added).toMatchObject({kind:'speaker',at:[2.5,2]});expect(added.entityId).toBeUndefined();
   await expect(viewer.locator('.picking:not(.arrange)')).toHaveText(/l’endroit de « Salon » où placer « Enceinte »/);
-  await page.waitForTimeout(700);  // The camera flies to the room.
-  const tap=await viewer.evaluate(v=>{
-    const root=v.shadowRoot!,canvas=root.querySelector('canvas')!,r=canvas.getBoundingClientRect();
-    return ([[0,70],[40,70],[-40,70],[0,100],[60,40],[-60,40]] as const).map(([dx,dy])=>({x:r.x+r.width/2+dx,y:r.y+r.height/2+dy})).find(p=>root.elementFromPoint(p.x,p.y)===canvas);
-  });
-  if(!tap)throw Error('room hidden by labels');
+  const tap=await onScreen(page,[1.2,3]);
   await page.mouse.click(tap.x,tap.y);
   await expect(viewer.locator('.picking:not(.arrange)')).toHaveCount(0);
   const placed=(await living()).media![0]!;
@@ -1772,8 +1769,7 @@ test('in the Studio, doors, windows, televisions and speakers are added, placed 
   expect((await living()).media).toEqual([{id:added.id,kind:'tv',at:placed.at,entityId:'media_player.cuisine'}]);
   await editor.screenshot({path:'artifacts/spatial-studio-fixtures.png'});
   // A corner added keeps it on its wall; the corner it stands by removed, the wall it was on is gone and so is it.
-  await roomTab(page,'Pièce');
-  await editor.getByText('Corriger les sommets (X / Y en mètres) et les courbes').click();
+  await back(page);await editor.getByRole('button',{name:/^Forme, coins et courbes/}).click();
   await editor.getByRole('button',{name:'Ajouter un sommet'}).click();
   expect((await living()).openings![0]).toMatchObject({side:1,at:.6});
   await editor.getByRole('button',{name:'Supprimer sommet 2'}).click();

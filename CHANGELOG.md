@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.93.0 — Le plan 3D se règle en le touchant
+
+- **La maison en grand, les réglages à côté.** Dans le Studio, la page Plan 3D montre la vraie maison sur toute la hauteur. On touche une pièce, un mur, une porte ou un meuble, et ses réglages s’ouvrent à droite. Sur téléphone, le plan reste visible en haut et les réglages défilent dessous.
+- **Une chose à la fois.** Le long formulaire disparaît. On va de la maison au niveau, à la pièce, puis à ce qu’elle contient ; un mot en haut ramène toujours un pas en arrière.
+- **Agrandir une pièce en tirant un coin.** Les angles restent droits, le mur partagé avec la pièce voisine suit, et le coin s’aligne sur les autres murs. « Annuler » remet tout en place. La longueur d’un mur se tape aussi au clavier.
+- **Tout se déplace au même endroit.** Meubles, portes, fenêtres, téléviseurs, enceintes et machines se glissent depuis la page de la pièce, sans choisir d’onglet. « Déplacer » se désactive pour regarder le plan sans rien bouger.
+- **Mesurer.** On touche deux points du plan et la distance s’affiche.
+- **Ce que contient la pièce, d’un coup d’œil.** Lampes, volets, chauffage, capteurs, portes, appareils et meubles, chacun sur sa ligne.
+- **Poser un appareil derrière un mur.** Les murs sont transparents : toucher le sol d’une pièce vue à travers un mur y pose bien l’appareil, au lieu de ne rien faire.
+- **Limites.** Le dessin précis d’un niveau, l’import d’un plan et la proposition de meubles gardent leurs fenêtres actuelles. Un mur courbe se règle par sa courbure, pas par sa longueur. Les pages Écrans et Personnes seront refaites dans une prochaine version.
+- **Validation.** Page comparée avec la maquette validée, de 320 à 3440 px de large. Pièce, mur, meuble, coin et mesure essayés à la souris ; ajout et navigation essayés au doigt sur quatre tailles d’écran. Les anciens essais de l’éditeur ont été repris sur la nouvelle page.
+
 ## 0.92.0 — Le Studio à l’image de Nexus
 
 - **Votre vraie page à côté des réglages.** Le Studio affiche maintenant le vrai Nexus, avec votre photo et votre maison, à la place d’un dessin simplifié. Chaque réglage s’y voit tout de suite. Cet aperçu ne commande rien : on peut le regarder sans risque d’allumer une lampe.

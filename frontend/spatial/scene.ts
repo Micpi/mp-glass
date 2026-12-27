@@ -128,6 +128,8 @@ const SOFT={...LIGHT,premultipliedAlpha:true,blendSrc:T.OneMinusDstColorFactor} 
 
 /** How long the ring of a scene takes to cross the house, then how long a room it reached stays lit. */
 const WAVE_MS=1100,WAVE_GLOW=1500;
+/** Whether furniture is among what is arranged. */
+const dresses=(a:Arranging)=>!a.fixtures||!!a.furniture;
 /**
  * Three.js floor renderer. A gesture only drives the camera when it starts on the house (rooms or walls);
  * started beside it, it is left to the page so a phone can scroll past the plan.
@@ -158,6 +160,8 @@ export class SpatialScene {
   private fixtureKey = '';
   /** While set, the next tap on the house gives the point touched on the plan, and the room under it, instead of selecting a room. */
   picking?: (point:Point,room:string)=>void;
+  /** Among a wall and what is seen through it, which one a tap means: the lowest rank, the nearest first. */
+  aimed?: (point:Point,floor:boolean)=>number;
   equipment?: (key:string,entityId?:string)=>void;
   private fixtureAnchor?:T.Vector3;
   /** Ambient equipment has no saved physical position; its bubble follows the room marker. */
@@ -377,14 +381,14 @@ export class SpatialScene {
   }
   /** First object hit at (x, y), trying a few neighbouring points when `slop` is set. */
   private cast(x:number,y:number,slop:number,targets:T.Object3D[]) {return this.hit(x,y,slop,targets)?.object;}
-  private hit(x:number,y:number,slop:number,targets:T.Object3D[]) {
+  private hit(x:number,y:number,slop:number,targets:T.Object3D[],rank?:(hit:T.Intersection)=>number) {
     const rect=this.renderer.domElement.getBoundingClientRect();
     if(!rect.width||!rect.height||!targets.length)return undefined;
     targets=targets.filter(object=>{let current:T.Object3D|null=object;while(current){if(!current.visible)return false;current=current.parent;}return true;});
     const offsets:[number,number][]=slop?[[0,0],[slop,0],[-slop,0],[0,slop],[0,-slop]]:[[0,0]];
     for(const [dx,dy] of offsets){
       this.ray.setFromCamera(new T.Vector2((x+dx-rect.left)/rect.width*2-1,-(y+dy-rect.top)/rect.height*2+1),this.camera);
-      const hit=this.ray.intersectObjects(targets,false)[0];
+      const hits=this.ray.intersectObjects(targets,false),hit=rank?hits.reduce<T.Intersection|undefined>((best,next)=>!best||rank(next)<rank(best)?next:best,undefined):hits[0];
       if(hit)return hit;
     }
     return undefined;
@@ -399,10 +403,11 @@ export class SpatialScene {
   /** The room whose furniture is arranged by hand, with the piece chosen in it; undefined to leave the furniture alone. */
   arrange(next?:Arranging){
     const before=this.arranging;this.arranging=next;
-    const moved=before?.room!==next?.room||before?.selected!==next?.selected||!before?.fixtures!==!next?.fixtures;
+    // With everything of the room within reach, choosing a door leaves the furniture as drawn.
+    const seat=(a?:Arranging)=>a&&dresses(a)?`${a.room}|${a.fixtures?.some(f=>f.id===a.selected)?'':a.selected}`:'',seated=seat(before)!==seat(next),moved=seated||before?.room!==next?.room||before?.selected!==next?.selected;
     if(moved){
       this.arranger.clear();this.unmark();
-      for(const room of new Set([before,next].flatMap(a=>a&&!a.fixtures?[a.room]:[])))this.furnishAgain(room);
+      if(seated)for(const room of new Set([before,next].flatMap(a=>a&&dresses(a)?[a.room]:[])))this.furnishAgain(room);
     }
     if(this.markFixture()||moved)this.render();
   }
@@ -425,9 +430,8 @@ export class SpatialScene {
   /** What a gesture can take in the room arranged, and the height of its floor. Lowered walls leave only the foot of a door or a window. */
   private get movables(){
     const arranging=this.arranging;if(!arranging)return undefined;
-    if(!arranging.fixtures){const drawn=this.furnished.get(arranging.room);return drawn&&{items:drawn.items as MovablePiece[],ground:drawn.floor.elevation};}
-    const held=arranging.fixtures.flatMap(piece=>this.holders.get(piece.keys[0]!)??[])[0];
-    return held&&{items:arranging.fixtures.map(piece=>piece.bar&&!this.walls?{...piece,elevation:0,height:0}:piece) as MovablePiece[],ground:held.floor.elevation};
+    const drawn=dresses(arranging)?this.furnished.get(arranging.room):undefined,fixtures=arranging.fixtures??[],held=fixtures.flatMap(piece=>this.holders.get(piece.keys[0]!)??[])[0],floor=drawn?.floor??held?.floor;
+    return floor&&{items:[...(drawn?.items??[]) as MovablePiece[],...(held?fixtures.map(piece=>piece.bar&&!this.walls?{...piece,elevation:0,height:0}:piece):[]) as MovablePiece[]],ground:floor.elevation};
   }
   private furnishAgain(room:string){
     const drawn=this.furnished.get(room);if(!drawn)return;
@@ -443,7 +447,7 @@ export class SpatialScene {
     const arranging=this.arranging,drawn=this.movables;
     if(e.type==='pointerdown'){
       if(!arranging||!drawn||e.target!==this.renderer.domElement||(!this.arranger.holding&&this.pointers.size))return false;
-      if(!this.arranger.down(e,arranging,drawn.items,drawn.ground))return false;
+      if(arranging.locked||!this.arranger.down(e,arranging,drawn.items,drawn.ground))return false;
       this.stopTween();this.engage();if(e.pointerType==='mouse')this.renderer.domElement.style.cursor='grabbing';
       return true;
     }
@@ -512,7 +516,7 @@ export class SpatialScene {
     this.hover=requestAnimationFrame(()=>{
       this.hover=0;const hit=this.cast(x,y,0,this.solids);
       const surface=this.cast(x,y,0,this.surfaces),drawn=this.movables;
-      if(drawn&&this.arranger.find(drawn.items,drawn.ground,x,y,false)){this.renderer.domElement.style.cursor='move';return;}
+      if(drawn&&this.arranger.find(drawn.items,drawn.ground,x,y,false)){this.renderer.domElement.style.cursor=this.arranging?.locked?'pointer':'move';return;}
       this.renderer.domElement.style.cursor=hit?this.picking?'crosshair':surface?.userData.fixtureKey?'pointer':'grab':'';
       if(this.levels.size)this.point(String(hit?.userData.floorId??''));
     });
@@ -525,9 +529,16 @@ export class SpatialScene {
     if(e.button!==0 || Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>5)return;
     if(this.picking){
       // A wall or a floor: the point touched, as a point of the plan; the room is known on its floor only.
-      const hit=this.hit(e.clientX,e.clientY,e.pointerType==='mouse'?0:SLOP,this.solids);
+      const aimed=this.aimed,hit=this.hit(e.clientX,e.clientY,e.pointerType==='mouse'?0:SLOP,this.solids,aimed&&(h=>aimed([h.point.x,h.point.z],!!h.object.userData.roomId)));
       if(hit)this.picking([hit.point.x,hit.point.z],String(hit.object.userData.roomId??''));
       return;
+    }
+    if(this.arranging){
+      // Held in place, a piece is still chosen by a tap; so is a wall, at its foot or where nothing stands behind it.
+      const drawn=this.movables,found=drawn&&this.arranger.find(drawn.items,drawn.ground,e.clientX,e.clientY,e.pointerType!=='mouse');
+      if(found){this.arranging.select(found.piece.id);return;}
+      const floor=this.hit(e.clientX,e.clientY,0,this.surfaces.filter(object=>!object.userData.fixtureKey)),own=!floor||floor.object.userData.roomId===this.arranging.room,at=own?floor??this.hit(e.clientX,e.clientY,e.pointerType==='mouse'?0:SLOP,this.solids):undefined;
+      if(at&&this.arranging.wall?.([at.point.x,at.point.z],!floor))return;
     }
     const nearby=e.pointerType!=='mouse'?this.hit(e.clientX,e.clientY,SLOP,this.surfaces.filter(object=>object.userData.fixtureKey)):undefined;
     const hit=nearby??this.hit(e.clientX,e.clientY,0,this.surfaces);
@@ -835,8 +846,8 @@ export class SpatialScene {
     if(!items.length)return;
     const room=items[0]!.room,glow=this.rooms.get(room)?.glow.material.uniforms,ceiling=floor.elevation+(this.walls?floor.height*.9:2.2);
     const glass=(pieces:SceneFurniture[],ground:number)=>pieces.length?glassFurniture(pieces,ground,ceiling,this.hologram&&glow?glow as Parameters<typeof glassFurniture>[3]:undefined):[];
-    const mine=this.arranging?.room===room&&!this.arranging.fixtures,chosen=mine?items.find(item=>item.id===this.arranging!.selected):undefined;
-    if(mine)this.arranger.clear();
+    const mine=this.arranging?.room===room&&dresses(this.arranging),chosen=mine?items.find(item=>item.id===this.arranging!.selected):undefined;
+    if(chosen)this.arranger.clear();
     // The piece chosen stands apart, to move without drawing the others again.
     const objects=[...glass(items.filter(item=>item!==chosen),floor.elevation),...(chosen?[this.arranger.seat(chosen,glass([{...chosen,at:[0,0],rotation:0}],0),floor.elevation,this.colors.selected)]:[])];
     group.add(...objects);this.furnished.set(room,{group,floor,items,objects});
@@ -1502,7 +1513,7 @@ export class SpatialScene {
     const key=JSON.stringify([selected,level,[...ambient],this.colors]);
     if(key===this.styled)return false;
     this.styled=key;
-    const trace=this.filling&&this.hologram&&!!selected,inner=trace?selected:'';
+    const trace=this.filling&&this.hologram&&!this.steady&&!!selected,inner=trace?selected:'';
     if(inner!==this.inner){this.inner=inner;for(const id of ['',...this.rooms.keys()])if(!this.fades.has(id))this.fades.set(id,0);this.glide();}
     this.look={selected,ambient,level};
     if(this.paint(0))this.glide();
@@ -1641,17 +1652,33 @@ export class SpatialScene {
     this.colors={...colors};this.houseHalo?.color.set(colors.house);
     return true;
   }
+  /** In the Studio nothing leaves the picture: the other rooms stay as they are when one is chosen. */
+  steady=false;
+  /** Where points of the plan, `[x, height, y]`, are on the stage, in pixels. */
+  screen(points:readonly (readonly [number,number,number])[]){
+    const {clientWidth:w,clientHeight:h}=this.host;
+    return points.map(([x,y,z])=>{const p=new T.Vector3(x,y,z).project(this.camera);return {x:(p.x+1)*w/2,y:(1-p.y)*h/2,visible:p.z>=-1&&p.z<=1};});
+  }
+  /** The point of the plan under the finger, at this height. */
+  ground(x:number,y:number,height:number):Point|undefined{return this.arranger.under(x,y,height);}
   /** Brings a room to the centre, closer when the camera is far away. */
   focus(id:string){
     this.hurry();
     const room=this.rooms.get(id);if(!room)return;
+    // A wide page shows the furniture of a room well enough from where the whole house is seen.
+    if(this.steady&&this.host.clientWidth-this.taken>=620){if(this.framed)this.overview();return;}
+    if(this.steady){
+      const {theta,phi}=new T.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+      if(!this.framed)this.home={theta,phi};
+      this.framed=id;this.flyToFrame({theta,phi},700);return;
+    }
     if(this.filling){
       const seen=new T.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
       // Seen from above there is no side to come back to: the usual one then.
       if(!this.framed)this.home=seen.phi<.2?{theta:.5,phi:.96}:this.aim?{theta:this.aim.theta,phi:this.aim.phi}:{theta:seen.theta,phi:seen.phi};
       if(this.camera.fov!==FILL_FOV)this.lens(FILL_FOV);
       const away=room.anchor.clone().sub(this.center).divideScalar(Math.max(1,this.radius)),home=this.home??{theta:.5,phi:.96};
-      if(this.hologram&&this.walls&&this.framed!==id&&!this.stacked)this.pour(id,1650);
+      if(!this.steady&&this.hologram&&this.walls&&this.framed!==id&&!this.stacked)this.pour(id,1650);
       this.framed=id;this.flyToFrame({theta:home.theta+T.MathUtils.clamp(away.x*.3-away.z*.26,-.4,.4),phi:.88},1050);return;
     }
     this.settled=false;
@@ -1659,7 +1686,7 @@ export class SpatialScene {
     this.fly(room.anchor.clone().setY(room.anchor.y+.3),Math.min(current,Math.max(room.radius*3.6/Math.min(this.camera.aspect,1),3)*this.reach));
   }
   overview(){
-    if(this.framed&&this.hologram&&this.walls&&this.filling&&!this.stacked)this.pour('',1400);
+    if(!this.steady&&this.framed&&this.hologram&&this.walls&&this.filling&&!this.stacked)this.pour('',1400);
     this.framed='';
     if(!this.filling){this.fly(this.center.clone(),this.fit());return;}
     const home=this.home;this.home=undefined;this.flyToFrame(home,900);

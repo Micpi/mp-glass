@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openPart, openRoom } from './plan-page';
 test('custom view fills the Home Assistant flex container',async({page})=>{
   await page.goto('/');
   await page.evaluate(()=>{
@@ -100,6 +101,7 @@ test('one room change in the Studio moves the equipment on the plan and on the r
   await page.locator('.rail').getByRole('button',{name:'Plan 3D'}).click();
   const editor=page.locator('mp-spatial-editor');
   await expect(editor.getByRole('note')).toContainText('Plan par défaut');
+  await openRoom(page,'Salon');await openPart(page,/^Lampes/);
   await expect(editor.getByText('Équipements automatiques · 2')).toBeVisible();
   await editor.getByRole('combobox',{name:'Pièce de Circuit 1'}).selectOption('kitchen');
   await expect(editor.getByText('Équipements automatiques · 1')).toBeVisible();

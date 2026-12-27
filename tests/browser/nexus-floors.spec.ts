@@ -78,7 +78,7 @@ test('a floor is placed in the house from the Studio', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/?spatial&studio&floors=uneven');
   const editor = page.locator('mp-spatial-editor'), shift = () => editor.evaluate(el => (el as HTMLElement & { draft: { floors: { shift?: number[] }[] } }).draft.floors.map(f => f.shift));
-  await editor.getByLabel('Niveau à modifier').selectOption({ label: 'Étage' });
+  await editor.getByRole('navigation', { name: 'Niveau à modifier' }).getByRole('button', { name: 'Étage' }).click();
   await editor.getByText('Placer le niveau dans la maison').click();
   await editor.getByRole('button', { name: 'Vers la gauche ou la droite (m) +' }).click();
   expect((await shift())[2]).toEqual([.1, 0]);

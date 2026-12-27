@@ -14,7 +14,8 @@ import type { HAState } from '../../shared/models';
 import { available, brightnessPercent, MPCapabilityEngine } from '../../shared/capabilities';
 import { MEDIA_SIZES, mediaRotation, slide, slideMedia, slideOpening, stands, turned } from '../../shared/arrange';
 import type { MovableFixture } from './arrange';
-import { alignRooms, insideRoom, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, gatherFloors, stackFloors, wallFrame, wallSegments, type OpeningKind, type SpatialLaundry, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
+import { catchWall, moveCorner } from '../../shared/reshape';
+import { alignRooms, insideRoom, outline, roomSize, FURNITURE_SIZES, laundryPlacement, nearestSide, openingPlacement, roomOutline, gatherFloors, stackFloors, wallFrame, wallSegments, type OpeningKind, type SpatialLaundry, type Point, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
 import { mpIcon, type MPIconName } from '../icons';
 import { LanguageController, locale, tr, trText } from '../i18n';
 import type { MessageKey } from '../locales';
@@ -128,7 +129,7 @@ function countPlanHintUse(){try{localStorage.setItem(PLAN_HINT_KEY,String(planHi
 export type ArrangedList='furniture'|'openings'|'media'|'laundry';
 export const splitRef=(ref:string)=>{const cut=ref.indexOf(':');return [ref.slice(0,cut) as ArrangedList,ref.slice(cut+1)] as const;};
 export class MPSpatialViewer extends LitElement {
-  static properties = { people:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, asleep:{type:Boolean}, carrying:{type:Boolean,reflect:true}, floorNotes:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, gathered:{type:Boolean}, birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false} };
+  static properties = { people:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, asleep:{type:Boolean}, carrying:{type:Boolean,reflect:true}, floorNotes:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, gathered:{type:Boolean}, birth:{attribute:false}, dream:{attribute:false}, air:{attribute:false,hasChanged:(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b)}, art:{attribute:false}, artwork:{attribute:false}, sunHour:{attribute:false}, plan:{attribute:false}, scope:{attribute:false}, hass:{attribute:false}, areaHref:{attribute:false}, preview:{type:Boolean,reflect:true}, bare:{type:Boolean,reflect:true}, layer:{attribute:false}, focusRoom:{attribute:false}, expandable:{type:Boolean}, quiet:{type:Boolean,reflect:true}, spin:{type:Number}, palette:{attribute:false}, hologram:{type:Boolean,reflect:true}, stage:{attribute:false}, sun:{attribute:false}, calm:{type:Boolean}, lampDrafts:{state:true}, hiddenLayers:{attribute:false}, hiddenEntities:{attribute:false}, presence:{attribute:false}, screenPresence:{attribute:false}, floor:{state:true}, selected:{state:true}, error:{state:true}, walls:{state:true}, hand:{state:true}, nearby:{state:true}, topView:{state:true}, engaged:{state:true}, busy:{state:true}, mode:{state:true}, views:{state:true}, asking:{state:true}, pointed:{state:true}, opening:{state:true}, detail:{state:true}, equipment:{state:true}, equipmentFilter:{state:true}, placing:{attribute:false}, arranging:{attribute:false}, workshop:{type:Boolean,reflect:true}, locked:{type:Boolean}, measuring:{type:Boolean,reflect:true}, taped:{state:true} };
   static styles = css`
     :host{display:block;position:relative;container-type:inline-size;min-width:0;color:#eff7ff;font:13px/1.5 var(--mp-body-font,Inter,system-ui,sans-serif);--accent:var(--mp-accent,#69b7ff);--warm:#ffd35a;--line:var(--mp-control-border,rgba(213,234,255,.12))}
     *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
@@ -183,7 +184,7 @@ export class MPSpatialViewer extends LitElement {
     :host([bare][stage]) .labels button.beacon{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600;text-shadow:0 1px 8px rgba(0,8,18,.95),0 0 2px rgba(0,8,18,.85)}:host([bare][stage]) .labels button.beacon .face{background:color-mix(in srgb,var(--tone) 30%,#06182a);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 55%,transparent)}
     :host([bare][stage]) .labels .room-marker{transition:opacity .35s}:host([bare][stage][inside]) .labels .room-marker{opacity:0;pointer-events:none}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=false]:focus-visible){opacity:1}:host([bare][stage][inside]) .labels .room-marker:has(>button[aria-pressed=true]){opacity:0}
     :host([bare][stage]) :is(.labels,.lift,.deck,.legend){transition:opacity .9s}:host([dreaming]) :is(.labels,.lift,.deck,.legend){opacity:0;pointer-events:none}
-    :host(:is([furnishing],[arranging])) .labels,:host([arranging]) .modes{display:none}
+    :host([furnishing]) .labels,:host([arranging]:not([workshop])) .labels,:host([arranging]) .modes{display:none}
     :host([arriving]) :is(.labels,.lift,.deck,.legend,.sun),:host([data-aside]) :is(.labels,.lift,.deck,.legend,.sun){opacity:0;pointer-events:none}:host([data-aside=shown]) .labels{opacity:1}:host([data-aside]) .sun{transition:opacity .3s}
     :host([bare][stage][inside]) .sun span,:host([dreaming]) .sun span{display:none}
     :host([bare][stage][inside]) :is(.lift,.deck,.legend){display:none}
@@ -425,6 +426,16 @@ export class MPSpatialViewer extends LitElement {
 .sun span{transform:none}.sun:is([data-at=ne],[data-at=nw]) span{top:-14px}.sun:is([data-at=se],[data-at=sw]) span{top:56px}.sun:is([data-at=ne],[data-at=se]) span{left:24px;right:auto}.sun:is([data-at=nw],[data-at=sw]) span{left:auto;right:24px}:is(.sun[data-at=""],:host([riding]) .sun) span{opacity:0!important}
 :host([inside]) .sun{display:none}
 .deck{left:24px}
+/* In the Studio: the room chosen is outlined, each of its corners has a handle, and the names of the others stay. */
+:host([workshop]) :is(.floors,.lift,.deck,.legend,.ambient-peek){display:none!important}
+:host([workshop][bare][stage][inside]:not([furnishing])) .labels .room-marker:has(>button[aria-pressed=false]){opacity:1;pointer-events:auto}
+:host([workshop]) .labels button{min-height:32px}
+/* The room chosen says its name in the panel: nothing unseen stands between the finger and what it holds. */
+:host([workshop][bare][stage][inside]) .labels button[aria-pressed=true]{pointer-events:none}
+.ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.ink path{fill:none;stroke:#f4faff;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}.ink .room{filter:drop-shadow(0 0 5px rgba(143,208,255,.5))}.ink .near{stroke:#9fd2ff;stroke-width:1.5;stroke-dasharray:5 6}.ink .wall{stroke:#7cc4ff;stroke-width:6}.ink .tape{stroke-dasharray:2 7;stroke-width:3}
+.corner{position:absolute;left:0;top:0;width:40px;height:40px;margin:-20px 0 0 -20px;padding:0;border:0;border-radius:50%;background:none;touch-action:none;cursor:grab;visibility:hidden}.corner::before{content:"";position:absolute;inset:12.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3.5px #3f9ee8,0 1px 7px rgba(0,8,18,.7)}.corner:active{cursor:grabbing}.corner:active::before{inset:10.5px}
+.reading-tape{position:absolute;left:0;top:0;padding:5px 12px;border-radius:99px;background:rgba(5,18,34,.82);color:#fff;font-size:15px;font-weight:600;white-space:nowrap;pointer-events:none;visibility:hidden}
+:host([workshop]) .picking{width:max-content;max-width:calc(100% - 24px);top:max(var(--stage-top,0px),12px);bottom:auto;background:rgba(5,18,34,.82);border:0;border-radius:22px;padding:4px 18px;font-size:15px;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}:host([workshop]) .picking span{white-space:normal;line-height:1.3;padding:6px 0}:host([workshop]) .picking button{min-height:44px;padding:0 4px;border:0;background:none;color:#9fd2ff;font-size:15px}
 @media(max-width:700px){:host([bare][stage]) .labels button{font-size:13px}:host([bare][stage]) .labels .reading.temp{font-size:15px}.deck{left:16px}}
 /* The plan beside a page: its floors and tools are words and signs too. */
 :host(:not([stage])) :is(.floors,.rail,.hint).glass{border:0;background:none;box-shadow:none;backdrop-filter:none}:host(:not([stage])) .floors{gap:16px;padding:0;border-radius:0;left:var(--tabs,8px)}:host(:not([stage])) .floors button{min-height:40px;padding:0 1px;border-radius:0;font-size:15px;color:#c9dbeb}:host(:not([stage])) .floors button[aria-pressed=true]{background:linear-gradient(#7cc4ff,#7cc4ff) 0 100%/100% 2px no-repeat;font-weight:600;box-shadow:none}
@@ -549,12 +560,23 @@ export class MPSpatialViewer extends LitElement {
   /** Studio: while set, the next tap on the plan places a door, a window, a television or a speaker in this room. */
   placing?: {floorId:string;roomId:string;prompt:string;what?:string};
   /** The Studio, and it alone, arranges a room by hand: its furniture, its doors and windows, or its players and laundry. `selected` is the piece chosen, as `list:id`, `name` what it is called. */
-  arranging?: {what:ArrangedList;floorId:string;roomId:string;selected:string;name:string;turns:boolean;undo:boolean};
+  arranging?: {what:ArrangedList|'room';wall?:number;floorId:string;roomId:string;selected:string;name:string;turns:boolean;undo:boolean};
+  /** The Studio, where a room is shaped and arranged with the whole house in sight; `locked`: what it holds stays where it is. */
+  workshop = false;
+  locked = false;
+  /** The Studio's tape measure: two points touched give the distance between them. */
+  measuring = false;
+  private taped: Point[] = [];
+  /** A corner under the finger: the rooms as they would be, and where it is pulled. */
+  private pulled?: {index:number;pointer:number;from:Point;grab:Point;to?:Point;rooms?:SpatialRoom[]};
   /** Room to bring into view once the plan is drawn. */
   private focusAfter = '';
   /** What the scene draws: its floors and their walls (a change frames the house again), and what stands in its walls and rooms. */
   private drawnGeometry = '';
   private drawnContent = '';
+  /** The rooms drawn: in the Studio, one that changes shape leaves the camera where it is. */
+  private drawnRooms = '';
+  private roomNames(){return this.shownFloors.map(f=>`${f.id}:${f.rooms.map(r=>r.id).join()}`).join('|');}
   /** Ambiance and floors last told to the page, so the section below the plan follows them. */
   private announced = '';
   private laundryUnits:LaundryUnit[]=[];
@@ -603,7 +625,7 @@ export class MPSpatialViewer extends LitElement {
   /** Every floor at once, until one is chosen: the state of the whole house at a glance. */
   private get stacked() { return !this.preview && !this.floor && (this.plan?.floors.length ?? 0) > 1; }
   /** Alone on the page, the floors stand on one another and a lift goes from one to the next. */
-  private get lifted() { return !!this.stage && !this.preview && (this.plan?.floors.length ?? 0) > 1; }
+  private get lifted() { return !!this.stage && !this.preview && !(this.workshop && !this.stacked) && (this.plan?.floors.length ?? 0) > 1; }
   private get shownFloors() { return this.stacked ? this.plan!.floors : this.currentFloor ? [this.currentFloor] : []; }
   /** The floors whose equipment gives the ambiances to choose from: going down the lift never changes the ambiance chosen. */
   private get layeredFloors() { return this.lifted ? this.plan!.floors : this.shownFloors; }
@@ -622,6 +644,7 @@ export class MPSpatialViewer extends LitElement {
       if(placing.what==='laundry')this.mode='laundry';
       this.selected=placing.roomId;this.focusAfter=placing.roomId;this.engaged=true;
     }
+    if(changed.has('measuring'))this.taped=[];
     if(changed.has('layer')&&this.layer)this.mode=this.layer;
     if(changed.has('stage')){if(this.stage?.at===undefined)this.style.removeProperty('--lift-at');else this.style.setProperty('--lift-at',`${this.stage.at}px`);this.toggleAttribute('stage',!!this.stage);this.style.setProperty('--stage-top',`${this.stage?.top??0}px`);this.style.setProperty('--stage-left',`${this.stage?.left??0}px`);this.style.setProperty('--stage-bottom',`${this.stage?.bottom??0}px`);}
     if(changed.has('focusRoom'))this.focusOn(this.focusRoom);
@@ -647,6 +670,13 @@ export class MPSpatialViewer extends LitElement {
   private picked=(point:Point,room:string)=>{
     const placing=this.placing;
     if(placing) this.dispatchEvent(new CustomEvent('plan-pick',{detail:{floorId:placing.floorId,roomId:placing.roomId,point,room}}));
+  };
+  /** The walls are glass: what is placed goes on the floor seen behind them, a door or a window on a wall of its room. */
+  private aimed=(point:Point,ground:boolean)=>{
+    const placing=this.placing;if(!placing)return ground?0:1;
+    const room=this.plan?.floors.find(f=>f.id===placing.floorId)?.rooms.find(r=>r.id===placing.roomId);if(!room)return 0;
+    const inside=ground&&insideRoom(room,point),wall=!ground&&nearestSide(room,point).distance<.3;
+    return placing.what==='opening'?wall?0:inside?1:2:inside?0:wall?1:2;
   };
   private cancelPick=()=>{ this.dispatchEvent(new CustomEvent('plan-pick-cancel')); };
   /** The floors on screen and the outlines of their rooms: when these change, the house is framed again. */
@@ -683,14 +713,14 @@ export class MPSpatialViewer extends LitElement {
         const host=this.renderRoot.querySelector<HTMLElement>('.canvas');
         if (!this.isConnected || !host || !this.currentFloor) return;
         this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;},this.bare);
-        this.scene.setHand(this.hand);this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);this.scene.setPeople(this.people);this.scene.setAsleep(this.asleep);
+        this.scene.setHand(this.hand);this.scene.steady=this.workshop;this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);this.scene.setPeople(this.people);this.scene.setAsleep(this.asleep);
         if(this.stage)this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
         this.draw();this.arrive();
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
       finally { this.loading=false; }
     } else if (this.scene && (changed.has('plan') || changed.has('floor') || changed.has('walls') || changed.has('hologram') || this.geometry()!==this.drawnGeometry || this.content()!==this.drawnContent)) {
       // An edit that leaves the outlines as they were (a name, a link, a window placed) keeps the camera where it is.
-      this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry), changed.get('floor') as string|undefined);
+      this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry&&!(this.workshop&&this.drawnRooms===this.roomNames())), changed.get('floor') as string|undefined);
     }
     if(this.scene&&changed.has('birth')&&!this.loading)this.arrive();
     if(this.scene&&changed.has('sun'))this.scene.setSun(this.sun);
@@ -700,8 +730,9 @@ export class MPSpatialViewer extends LitElement {
     if(this.scene&&this.stage&&changed.has('stage'))this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
     // Before a room is framed: waking up inside one flies there.
     if(this.scene&&(changed.has('dream')||this.dream!==undefined))this.scene.setDream(this.dream);
-    if(this.scene){this.scene.picking=this.placing?this.picked:undefined;this.scene.equipment=this.equipmentPicked;}
+    if(this.scene){this.scene.picking=this.placing?this.picked:this.measuring&&!this.stacked?this.tape:undefined;this.scene.aimed=this.scene.picking&&this.workshop?this.aimed:undefined;this.scene.equipment=this.equipmentPicked;}
     this.arrangeRoom();
+    if(this.workshop){this.ink();if(changed.has('topView')||changed.has('walls'))this.dispatchEvent(new CustomEvent('view-change',{detail:{above:this.topView,walls:this.walls}}));}
     this.scene?.autoSpin(this.spin);
     if(this.scene&&this.focusAfter&&this.currentFloor){ this.scene.focus(this.focusAfter); this.focusAfter=''; }
     if(this.scene&&this.currentFloor){
@@ -722,6 +753,63 @@ export class MPSpatialViewer extends LitElement {
   }
   /** The Studio brings a room into view, as if it had been touched on the plan. */
   showRoom(id:string){this.focusOn(id);}
+  /** The Studio opens a floor, or shows them all for ''. */
+  showLevel(id:string){if(id?this.stacked||this.currentFloor?.id!==id:!this.stacked)if(id)void this.openFloor(id);else this.showHouse();else if(this.selected)this.close();}
+  showWalls(walls:boolean){this.walls=walls;}
+  /** Whether the floors are seen together. */
+  get whole(){return this.stacked;}
+  /** The outline of the room chosen, the handles of its corners and the tape measure, over the picture: they follow the camera. */
+  private ink(){
+    const floor=this.currentFloor,scene=this.scene,svg=this.renderRoot.querySelector('.ink');if(!floor||!scene||!svg)return;
+    const y=floor.elevation+.02,at=(points:readonly Point[])=>scene.screen(points.map(([x,z])=>[x,y,z] as const));
+    const line=(points:readonly Point[],closed=true)=>{const seen=at(points);return seen.length&&seen.every(p=>p.visible)?`M${seen.map(p=>`${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}${closed?'Z':''}`:'';};
+    const rooms=this.pulled?.rooms??floor.rooms,index=this.stacked?-1:rooms.findIndex(r=>r.id===this.selected),aligned=index<0?[]:alignRooms(rooms),room=aligned[index],set=(name:string,d:string)=>svg.querySelector(`.${name}`)!.setAttribute('d',d);
+    const wall=this.arranging?.wall,side=room&&wall!==undefined&&room.polygon[wall]?outline([room.polygon[wall]!,room.polygon[(wall+1)%room.polygon.length]!],room.arcs?[room.arcs[wall]??0,0]:undefined):[];
+    set('room',room?line(roomOutline(room)):'');set('wall',line(side,false));
+    set('near',this.pulled?.rooms?aligned.filter((r,i)=>i!==index&&rooms[i]!==floor.rooms[i]).map(r=>line(roomOutline(r))).join(''):'');
+    set('tape',this.taped.length>1?line(this.taped,false):'');
+    const seen=room?at(room.polygon):[];
+    this.renderRoot.querySelectorAll<HTMLElement>('.corner').forEach((handle,i)=>{const p=seen[i];handle.style.visibility=p?.visible?'visible':'hidden';if(p)handle.style.transform=`translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;});
+    const reading=this.renderRoot.querySelector<HTMLElement>('.reading-tape');if(!reading)return;
+    const metres=(n:number)=>tr('{n} m',{n:new Intl.NumberFormat(locale(),{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)});
+    const pulled=this.pulled?.to&&room?room:undefined,size=pulled&&roomSize(pulled),[a,b]=this.taped,spot=pulled?seen[this.pulled!.index]:a&&at([b?[(a[0]+b[0])/2,(a[1]+b[1])/2]:a])[0];
+    reading.style.visibility=spot?.visible&&(size||b)?'visible':'hidden';
+    if(!spot)return;
+    reading.textContent=size?`${metres(size.width)} × ${metres(size.depth)}`:a&&b?metres(Math.hypot(a[0]-b[0],a[1]-b[1])):'';
+    const {width,height}=this.renderRoot.querySelector('.stage')!.getBoundingClientRect(),half=reading.offsetWidth/2+8;
+    reading.style.transform=`translate(${Math.min(width-half,Math.max(half,spot.x)).toFixed(1)}px,${Math.min(height-20,Math.max(24,spot.y-34)).toFixed(1)}px) translate(-50%,-50%)`;
+  }
+  private tape=(point:Point)=>{const floor=this.currentFloor;if(!floor)return;const at=catchWall(floor.rooms,point);this.taped=this.taped.length===1?[...this.taped,at]:[at];};
+  private pull=(e:PointerEvent,index:number)=>{
+    const floor=this.currentFloor,room=this.room,grab=floor&&this.scene?.ground(e.clientX,e.clientY,floor.elevation);
+    if(e.button||!floor||!room||!grab||this.pulled)return;
+    e.preventDefault();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    this.pulled={index,pointer:e.pointerId,from:room.polygon[index]!,grab};
+  };
+  private pulling=(e:PointerEvent)=>{
+    const held=this.pulled,floor=this.currentFloor,at=held?.pointer===e.pointerId&&floor?this.scene?.ground(e.clientX,e.clientY,floor.elevation):undefined;
+    if(!held||!at||!floor)return;
+    const to:Point=[held.from[0]+at[0]-held.grab[0],held.from[1]+at[1]-held.grab[1]],outlines=moveCorner(floor.rooms,this.selected,held.index,to);
+    // Where the room would lose its shape, the corner waits at the last place it could go.
+    if(outlines){held.to=to;held.rooms=floor.rooms.map(r=>outlines.has(r.id)?{...r,polygon:outlines.get(r.id)!}:r);this.ink();}
+  };
+  private letGo=(e:PointerEvent)=>{
+    const held=this.pulled;if(held?.pointer!==e.pointerId)return;
+    this.pulled=undefined;
+    if(held.to&&e.type==='pointerup')this.dispatchEvent(new CustomEvent('corner-drop',{detail:{roomId:this.selected,index:held.index,to:held.to}}));
+    this.ink();
+  };
+  private nudge(e:KeyboardEvent,index:number){
+    const step=({ArrowLeft:[-.05,0],ArrowRight:[.05,0],ArrowUp:[0,-.05],ArrowDown:[0,.05]} as Record<string,Point>)[e.key],from=this.room?.polygon[index];if(!step||!from)return;
+    e.preventDefault();e.stopPropagation();this.dispatchEvent(new CustomEvent('corner-drop',{detail:{roomId:this.selected,index,to:[from[0]+step[0],from[1]+step[1]],exact:true}}));
+  }
+  private inkLayer(){
+    const room=this.stacked||this.locked||this.measuring||this.placing||this.arranging?.what!=='room'?undefined:this.room;
+    return html`<svg class="ink" aria-hidden="true"><path class="near"/><path class="room"/><path class="wall"/><path class="tape"/></svg>
+      ${room?.polygon.map((_,i)=>html`<button class="corner" aria-label=${tr('Coin {n} de {name}',{n:i+1,name:room.name})} title=${tr('Glissez ce coin pour agrandir ou réduire la pièce')} @pointerdown=${(e:PointerEvent)=>this.pull(e,i)} @pointermove=${this.pulling} @pointerup=${this.letGo} @pointercancel=${this.letGo} @keydown=${(e:KeyboardEvent)=>this.nudge(e,i)}></button>`)}
+      <output class="reading-tape"></output>
+      ${this.measuring?html`<div class="picking glass" role="status"><span>${this.stacked?tr('Ouvrez un niveau pour mesurer'):this.taped.length>1?tr('Touchez un autre point pour recommencer'):tr('Touchez deux points du plan')}</span><button @click=${()=>this.dispatchEvent(new CustomEvent('measure-end'))}>${tr('Terminer')}</button></div>`:nothing}`;
+  }
   /** The room arranged, while it is on screen. */
   private get arrangedRoom(){const a=this.placing?undefined:this.arranging;return a&&!this.stacked&&this.currentFloor?.id===a.floorId?this.currentFloor.rooms.find(r=>r.id===a.roomId):undefined;}
   /** Hands what is arranged in the room to the scene, which moves it and gives back where it is let go. */
@@ -731,9 +819,10 @@ export class MPSpatialViewer extends LitElement {
     if(!this.scene)return;
     if(!wanted||!floor||!room){this.scene.arrange();return;}
     const tell=(type:string,detail:object)=>this.dispatchEvent(new CustomEvent(type,{detail:{roomId:room.id,...detail}}));
-    const index=floor.rooms.indexOf(room),ring=wanted.what==='openings'?roomOutline(alignRooms(floor.rooms)[index]!):[];
+    const index=floor.rooms.indexOf(room),all=wanted.what==='room',ring=all||wanted.what==='openings'?roomOutline(alignRooms(floor.rooms)[index]!):[];
     this.scene.arrange({room:this.roomKey(floor,room),selected:wanted.selected,turn:degrees=>turned(room,degrees),
-      ...(wanted.what==='furniture'?{}:{fixtures:this.movableFixtures(floor,room,wanted.what,ring)}),
+      ...(wanted.what==='furniture'?{}:{fixtures:all?[...this.movableFixtures(floor,room,'openings',ring),...this.movableFixtures(floor,room,'media',ring)]:this.movableFixtures(floor,room,wanted.what as ArrangedList,ring)}),
+      ...(all?{furniture:true,locked:this.locked,wall:(at:Point)=>{const near=nearestSide(room,at);if(near.distance>.32)return false;tell('wall-select',{side:near.side});return true;}}:{}),
       slide:(piece,to)=>{
         const [list,id]=splitRef(piece.id);
         if(list==='openings'){
@@ -762,8 +851,9 @@ export class MPSpatialViewer extends LitElement {
   /** What can be done with the piece chosen, over the plan. */
   private arrangeBar(){
     const a=this.arranging;if(!a||!this.arrangedRoom)return nothing;
+    if(a.what==='room'&&!a.selected&&!a.undo)return nothing;
     const act=(what:string)=>this.dispatchEvent(new CustomEvent('furniture-act',{detail:{what}}));
-    return html`<div class="picking arrange glass" role="toolbar" aria-label=${tr(a.what==='furniture'?'Ranger les meubles':'Déplacer au doigt')}><span role="status">${a.selected?a.name:tr(a.what==='furniture'?'Glissez un meuble pour le déplacer':a.what==='openings'?'Glissez une porte ou une fenêtre le long des murs':'Glissez un appareil pour le déplacer')}</span>
+    return html`<div class="picking arrange glass" role="toolbar" aria-label=${tr(a.what==='furniture'?'Ranger les meubles':'Déplacer au doigt')}><span role="status">${a.selected?a.name:tr(a.what==='room'?'Déplacé':a.what==='furniture'?'Glissez un meuble pour le déplacer':a.what==='openings'?'Glissez une porte ou une fenêtre le long des murs':'Glissez un appareil pour le déplacer')}</span>
       ${a.selected&&a.turns?html`<button aria-label=${tr('Tourner {name}',{name:a.name})} title=${tr('Tourner d’un quart de tour · ou glissez le point de l’anneau')} @click=${()=>act('turn')}>${tr('Tourner')}</button>`:nothing}
       ${a.selected?html`<button aria-label=${tr('Retirer {name}',{name:a.name})} @click=${()=>act('remove')}>${tr('Retirer')}</button>`:nothing}
       ${a.undo?html`<button @click=${()=>act('undo')}>${tr('Annuler#undo')}</button>`:nothing}</div>`;
@@ -798,7 +888,7 @@ export class MPSpatialViewer extends LitElement {
       return {floor:{...floor,rooms:drawn},segments:wallSegments(rooms),openings,media,laundry,furniture};
     };
     if(!this.scene||!this.currentFloor) return;
-    this.drawnGeometry=this.geometry();this.drawnContent=this.content();
+    this.drawnGeometry=this.geometry();this.drawnContent=this.content();this.drawnRooms=this.roomNames();
     const open=this.stacked?'':this.currentFloor.id,placed=this.lifted||this.gathered&&this.stacked?gatherFloors(this.plan!.floors):this.stacked?stackFloors(this.plan!.floors):[this.currentFloor];
     this.scene.setFloors(placed.filter(f=>!open||f.id===open).map(level), this.walls, reset, this.topView, this.hologram);
     // The plan opens on the view saved for this floor, the one Recentrer brings back.
@@ -869,9 +959,11 @@ export class MPSpatialViewer extends LitElement {
   }
   /** Boxes the floating controls take up on the stage, which labels keep clear of. */
   private occupied(frame: DOMRect) {
-    return Array.from(this.renderRoot.querySelectorAll<HTMLElement>(`.rail,.floor-tag,.floors,.modes,.legend,.hint:not([hidden]),.deck,.lift .way${this.stage?.lift==='named'?',.lift .tell':''}`)).map(el=>{
+    // In the Studio, the levels stand over the house and its tools under it.
+    const bands=this.workshop&&this.stage?[{left:0,right:frame.width,top:0,bottom:this.stage.top-14},{left:0,right:frame.width,top:frame.height-this.stage.bottom+12,bottom:frame.height}]:[];
+    return bands.concat(Array.from(this.renderRoot.querySelectorAll<HTMLElement>(`.rail,.floor-tag,.floors,.modes,.legend,.hint:not([hidden]),.deck,.lift .way${this.stage?.lift==='named'?',.lift .tell':''}`)).map(el=>{
       const r=el.getBoundingClientRect();return {left:r.left-frame.left-3,right:r.right-frame.left+3,top:r.top-frame.top-3,bottom:r.bottom-frame.top+3};
-    });
+    }));
   }
   /** Room labels follow the camera; the selected one first, overlapping ones hidden. On the whole house, floor labels instead. */
   private place(positions: Map<string,{x:number;y:number;visible:boolean}>, levels: LevelProjection) {
@@ -883,6 +975,7 @@ export class MPSpatialViewer extends LitElement {
     const [top,bottom]=aside.length?this.bands(frame).map(v=>Math.max(v,this.gathered?12:0)) as [number,number]:[0,0];
     const kept=this.stage;
     if(kept?this.scene?.reserve(kept.left,kept.right,kept.top,kept.bottom):this.scene?.reserve(aside.length?Math.max(...aside)+(this.gathered?3.2:2)*LABEL_GAP:0,aside.length?(this.gathered&&frame.width<700&&(frame.height>520||!rail)?28:rail+LABEL_GAP):0,top,bottom)) return;
+    if(this.workshop)this.ink();
     const sunEl=this.renderRoot.querySelector<HTMLElement>('.sun'),at=sunEl&&this.scene?.sunAt();
     if(sunEl&&!at)sunEl.toggleAttribute('hidden',true);
     if(sunEl&&at){
@@ -960,7 +1053,7 @@ export class MPSpatialViewer extends LitElement {
     // An open history would still say whose device it is.
     if((look.masked||!look.enabled)&&this.detail&&states[this.detail]?.attributes.suivi==='a_proximite')this.detail='';
     // The Studio's preview (`sketch`) shows what the home gets, whatever this browser hides on its own plan.
-    if(!this.trackable||!(this.nearby||this.hasAttribute('sketch'))||this.placing){this.placedDevices=[];this.everyDevice=[];return;}
+    if(!this.trackable||!(this.nearby||this.hasAttribute('sketch'))||this.placing||this.workshop){this.placedDevices=[];this.everyDevice=[];return;}
     const followed=this.follower.follow(chosenDevices(states,look,this.hiddenEntities),states,look.settle,Date.now());
     if(this.follower.wake!==undefined&&this.isConnected)this.followTimer=window.setTimeout(()=>this.requestUpdate(),Math.max(50,this.follower.wake-Date.now()));
     // Rooms are looked up in the whole house: a name found on two floors stays ambiguous when one of them is shown alone.
@@ -1396,6 +1489,7 @@ export class MPSpatialViewer extends LitElement {
           ${this.trackable?html`<button aria-label=${tr('Appareils à proximité')} title=${tr('Afficher les téléphones, montres et balises suivis')} aria-pressed=${this.nearby} @click=${this.toggleNearby}>${mpIcon('radar',18)}</button>`:nothing}
           ${this.expandable?html`<span class="sep"></span><button aria-label=${tr('Plan en plein écran')} title=${tr('Plan en plein écran')} @click=${()=>this.dispatchEvent(new CustomEvent('plan-expand'))}>${mpIcon('expand',18)}</button>`:nothing}
         </div>
+        ${this.workshop?this.inkLayer():nothing}
         ${this.placing?html`<div class="picking glass" role="status"><span>${this.placing.prompt}</span><button @click=${this.cancelPick}>${tr('Annuler')}</button></div>`:nothing}
         ${this.arrangeBar()}
         <p class="hint glass" style=${this.preview?'':'top:56px;bottom:auto;max-width:calc(100% - 100px)'} aria-hidden="true" ?hidden=${this.engaged||this.hintSpent||!!this.error||!!this.placing||!!this.arranging}><span class="touch">${tr('Touchez la maison pour la manipuler')}</span><span class="fine">${tr('Glissez la maison pour la tourner · molette pour zoomer')}</span></p>
@@ -1420,6 +1514,14 @@ export class MPSpatialViewer extends LitElement {
   private closeEquipment=()=>{this.renderRoot.querySelector<HTMLDialogElement>('dialog.equipment-popup')?.close();this.equipment=undefined;this.equipmentReturn=undefined;this.equipmentFilter='';this.lampDrafts=new Map();this.scene?.dismissEquipment();};
   private equipmentPicked=(key:string,entityId?:string,keepFilter=false)=>{
     if(!key){this.closeEquipment();return;}
+    if(this.workshop){
+      // Nothing is commanded from the Studio: what is touched is what gets edited.
+      const [place='',kind,id='']=key.split('|'),[floor,room]=place.split('/'),list=({opening:'openings',media:'media',laundry:'laundry'} as Record<string,ArrangedList>)[kind??''];
+      if(room!==undefined){void this.openFloor(floor!);return;}
+      this.select(place);
+      if(list&&id)this.dispatchEvent(new CustomEvent('furniture-select',{detail:{roomId:place,id:`${list}:${id.replace(/^placed:/,'')}`}}));
+      return;
+    }
     const previous=this.equipment;
     this.equipment={key,entityId};this.engaged=true;
     // A single device opens its detail window at once, rather than a bubble of one summary and a Détails button: a list

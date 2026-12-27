@@ -11,6 +11,12 @@ export interface Place { at: Point; rotation?: number }
 /** Furniture, or the `fixtures` when given, of one room being arranged by hand; the page keeps it inside the walls and saves where it is let go. */
 export interface Arranging {
   room: string; selected: string; fixtures?: MovableFixture[];
+  /** The furniture too, beside the `fixtures`. */
+  furniture?: boolean;
+  /** Nothing moves: a tap only chooses. */
+  locked?: boolean;
+  /** A wall touched at this point, on the floor or `up` on the wall itself; true when it was one of the room. */
+  wall?(at: Point, up: boolean): boolean;
   /** Where it goes when slid to `at`, undefined to stay where it is. */
   slide(piece: MovablePiece, at: Point): Place | undefined;
   turn(degrees: number): number;
@@ -57,7 +63,7 @@ export class FurnitureArranger {
     return this.ray.ray;
   }
   /** The point of the plan under the finger, `height` metres up. */
-  private under(x: number, y: number, height: number): Point | undefined {
+  under(x: number, y: number, height: number): Point | undefined {
     const hit = this.aim(x, y).intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -height), new T.Vector3());
     return hit ? [hit.x, hit.z] : undefined;
   }

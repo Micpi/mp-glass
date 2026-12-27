@@ -8,7 +8,7 @@ import type { HAArea, HAFloor, LogicalDevice, Override } from '../../shared/mode
 import { areaEquipment, followsArea, matchAreas, resolvePlan, ROOM_ENTITY_LIMIT, type PlanKind } from '../../shared/rooms';
 import { isSaunaRoom } from '../../shared/sauna';
 import { discoverLaundryUnits } from '../../shared/laundry';
-import { bent, buildingPlan, floorBuilding, MAX_BUILDINGS, SITE_KINDS, type SiteKind, MAX_FLOORS, MAX_SITE_FLOORS, laundryPlacement, examplePlan, insideRoom, nearestSide, OPENING_SIZES, outline, parseSpatial, reattachOpenings, roomArea, roomOutline, sideLength, splitSide, wallFrame, type LaundryKind, type SpatialLaundry, FURNITURE_KINDS, FURNITURE_SIZES, MAX_FURNITURE, type FurnitureKind, type SpatialFurniture, type MediaKind, type OpeningKind, type Point, type SpatialBackdrop, type SpatialMedia, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
+import { bent, buildingPlan, roomSize, floorBuilding, MAX_BUILDINGS, SITE_KINDS, type SiteKind, MAX_FLOORS, MAX_SITE_FLOORS, laundryPlacement, examplePlan, insideRoom, nearestSide, OPENING_SIZES, outline, parseSpatial, reattachOpenings, roomArea, roomOutline, sideLength, splitSide, wallFrame, type LaundryKind, type SpatialLaundry, FURNITURE_KINDS, FURNITURE_SIZES, MAX_FURNITURE, type FurnitureKind, type SpatialFurniture, type MediaKind, type OpeningKind, type Point, type SpatialBackdrop, type SpatialMedia, type SpatialFloor, type SpatialOpening, type SpatialPlan, type SpatialRoom } from '../../shared/spatial';
 import { groupCover, roomTemperature } from '../../shared/spatial-state';
 import { decodeDxf, parseDxf, type DxfDrawing } from '../../shared/dxf';
 import { buildSite, guessKind, guessScale, outlineAt, SITE_UNITS, type SiteDraft } from '../../shared/site';
@@ -19,6 +19,11 @@ import { mpIcon, type MPIconName } from '../icons';
 import { language, LanguageController, locale, tr, trPlan, trText } from '../i18n';
 import type { MessageKey } from '../locales';
 import { defineElement } from '../registry';
+import { fillRanges, followRange } from '../range-fill';
+import { studioSize, type StudioSize } from '../studio-nav';
+import { studioControls } from '../studio-styles';
+import { moveCorner } from '../../shared/reshape';
+import { DEFAULT_PALETTE, type PlanPalette } from '../../shared/spatial-state';
 import './viewer';
 import { splitRef, type ArrangedList, type MPSpatialViewer } from './viewer';
 import './site';
@@ -41,7 +46,8 @@ const KIND_ICONS:Record<PlanKind,MPIconName>={light:'bulb',cover:'shutter',clima
 const USE_NAMES:Record<RoomUse,MessageKey>={living:'Salon',dining:'Salle à manger',kitchen:'Cuisine',bedroom:'Chambre',child:'Chambre d’enfant',bathroom:'Salle de bain',toilet:'WC',office:'Bureau',hall:'Entrée',laundry:'Buanderie',dressing:'Dressing',garage:'Garage',terrace:'Terrasse'};
 /** Rooms proposed with furniture one after the other: the one on screen, its use when chosen by hand, the arrangement seen and the kinds left out. */
 interface Furnishing { rooms:string[]; at:number; done:number; variant:number; use?:RoomUse; without:FurnitureKind[] }
-type RoomTab='equip'|'openings'|'media'|'furniture'|'shape';
+/** The page of a room: '' its summary, a list, or the wall touched. */
+type RoomTab=''|'equip'|'openings'|'media'|'furniture'|'shape'|'wall';
 const FURNITURE_NAMES:Record<FurnitureKind,MessageKey>={bed:'Lit',sofa:'Canapé',armchair:'Fauteuil',chair:'Chaise',table:'Table',round_table:'Table ronde',coffee_table:'Table basse',desk:'Table de travail',wardrobe:'Armoire',shelf:'Étagère',worktop:'Plan de travail',sink:'Évier',hob:'Plaque de cuisson',fridge:'Réfrigérateur',toilet:'Toilettes',basin:'Lavabo',shower:'Douche',bath:'Baignoire',fireplace:'Cheminée',stairs:'Escalier',plant:'Plante',other:'Autre'};
 type DimKey='width'|'height'|'sill'|'thickness';
 const OPENING_NAMES:Record<OpeningKind,MessageKey>={door:'Porte',window:'Fenêtre',french_window:'Porte-fenêtre'};
@@ -174,33 +180,55 @@ async function prepareUpload(file:File,page:number):Promise<Blob>{
 }
 
 export class MPSpatialEditor extends LitElement {
-  static properties={plan:{attribute:false},fallback:{attribute:false},hass:{attribute:false},areas:{attribute:false},floors:{attribute:false},devices:{attribute:false},draft:{state:true},usingDefault:{state:true},candidate:{state:true},message:{state:true},detail:{state:true},busy:{state:true},selected:{state:true},floorIndex:{state:true},file:{state:true},page:{state:true},confirmed:{state:true},phase:{state:true},dialogOpen:{state:true},warnings:{state:true},tick:{state:true},model:{state:true},quality:{state:true},info:{state:true},errorCode:{state:true},source:{state:true},sourceUrl:{state:true},view:{state:true},detection:{state:true},history:{state:true},walls:{state:true},recomputing:{state:true},applying:{state:true},entitySearch:{state:true},asking:{state:true},placing:{state:true},fixtures:{state:true},level:{state:true},siteImport:{state:true},siteBusy:{state:true},siting:{state:true},roomTab:{state:true},furnishing:{state:true},movable:{state:true},moves:{state:true}};
-  static styles=css`
-    :host{display:block;color:#eef6ff;font:13px/1.5 system-ui,sans-serif}*{box-sizing:border-box}h2{font:600 24px/1.25 var(--mp-display-font,system-ui),sans-serif;margin:0 0 8px}p{color:#b7ccdf}.box{border:1px solid #c5e4ff26;border-radius:calc(var(--mp-radius,22px) * 14 / 22);padding:15px;margin:15px 0;background:#071a2c55}.row{display:flex;flex-wrap:wrap;align-items:end;gap:9px;margin:10px 0}label{display:flex;flex-direction:column;gap:5px;flex:1;min-width:120px}input,select,textarea,button{font:inherit;color:inherit;border:1px solid #b2d7f23b;border-radius:calc(var(--mp-radius,22px) * 10 / 22);background:#0b253d;padding:10px;min-height:42px;max-width:100%}select option{background:#0b253d;color:#eef6ff}select[multiple] option:checked{background:linear-gradient(#2a648e,#2a648e);color:#fff}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.primary{background:#2a648e;border-color:var(--mp-accent,#69b7ff)}textarea{width:100%;font:12px/1.4 monospace;min-height:130px}.check{display:flex;flex-direction:row;align-items:center}.check input{min-height:22px}a{color:#9ad4ff}.points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:6px;margin:8px 0}.points input{width:100%;min-width:0}.note{border-left:2px solid #8bceff;padding:9px 12px}.note small{display:block;margin-top:6px;color:#9fb6ca;font:11px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}.default{border-color:#8bceff55;background:#10365555}.default p{margin:6px 0 0}.warning{color:#ffda9a}details{margin:14px 0}fieldset{padding:0;border:0;min-width:0}mp-spatial-viewer{margin:15px -6px}
-    .equipment-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin-top:14px}.links .equipment-head{margin-top:0}.links p{margin:8px 0 0}.suggest{margin:4px 0 8px}
-    .equipment{list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:8px 0;padding:0}.equipment li{display:flex;align-items:center;gap:10px;min-height:48px;padding:5px 6px 5px 10px;border:1px solid #b2d7f21f;border-radius:calc(var(--mp-radius,22px) * 10 / 22);background:#ffffff05}.equipment .mp-icon{color:#9ad4ff}.equipment li>span:not(.mp-icon){flex:1;min-width:0}.equipment small{display:block;color:#9fb6ca;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.equipment select{flex:0 1 auto;width:11em;min-width:0;min-height:38px;padding:6px 8px}.equipment button{flex:none;min-height:38px;padding:0 12px}
-    .fixtures{margin-top:16px;padding-top:12px;border-top:1px solid #c5e4ff1f}.fixtures>p{margin:6px 0 0}
-    .adders{display:flex;flex-wrap:wrap;gap:6px}.adders button{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px}
-    .fixture{margin:10px 0 0;padding:10px 12px;border:1px solid #b2d7f224;border-radius:calc(var(--mp-radius,22px) * 12 / 22);background:#ffffff06}.fixture.placing{border-color:var(--mp-accent,#69b7ff);box-shadow:0 0 0 3px color-mix(in srgb,var(--mp-accent,#69b7ff) 15%,transparent)}
-    .fixture-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.fixture-head>.mp-icon{color:#9ad4ff}.fixture-head select{flex:0 1 auto;width:auto}.fixture-head input{flex:1 1 150px;min-width:0}
-    /* While furniture is proposed, the plan and the proposal have the page for themselves. */
-    :host([furnishing]) :is(h2,p,fieldset,.box):not(.workspace *){display:none}
-    @media (min-width:1080px){.to-plan{display:none}}
-    .furnish>:first-child{margin-top:0}.furnish h3{margin:2px 0 10px;font:600 20px/1.25 var(--mp-display-font,system-ui),sans-serif}.furnish .kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px;margin:12px 0;padding:0;list-style:none}.furnish .kinds .check{min-height:36px}.furnish .primary,.suggest{display:inline-flex;align-items:center;gap:7px}
-    .advanced>summary{cursor:pointer}.advanced[open]>summary{margin-bottom:8px}
-    .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px;position:sticky;top:0;z-index:2}.tabs button{flex:1;min-width:0;padding:8px 10px;background:#ffffff08}.tabs button.on{background:#2a648e;border-color:var(--mp-accent,#69b7ff)}.tabs small{opacity:.8}
-    .dims{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 14px;margin:10px 0 0}.dims label{min-width:0}.dims .dim{display:flex;gap:8px;align-items:center}.dims .dim input[type=range]{flex:1;min-width:0}.dims .dim input[type=number]{width:84px;flex:none;min-height:36px;padding:4px 8px}.dims label.custom b{color:var(--mp-accent,#69b7ff)}.dims button{align-self:end}
-    .fixture .row{margin:8px 0 0}.fixture input[type=range]{padding:0;min-height:34px;accent-color:var(--mp-accent,#69b7ff)}.fixture .entity-list{max-height:196px;margin-bottom:0}.fixture details{margin:8px 0 0}
-    .entity-list{display:grid;gap:5px;max-height:250px;overflow:auto;margin:8px 0;padding:3px}.entity-list label{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:6px 10px;border:1px solid #b2d7f21f;border-radius:calc(var(--mp-radius,22px) * 10 / 22);background:#ffffff05}.entity-list input{flex:none;min-height:20px;width:18px;height:18px;accent-color:var(--mp-accent,#69b7ff)}.entity-list span{min-width:0;overflow:hidden;text-overflow:ellipsis}.entity-list small{display:block;color:#9fb6ca;overflow:hidden;text-overflow:ellipsis}.entity-list label:has(:checked){background:color-mix(in srgb,var(--mp-accent,#69b7ff) 8%,transparent);border-color:color-mix(in srgb,var(--mp-accent,#69b7ff) 33%,transparent)}
+  static properties={plan:{attribute:false},fallback:{attribute:false},hass:{attribute:false},areas:{attribute:false},floors:{attribute:false},devices:{attribute:false},draft:{state:true},usingDefault:{state:true},candidate:{state:true},message:{state:true},detail:{state:true},busy:{state:true},selected:{state:true},floorIndex:{state:true},file:{state:true},page:{state:true},confirmed:{state:true},phase:{state:true},dialogOpen:{state:true},warnings:{state:true},tick:{state:true},model:{state:true},quality:{state:true},info:{state:true},errorCode:{state:true},source:{state:true},sourceUrl:{state:true},view:{state:true},detection:{state:true},history:{state:true},walls:{state:true},recomputing:{state:true},applying:{state:true},entitySearch:{state:true},asking:{state:true},placing:{state:true},fixtures:{state:true},level:{state:true},siteImport:{state:true},siteBusy:{state:true},siting:{state:true},roomTab:{state:true},furnishing:{state:true},movable:{state:true},moves:{state:true},palette:{attribute:false},whole:{state:true},wall:{state:true},locked:{state:true},measuring:{state:true},above:{state:true},walls3d:{state:true},stage:{state:true},seating:{state:true}};
+  static styles=[studioControls,css`
+    :host{display:block;position:relative;height:100%;min-height:0;overflow:hidden}*{box-sizing:border-box}
+    h2{font:600 28px/1.2 var(--face);letter-spacing:-.01em}h2:focus{outline:none}h3{font:600 17px/1.3 var(--face);color:var(--ice);margin-top:10px}p{font-size:15px}.muted{font-size:13px;line-height:1.5;color:var(--t2)}.warning{color:var(--gold)}
+    /* The house fills the page, its settings stand beside it. */
+    .workspace{height:100%;display:grid;grid-template:"house panel" minmax(0,1fr)/minmax(0,1fr) var(--panel,436px)}
+    .house{grid-area:house;position:relative;min-width:0;min-height:0;overflow:hidden}.house mp-spatial-viewer{position:absolute;inset:0;margin:0;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 44px),transparent);--stage-top:calc(var(--bar,0px) + 58px)}
+    .panel{grid-area:panel;position:relative;z-index:1;min-width:0;margin-top:var(--bar,0px);padding:10px var(--edge,28px) 48px 26px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(191,225,255,.3) transparent}
+    .panel,.panel>fieldset,.panel section,.box{display:flex;flex-direction:column;gap:14px}.panel>*,.panel>fieldset>*{flex:none;min-width:0}fieldset{margin:0;padding:0;border:0;min-width:0}
+    .floors{position:absolute;left:var(--edge,28px);right:20px;top:calc(var(--bar,0px) + 6px);z-index:2}.tools{position:absolute;left:var(--edge,28px);right:20px;bottom:18px;z-index:2}
+    :is(.floors,.tools) button:not(.icon-button):not(.power-button){color:var(--t1);text-shadow:0 1px 10px rgba(0,8,18,.9),0 0 2px rgba(0,8,18,.75)}.tools button:disabled{color:var(--t2)}
+    .title{display:grid;gap:2px}.back:not(.icon-button):not(.power-button){justify-self:start;gap:6px;min-height:36px;padding:0}.back .mp-icon{rotate:180deg}
+    /* Lines, words and fields. */
+    button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.lines .line>span{min-width:0}.line small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.line em{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis}.line em.watch{color:var(--watch)}.line.still{border-bottom:1px solid var(--line)}
+    label{display:flex;flex-direction:column;gap:6px;flex:1;min-width:120px;font-size:15px}label.switch{flex-direction:row;flex:none}input,select{max-width:100%;width:100%}select option{background:#0b253d;color:#eef6ff}
+    .row{display:flex;flex-wrap:wrap;align-items:end;gap:10px 14px}.row>button{flex:none}.check{flex-direction:row;align-items:center;gap:12px;min-height:44px}.check input,.entity-list input{flex:none;width:20px;height:20px;min-height:20px;margin:0}
+    .words .danger:not(.icon-button):not(.power-button),button.danger:not(.icon-button):not(.power-button){color:#ffbda9}
+    .panel .words button:not(.primary):not(.danger):not(.icon-button):not(.power-button){color:var(--ice)}
+    .kinds.words{gap:0 22px}.box{padding:14px 0;border-top:1px solid var(--line)}.box strong,.equipment-head strong{font-weight:600}.default,.note{padding:10px 0 10px 14px;border-left:2px solid #7cc4ff;font-size:13px;line-height:1.5;color:var(--t1)}.default p{margin-top:4px;font-size:13px}.note.quiet{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}.note small{display:block;margin-top:6px;overflow-wrap:anywhere}
+    details{margin:0}details[open]>summary~*{margin-bottom:12px}summary{cursor:pointer;list-style:none;gap:9px}summary::-webkit-details-marker{display:none}summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;rotate:-45deg;transition:rotate .15s}details[open]>summary::before{rotate:45deg}
+    .points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;margin:8px 0}.points button{width:32px;justify-content:center;font-size:20px}
+    .equipment-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px}
+    .equipment{list-style:none;padding:0}.equipment li{display:flex;align-items:center;gap:12px;min-height:52px;padding:5px 0;border-bottom:1px solid var(--line)}.equipment .mp-icon{color:var(--ice)}.equipment li>span:not(.mp-icon){flex:1;min-width:0}.equipment small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.equipment select{flex:none;width:9.5em}.equipment button{flex:none}
+    .fixture{display:grid;gap:14px}.fixture-head{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px}.fixture-head>.mp-icon{color:var(--ice)}.fixture-head>button{grid-column:2}.fixture-head>button~button{grid-column:3;grid-row:2;justify-self:end}.fixture.placing [aria-pressed=true]{color:#fff!important;font-weight:600!important}
+    .dims{display:grid;gap:12px}.dims .dim{display:flex;gap:12px;align-items:center}.dims .dim input[type=range]{flex:1;min-width:0}.dims .dim input[type=number]{width:92px;flex:none}.dims label b{font-weight:600}.dims label.custom b{color:var(--ice)}
+    .entity-list{display:grid;gap:0;max-height:264px;overflow:auto;overscroll-behavior:contain}.entity-list label{flex-direction:row;align-items:center;gap:12px;min-height:52px;padding:6px 0;border-bottom:1px solid var(--line)}.entity-list span{min-width:0;overflow:hidden;text-overflow:ellipsis}.entity-list small{display:block;overflow:hidden;text-overflow:ellipsis}
+    .furnish .kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 14px;padding:0;list-style:none}section.furnish{border:0;padding:0}.furnish h3{font:600 28px/1.2 var(--face);color:var(--t1);margin:0}
+    .file-button,.backdrop-tools .file{position:relative;flex:none;flex-direction:row;align-items:center;gap:8px;min-width:0;min-height:44px;color:var(--ice);cursor:pointer}.file-button input{display:none}.file-button:focus-within{outline:2px solid #8fd0ff;outline-offset:3px;border-radius:8px}.site mp-site-plan{--mp-stage-height:min(56vh,360px)}
+    .panel .box mp-spatial-viewer{--mp-stage-height:260px}
+    .tabs{display:flex;gap:4px 22px;margin:14px 0 0}.tabs button:not(.icon-button):not(.power-button){color:var(--t2);padding:0}.tabs button[aria-selected=true]:not(.icon-button):not(.power-button){color:#fff;font-weight:600;background:linear-gradient(#7cc4ff,#7cc4ff) 0 calc(100% - 5px)/100% 2px no-repeat}
+    dialog button.primary{padding:0 18px}dialog .muted{margin-top:8px}
+    /* A narrow tablet lying down, then the house above its settings: upright, and on a phone. */
+    :host([size=tablet]) .workspace{grid-template-columns:minmax(0,1fr) var(--panel,380px)}:host([size=tablet]) :is(h2,.furnish h3){font-size:24px}:host([size=phone]) :is(h2,.furnish h3){font-size:22px}
+    :host([size=phone]) .workspace{grid-template:"house" minmax(210px,46%) "panel" minmax(0,1fr)/minmax(0,1fr)}
+    :host([size=phone]) .panel{padding:8px 20px 28px;gap:12px}:host([size=phone]) .floors{left:20px;top:0}:host([size=phone]) .tools{left:0;right:0;bottom:0;padding:0 20px}
+    :host([size=phone]) .fixture>.row{flex-direction:column;align-items:stretch}:host([size=phone]) .fixture>.row>*{width:100%}
+    :host(:not([size=desktop])) :is(.floors,.tools){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}:is(.floors,.tools) button{flex:none}:host([size=phone]) .tools{-webkit-mask:linear-gradient(90deg,transparent,#000 20px,#000 calc(100% - 34px),transparent);mask:linear-gradient(90deg,transparent,#000 20px,#000 calc(100% - 34px),transparent)}
+    @media(orientation:portrait){:host([size=tablet]) .workspace{grid-template:"house" minmax(260px,46%) "panel" minmax(0,1fr)/minmax(0,1fr)}:host([size=tablet]) .panel{padding:16px var(--edge,28px) 40px}}
+    @media(max-height:560px){.tools{bottom:2px}}
+    @media(max-height:560px) and (orientation:landscape){:host([size=phone]) .workspace{grid-template:"house panel" minmax(0,1fr)/minmax(0,1fr) minmax(280px,44%)}:host([size=phone]) .panel{padding:4px 16px 20px}}
+    @media (prefers-reduced-motion:reduce){summary::before{transition:none}}
     dialog.job{width:min(920px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:22px;border:1px solid #9fd2ff40;border-radius:calc(var(--mp-radius,22px) * 22 / 22);color:#eef6ff;background:linear-gradient(150deg,#12344ff2,#071a2cfa 70%);box-shadow:0 30px 80px #000a,inset 0 1px #ffffff1f}
     dialog.job.wide{width:min(1800px,calc(100vw - 24px));padding:18px 20px}dialog.job.wide mp-spatial-viewer{--mp-stage-height:max(42vh,min(100dvh - 330px,760px))}
     dialog.job::backdrop{background:#020a14a6;backdrop-filter:blur(6px)}
-    button.danger{border-color:#ffbda94d;color:#ffbda9}button.danger:disabled{color:#eef6ff}
     dialog.ask{width:min(400px,calc(100vw - 24px));padding:20px;border:1px solid #9fd2ff40;border-radius:calc(var(--mp-radius,22px) * 20 / 22);color:#eef6ff;background:linear-gradient(150deg,#12344ff2,#071a2cfa 70%);box-shadow:0 30px 80px #000a,inset 0 1px #ffffff1f}
     dialog.ask::backdrop{background:#020a14a6;backdrop-filter:blur(6px)}
-    dialog.ask h3{margin:0;font:22px/1.15 Georgia,serif;font-weight:400}dialog.ask p{margin:10px 0 0;font-size:12.5px;color:#b7ccdf}
+    dialog.ask h3{margin:0;font:600 20px/1.25 var(--face)}dialog.ask p{margin:10px 0 0;font-size:15px;color:var(--t2)}
     .ask-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:9px;margin-top:18px}
-    .job-head{display:flex;align-items:center;gap:14px}.job-head small{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#a9c0d6}.job-head h3{margin:3px 0 0;font:26px/1.1 Georgia,serif;font-weight:400}.job-head p{margin:5px 0 0;font-size:12px;overflow-wrap:anywhere}
+    .job-head{display:flex;align-items:center;gap:14px}.job-head small{display:block;font-size:13px;color:var(--t2)}.job-head h3{margin:3px 0 0;font:600 24px/1.2 var(--face)}.job-head p{margin:5px 0 0;font-size:13px;overflow-wrap:anywhere}
     .job-orb{position:relative;display:grid;place-items:center;width:52px;height:52px;flex:0 0 auto;overflow:hidden;border-radius:calc(var(--mp-radius,22px) * 16 / 22);color:#dff0ff;background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--mp-accent,#69b7ff) 40%,transparent),color-mix(in srgb,var(--mp-accent,#69b7ff) 8%,transparent));border:1px solid color-mix(in srgb,var(--mp-accent,#69b7ff) 33%,transparent);box-shadow:0 0 28px color-mix(in srgb,var(--mp-accent,#69b7ff) 20%,transparent)}
     .job-orb.scan::after{content:'';position:absolute;left:9px;right:9px;top:12px;height:2px;border-radius:2px;background:#a6e3ff;box-shadow:0 0 10px #a6e3ff;animation:scan 1.5s ease-in-out infinite alternate}
     .job-orb.ok{color:#caffe2;background:radial-gradient(circle at 30% 25%,#5fe0a066,#5fe0a014);border-color:#6fe3aa66;box-shadow:0 0 28px #4fd18b33}.job-orb.fail{color:#ffd0c2;background:radial-gradient(circle at 30% 25%,#ff8a6a55,#ff8a6a12);border-color:#ff9f8566;box-shadow:0 0 28px #ff8a6a26}
@@ -208,24 +236,16 @@ export class MPSpatialEditor extends LitElement {
     .steps li.current{color:#fff;border-color:color-mix(in srgb,var(--mp-accent,#69b7ff) 33%,transparent);background:color-mix(in srgb,var(--mp-accent,#69b7ff) 8%,transparent)}.steps li.done{color:#bfe9d2}.steps time{margin-left:auto;font-variant-numeric:tabular-nums;color:#cfe6ff}
     .steps .dot{display:grid;place-items:center;width:18px;height:18px;flex:0 0 auto;border-radius:50%;border:2px solid #8fa6ba66}.steps .current .dot{border-color:var(--mp-accent,#69b7ff);border-top-color:transparent;animation:spin 1s linear infinite}.steps .done .dot{border-color:#4fd18b;background:#4fd18b;color:#062a18}
     .bar{height:4px;overflow:hidden;border-radius:99px;background:#ffffff14}.bar span{display:block;width:35%;height:100%;border-radius:inherit;background:linear-gradient(90deg,transparent,var(--mp-accent,#69b7ff),transparent);animation:slide 1.4s ease-in-out infinite}
-    .job-status{margin:14px 0 0;color:#dbe9f5}.job-status.failure{color:#ffd9cf}.job-status small{display:block;margin-top:8px;color:#9fb6ca;font:11px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}.muted{margin:8px 0 0;font-size:12px;color:#9fb6ca}
-    .warnings{margin:12px 0 0;padding:10px 14px 10px 30px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);background:#ffd36a12;border:1px solid #ffd36a33;color:#ffe3a3;font-size:12px}
+    .job-status{margin:14px 0 0;color:#dbe9f5}.job-status.failure{color:#ffd9cf}.job-status small{display:block;margin-top:8px;color:#9fb6ca;font:13px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}
+    .warnings{margin:12px 0 0;padding:10px 14px 10px 30px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);background:#ffd36a12;border:1px solid #ffd36a33;color:#ffe3a3;font-size:13px}
     .job-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}.job.level .job-actions{position:sticky;bottom:-22px;z-index:2;margin:18px -20px -22px;padding:12px 20px 2px;background:linear-gradient(180deg,transparent,#071a2cf5 28%)}.job mp-spatial-viewer{--mp-stage-height:min(42vh,360px);margin:16px 0 0}
-    details.box>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}details.box>summary::-webkit-details-marker{display:none}details.box>summary::before{content:'▸';color:#9ad4ff;transition:transform .15s}details.box[open]>summary::before{transform:rotate(90deg)}details.scale-tools{margin:6px 0}details.scale-tools>summary{cursor:pointer;color:#9fb6ca;font-size:12px}
-    .workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px;align-items:start}.workspace>fieldset{min-width:0}
-    @media (min-width:1080px){.workspace{grid-template-columns:minmax(0,1.35fr) minmax(360px,1fr)}.workspace>mp-spatial-viewer{position:sticky;top:12px;margin:15px 0}.workspace>fieldset .box{margin-top:15px}}
-    .edit-plan{display:inline-flex;align-items:center;justify-content:center;gap:7px}
-    .backdrop-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0 0}.backdrop-tools>span{color:#9fb6ca;font-size:12px}
+    .backdrop-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0 0}.backdrop-tools>span{color:#9fb6ca;font-size:13px}
     .backdrop-tools button,.backdrop-tools .file{min-height:36px;padding:0 12px;border-radius:calc(var(--mp-radius,22px) * 10 / 22)}.backdrop-tools button[aria-pressed=true]{background:#2a648e;border-color:var(--mp-accent,#69b7ff)}.backdrop-tools .step{padding:0 9px;font-variant-numeric:tabular-nums}
     .backdrop-tools .file{position:relative;flex:none;flex-direction:row;align-items:center;gap:6px;min-width:0;border:1px solid #b2d7f23b;background:#0b253d;cursor:pointer}.backdrop-tools .file:focus-within{outline:2px solid var(--mp-accent,#69b7ff)}
     .backdrop-tools .file input{position:absolute;inset:0;width:100%;min-height:0;padding:0;opacity:0;cursor:pointer}
-    .backdrop-tools .page{flex:none;flex-direction:row;align-items:center;gap:6px;min-width:0;margin-left:auto;color:#9fb6ca;font-size:12px}.backdrop-tools .page input{width:64px;min-height:36px;padding:4px 8px}.pending-level p{margin:6px 0 0}.pending-level .row{margin-bottom:0}
-    .tabs{display:inline-flex;gap:2px;margin:16px 0 0;padding:3px;border-radius:calc(var(--mp-radius,22px) * 12 / 22);background:#ffffff0d;border:1px solid #d6ecff1f}.tabs button{min-height:34px;padding:0 14px;border:0;border-radius:calc(var(--mp-radius,22px) * 9 / 22);background:transparent;color:#b9cfe2}.tabs button[aria-selected=true]{background:#2a648e;color:#fff}
+    .backdrop-tools .page{flex:none;flex-direction:row;align-items:center;gap:6px;min-width:0;margin-left:auto;color:#9fb6ca;font-size:13px}.backdrop-tools .page input{width:64px;min-height:36px;padding:4px 8px}.pending-level p{margin:6px 0 0}.pending-level .row{margin-bottom:0}
     @keyframes scan{to{top:36px}}@keyframes spin{to{transform:rotate(1turn)}}@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
     @media (prefers-reduced-motion:reduce){.job-orb.scan::after,.steps .current .dot,.bar span{animation:none}}
-    /* The site plan of the domain, and the choice of the layers of a drawing. */
-    .site mp-site-plan{--mp-stage-height:min(56vh,460px);margin:12px 0}
-    .file-button{flex:none;flex-direction:row;align-items:center;gap:8px;min-width:0;min-height:42px;padding:0 14px;border:1px solid #b2d7f23b;border-radius:calc(var(--mp-radius,22px) * 10 / 22);background:#0b253d;cursor:pointer}.file-button input{display:none}.file-button:focus-within{outline:2px solid var(--mp-accent,#69b7ff)}
     dialog.site-import{width:min(1400px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:22px;border:1px solid #9fd2ff40;border-radius:calc(var(--mp-radius,22px) * 22 / 22);color:#eef6ff;background:linear-gradient(150deg,#12344ff2,#071a2cfa 70%);box-shadow:0 30px 80px #000a,inset 0 1px #ffffff1f}
     dialog.site-import::backdrop{background:#020a14a6;backdrop-filter:blur(6px)}dialog.site-import h3{margin:0 0 6px;font:600 19px/1.25 var(--mp-display-font,system-ui),sans-serif}
     .site-grid{display:grid;gap:16px;grid-template-columns:minmax(260px,.75fr) minmax(0,1.5fr);margin-top:12px}.site-grid input[type=search]{width:100%}
@@ -234,11 +254,22 @@ export class MPSpatialEditor extends LitElement {
     .layer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:5px 8px;border-radius:calc(var(--mp-radius,22px) * 10 / 22);background:#ffffff08}.layer-row small{color:#9fb6ca}
     .layer-row .check{min-width:0;gap:8px}.layer-row .check span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.layer-row select{grid-column:1/-1;min-height:34px;padding:4px 8px}
     @media (max-width:760px){.site-grid{grid-template-columns:1fr}}
-  `;
+  `];
   plan?:SpatialPlan;fallback?:SpatialPlan;hass?:Hass;areas:HAArea[]=[];floors:HAFloor[]=[];
   /** Entities as discovered, with the room chosen in MP Nexus: rooms that follow an area show its equipment. */
   devices:LogicalDevice[]=[];
+  /** Colours of the plan, those of the dashboard. */
+  palette:PlanPalette=DEFAULT_PALETTE;
   private entitySearch='';
+  /** Every level at once, the wall touched, what the tools do, and the bands of the house kept for the words over it. */
+  private whole=true;private wall?:number;private locked=false;private measuring=false;private above=false;private walls3d=true;
+  private stage={top:60,right:20,bottom:70,left:20};private size:StudioSize='desktop';private synced='';
+  private measure=new ResizeObserver(()=>{
+    if(!this.clientWidth)return;
+    this.size=studioSize(this.clientWidth);this.setAttribute('size',this.size);
+    const bar=parseFloat(getComputedStyle(this).getPropertyValue('--bar'))||0,phone=this.size==='phone'||this.clientHeight<560,next={top:bar+(phone?48:64),right:phone?12:46,bottom:phone?56:76,left:phone?12:28};
+    if(JSON.stringify(next)!==JSON.stringify(this.stage))this.stage=next;
+  });
   private language=new LanguageController(this);
   private resolved?:{draft:SpatialPlan;devices:LogicalDevice[];plan:SpatialPlan};
   /** Draft as the dashboard will show it. */
@@ -284,9 +315,10 @@ export class MPSpatialEditor extends LitElement {
     if(this.attached?.candidate!==candidate||this.attached.fixtures!==fixtures||this.attached.source!==source)this.attached={candidate,fixtures,source,plan:attachFixtures(candidate,fixtures,source).plan};
     return this.attached.plan;
   }
-  connectedCallback(){super.connectedCallback();this.disposed=false;}
+  connectedCallback(){super.connectedCallback();this.disposed=false;this.measure.observe(this);this.addEventListener('keydown',this.escaped);}
+  protected firstUpdated(){this.renderRoot.addEventListener('input',followRange);}
   disconnectedCallback(){
-    super.disconnectedCallback();this.disposed=true;this.generation++;clearTimeout(this.timer);clearInterval(this.ticker);
+    super.disconnectedCallback();this.disposed=true;this.measure.disconnect();this.removeEventListener('keydown',this.escaped);this.generation++;clearTimeout(this.timer);clearInterval(this.ticker);
     // Leaving the Studio: free the server for the next analysis instead of letting an orphan job run.
     if(this.jobId)void this.stopJob(this.jobId);
     this.busy=false;this.jobId='';this.phase=undefined;this.dialogOpen=false;this.setSource();
@@ -294,10 +326,10 @@ export class MPSpatialEditor extends LitElement {
     this.urls.clear();
   }
   protected updated(){
-    // Opening the furniture of a room brings it into view on the plan.
-    const arranged=this.arrangingNow?.roomId??'';
-    if(arranged&&arranged!==this.arrangedRoom)this.renderRoot.querySelector<MPSpatialViewer>('.workspace mp-spatial-viewer')?.showRoom(arranged);
-    this.arrangedRoom=arranged;
+    fillRanges(this.renderRoot);
+    // The house shows what the settings are about, whichever of the two was touched.
+    const floor=this.floor,room=this.room,all=this.whole&&this.levels.length>1,at=!floor||this.furnishing?'':room?`room:${room.id}`:all?`house:${this.house}`:`level:${floor.id}`,viewer=this.workspaceViewer;
+    if(at!==this.synced&&viewer&&floor){this.synced=at;if(at)if(room)viewer.showRoom(room.id);else viewer.showLevel(all?'':floor.id);}
     const dialog=this.renderRoot.querySelector<HTMLDialogElement>('dialog.job:not(.level)');
     if(dialog&&this.dialogOpen&&!dialog.open)dialog.showModal();else if(dialog&&!this.dialogOpen&&dialog.open)dialog.close();
     // The level being edited on its plan: its window is only on the page while it is open.
@@ -313,7 +345,7 @@ export class MPSpatialEditor extends LitElement {
   private arrangingNow?:NonNullable<MPSpatialEditor['arranging']>;
   protected willUpdate(changed:PropertyValues){
     this.toggleAttribute('furnishing',!!this.furnishing);
-    if(changed.has('plan')&&this.plan!==this.draft){this.draft=this.plan?structuredClone(this.plan):undefined;this.usingDefault=false;this.floorIndex=0;}
+    if(changed.has('plan')&&this.plan!==this.draft){this.draft=this.plan?structuredClone(this.plan):undefined;this.usingDefault=false;this.floorIndex=0;this.whole=true;this.selected='';}
     // Without a saved plan, start from the schematic plan of the HA areas (refreshed while untouched).
     if(!this.plan&&this.fallback&&(!this.draft||(this.usingDefault&&changed.has('fallback')))){this.draft=structuredClone(this.fallback);this.usingDefault=true;this.floorIndex=0;}
     const arranging=this.arranging;if(JSON.stringify(arranging)!==JSON.stringify(this.arrangingNow))this.arrangingNow=arranging;
@@ -334,21 +366,22 @@ export class MPSpatialEditor extends LitElement {
     try{if(quality)localStorage.setItem(QUALITY_KEY,quality);else localStorage.removeItem(QUALITY_KEY);}catch{/* Kept for this page only. */}
   }
   private get floor(){return this.draft?.floors[this.floorIndex]??this.draft?.floors[0];}
-  private get room(){return this.floor?.rooms.find(r=>r.id===this.selected)??this.floor?.rooms[0];}
+  private get room(){return this.selected?this.floor?.rooms.find(r=>r.id===this.selected):undefined;}
+  private get levels(){return this.draft&&this.floor?this.houseFloors(this.draft,this.house):[];}
   /** The house of the level edited, '' on a plan of a single house. */
   private get house(){return this.draft&&this.floor?floorBuilding(this.draft,this.floor):'';}
   /** Levels of a house, in the order of the plan. */
   private houseFloors(plan:SpatialPlan,house:string){return plan.floors.filter(f=>floorBuilding(plan,f)===house);}
   /** A level for `house`, with a room to start from. */
   /** The floor whose place in the house is being set is seen with the others. */
-  private seating = false;
+  private seating=false;
   /** How far the floor is moved across the house (`axis` 0) or along it (1), in metres. */
   private seatField(floor:SpatialFloor,axis:0|1){
     const label=axis?tr('Vers l’avant ou l’arrière (m)'):tr('Vers la gauche ou la droite (m)'),value=floor.shift?.[axis]??0;
     const set=(next:number)=>{if(!Number.isFinite(next))return;const at=round(Math.min(30,Math.max(-30,next)));this.workspaceViewer?.wholeHouse();this.mutate(p=>{const f=p.floors[this.floorIndex]!,shift:Point=[...(f.shift??[0,0])] as Point;shift[axis]=at;if(shift[0]||shift[1])f.shift=shift;else delete f.shift;});};
     return html`<div class="row"><label>${label}<input type="number" min="-30" max="30" step="0.1" .value=${String(value)} @change=${(e:Event)=>set(Number((e.target as HTMLInputElement).value))}></label><button aria-label=${`${label} −`} @click=${()=>set(value-.1)}>${mpIcon('minus',16)}</button><button aria-label=${`${label} +`} @click=${()=>set(value+.1)}>${mpIcon('plus',16)}</button></div>`;
   }
-  private get workspaceViewer(){return this.renderRoot.querySelector<MPSpatialViewer>('.workspace mp-spatial-viewer');}
+  private get workspaceViewer(){return this.renderRoot.querySelector<MPSpatialViewer>('.house mp-spatial-viewer');}
   private newFloor(house:string,name=tr('Rez-de-chaussée'),elevation=0):SpatialFloor{return {id:`floor-${shortId()}`,name,elevation,height:2.6,...(house?{buildingId:house}:{}),rooms:[{id:'room-1',name:tr('Nouvelle pièce'),polygon:[[0,0],[4,0],[4,4],[0,4]]}]};}
   /**
    * A new house of the domain, with a first level to draw. The first one added turns the plan into a domain: the levels it
@@ -363,13 +396,13 @@ export class MPSpatialEditor extends LitElement {
       p.buildings.push({id,name:tr('Maison {n}',{n:p.buildings.length+1})});
       p.floors.push(this.newFloor(id));index=p.floors.length-1;
     });
-    if(this.draft!==plan){this.floorIndex=index;this.selected='';this.entitySearch='';this.placing=undefined;this.message=tr('Maison ajoutée avec un premier niveau. Dessinez-le ou importez son plan, puis cliquez sur Enregistrer dans le Studio.');}
+    if(this.draft!==plan){this.floorIndex=index;this.whole=true;this.selected='';this.entitySearch='';this.placing=undefined;this.message=tr('Maison ajoutée avec un premier niveau. Dessinez-le ou importez son plan, puis cliquez sur Enregistrer dans le Studio.');}
   };
   /** The house chosen opens on its first level. */
   private chooseHouse(id:string){
     const index=this.draft?.floors.findIndex(f=>floorBuilding(this.draft!,f)===id)??-1;
     if(index<0||index===this.floorIndex)return;
-    this.floorIndex=index;this.selected='';this.entitySearch='';this.placing=undefined;
+    this.floorIndex=index;this.whole=true;this.selected='';this.entitySearch='';this.placing=undefined;
   }
   /** Houses are offered in the order of the plan: the house edited moves up or down one place. */
   private moveHouse(step:-1|1){
@@ -391,7 +424,7 @@ export class MPSpatialEditor extends LitElement {
     if(!plan||(plan.buildings?.length??0)<=1||plan.floors.every(f=>floorBuilding(plan,f)===house))return;
     this.mutate(p=>{p.floors=p.floors.filter(f=>floorBuilding(p,f)!==house);p.buildings=p.buildings!.filter(b=>b.id!==house);});
     if(this.draft===plan)return;
-    this.floorIndex=0;this.selected='';this.entitySearch='';this.placing=undefined;
+    this.floorIndex=0;this.whole=true;this.selected='';this.entitySearch='';this.placing=undefined;
     this.message=tr('Maison « {name} » supprimée. Cliquez sur Enregistrer dans le Studio.',{name});
   };
   /** Reads a DXF drawing and opens the choice of its layers, those that look like a site plan already ticked. */
@@ -713,15 +746,18 @@ export class MPSpatialEditor extends LitElement {
     const index=this.draft?.floors.findIndex(f=>f.id===e.detail.floorId)??-1;
     if(index<0||this.furnishing)return;
     if(this.placing&&this.placing.roomId!==e.detail.roomId)this.placing=undefined;
-    if(this.selected!==e.detail.roomId)this.entitySearch='';
-    this.movable='';this.floorIndex=index;this.selected=e.detail.roomId;
+    const same=this.selected===e.detail.roomId&&!this.whole;
+    this.floorIndex=index;this.whole=false;this.selected=e.detail.roomId;this.synced=`room:${e.detail.roomId}`;
+    if(!same){this.entitySearch='';this.open('');}
   };
+  /** The room put down on the plan: its level is back in the settings. */
+  private roomLeft=()=>{if(this.furnishing||!this.selected)return;this.stopPlacing();this.selected='';this.synced=this.floor?`level:${this.floor.id}`:'';this.open('');};
   /** A floor opened on the plan becomes the one edited. */
   private floorSelected=(e:CustomEvent<{floorId:string}>)=>{
     const index=this.draft?.floors.findIndex(f=>f.id===e.detail.floorId)??-1;
-    if(index<0||index===this.floorIndex||this.furnishing)return;
-    this.placing=undefined;
-    this.floorIndex=index;this.selected='';this.entitySearch='';
+    if(index<0||this.furnishing||this.seating||(index===this.floorIndex&&!this.whole))return;
+    this.placing=undefined;this.synced=`level:${e.detail.floorId}`;
+    this.showFloor(index);
   };
   private discard=()=>{this.fixtures=[];this.candidate=undefined;this.phase=undefined;this.dialogOpen=false;this.setSource();this.message=tr('Brouillon ignoré. Le plan enregistré est conservé.');};
   /** The saved plan goes away: the schematic plan of the Home Assistant areas takes over until the Studio is saved. */
@@ -739,7 +775,7 @@ export class MPSpatialEditor extends LitElement {
     if((this.draft?.floors.length??0)<=1)return;
     const name=this.floor?.name??'';
     this.mutate(p=>{p.floors.splice(this.floorIndex,1);});
-    this.floorIndex=Math.min(this.floorIndex,(this.draft?.floors.length??1)-1);this.selected='';this.entitySearch='';
+    this.floorIndex=Math.min(this.floorIndex,(this.draft?.floors.length??1)-1);this.whole=true;this.selected='';this.entitySearch='';
     this.message=tr('Niveau « {name} » supprimé. Cliquez sur Enregistrer dans le Studio.',{name});
   };
   /** Asks before a level or the whole saved plan goes away; both come back by leaving the Studio without saving. */
@@ -811,10 +847,11 @@ export class MPSpatialEditor extends LitElement {
   private zonesChanged=(e:CustomEvent<DetectionRoom[]>)=>{void this.recompute(e.detail);};
   private zonesUndo=()=>{const previous=this.history.at(-1);if(!previous)return;this.history=this.history.slice(0,-1);if(Array.isArray(previous))void this.recompute(previous,null);else this.fixtures=previous.fixtures;};
   private fixturesChanged=(e:CustomEvent<DraftFixture[]>)=>{this.history=[...this.history,{fixtures:this.fixtures}].slice(-30);this.fixtures=e.detail;};
-  private addRoom(){
+  private addRoom=()=>{
     if(!this.draft){this.commit({version:1,enabled:true,floors:[{id:'ground',name:tr('Rez-de-chaussée'),elevation:0,height:2.6,rooms:[{id:'room-1',name:tr('Nouvelle pièce'),polygon:[[0,0],[4,0],[4,4],[0,4]]}]}]});return;}
     this.mutate(p=>{const f=p.floors[this.floorIndex]!;const x=Math.max(...f.rooms.flatMap(r=>r.polygon.map(v=>v[0])))+.3;const id=`room-${shortId()}`;f.rooms.push({id,name:tr('Nouvelle pièce'),polygon:[[x,0],[x+4,0],[x+4,4],[x,4]]});this.selected=id;});
-  }
+    this.whole=false;this.open('');
+  };
   /**
    * « Modifier le plan » : the level on screen in the plan editor, over the plan it was drawn from, with `room` selected.
    * Changes kept from a closed window come back; nothing reaches the plan before « Appliquer au niveau ».
@@ -1069,7 +1106,7 @@ export class MPSpatialEditor extends LitElement {
     const same=(room.media??[]).filter(m=>m.kind===item.kind);
     return same.length>1?`${tr(MEDIA_NAMES[item.kind])} ${same.indexOf(item)+1}`:tr(MEDIA_NAMES[item.kind]);
   }
-  private roomTab:RoomTab='equip';
+  private roomTab:RoomTab='';
   private editOpening(id:string,edit:(opening:SpatialOpening)=>void){this.editRoom(r=>{const opening=r.openings?.find(o=>o.id===id);if(opening)edit(opening);});}
   private editMedia(id:string,edit:(item:SpatialMedia)=>void){this.editRoom(r=>{const item=r.media?.find(m=>m.id===id);if(item)edit(item);});}
   /** The next tap on the plan places this door, window, television or speaker; the plan comes into view to be touched. */
@@ -1077,8 +1114,7 @@ export class MPSpatialEditor extends LitElement {
     const room=this.room,floor=this.floor;
     if(!room||!floor)return;
     this.placing={what,id,floorId:floor.id,roomId:room.id,prompt:what==='opening'?tr('Touchez sur le plan le mur de « {room} » qui reçoit « {name} »',{room:room.name,name}):tr('Touchez sur le plan l’endroit de « {room} » où placer « {name} »',{room:room.name,name})};
-    const viewer=this.renderRoot.querySelector('mp-spatial-viewer');
-    viewer?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
+    this.measuring=false;this.open(what==='opening'?'openings':what==='furniture'?'furniture':'media',`${what==='opening'?'openings':what}:${id}`);
   }
   private stopPlacing=()=>{this.placing=undefined;};
   /** A tap while placing: a door or a window goes on the wall nearest to it, a television or a speaker where the floor was touched. */
@@ -1097,15 +1133,15 @@ export class MPSpatialEditor extends LitElement {
     }
     this.movable=`${placing.what==='opening'?'openings':placing.what}:${placing.id}`;this.placing=undefined;
   };
-  /** A door or a window on the longest wall of the room, in its middle, then placed with a tap on the plan. */
-  private addOpening(kind:OpeningKind){
+  /** A door or a window on the wall touched, or on the longest one of the room, in its middle, then placed with a tap on the plan. */
+  private addOpening(kind:OpeningKind,wall?:number){
     const room=this.room;
     if(!room||(room.openings?.length??0)>=24)return;
-    const side=room.polygon.map((_,i)=>i).reduce((best,i)=>sideLength(room,i)>sideLength(room,best)?i:best,0),id=`opening-${shortId()}`;
+    const side=wall??room.polygon.map((_,i)=>i).reduce((best,i)=>sideLength(room,i)>sideLength(room,best)?i:best,0),id=`opening-${shortId()}`;
     const opening:SpatialOpening={id,kind,side,at:.5,width:Math.max(.3,round(Math.min(OPENING_SIZES[kind].width,sideLength(room,side)*.8)))};
     this.editRoom(r=>{r.openings=[...(r.openings??[]),opening];});
     const added=this.room?.openings?.find(o=>o.id===id);
-    if(added)this.startPlacing('opening',id,this.openingName(this.room!,added));
+    if(added&&wall!==undefined)this.open('openings',`openings:${id}`);else if(added)this.startPlacing('opening',id,this.openingName(this.room!,added));
   }
   /**
    * A television or a speaker in the middle of the room, linked to the first player of the room of its kind not placed yet
@@ -1132,10 +1168,27 @@ export class MPSpatialEditor extends LitElement {
   }
   /** Doors and windows of the room: their kind and name, their wall and place on it, their size, and their covers and sensors. */
   private openingsEditor(room:SpatialRoom){
-    const openings=room.openings??[];
-    return html`<section class="fixtures" aria-label=${tr('Portes et fenêtres de la pièce')}><div class="equipment-head"><strong>${tr('Portes et fenêtres · {n}',{n:openings.length})}</strong><div class="adders">${(['door','window','french_window'] as const).map(kind=>html`<button ?disabled=${openings.length>=24} @click=${()=>this.addOpening(kind)}>${mpIcon(OPENING_ICONS[kind],16)}${tr(OPENING_NAMES[kind])}</button>`)}</div></div>
-      <p class="muted">${tr('Placez-les sur les murs de la pièce puis reliez-y leurs volets roulants, stores, rideaux et capteurs d’ouverture : le plan les montre ouverts ou fermés et les commande.')}${openings.length?` ${tr('Glissez-les le long des murs pour les déplacer.')}`:''}</p>${openings.length?this.toPlan('Déplacer au doigt'):nothing}
-      ${repeat(openings,o=>o.id,o=>this.openingEditor(room,o))}</section>`;
+    const openings=room.openings??[],chosen=openings.find(o=>`openings:${o.id}`===this.movable);
+    if(chosen)return html`${this.heading(this.openingName(room,chosen),room.name)}${keyed(chosen.id,this.openingEditor(room,chosen))}`;
+    return html`<section class="fixtures" aria-label=${tr('Portes et fenêtres de la pièce')}>${this.heading(tr('Portes et fenêtres'),room.name)}
+      <p>${tr('Placez-les sur les murs de la pièce puis reliez-y leurs volets roulants, stores, rideaux et capteurs d’ouverture : le plan les montre ouverts ou fermés et les commande.')}${openings.length?` ${tr('Glissez-les le long des murs pour les déplacer.')}`:''}</p>
+      ${this.pieces(openings.map(o=>[`openings:${o.id}`,this.openingName(room,o),`${Math.round(o.width*100)} cm`]),'openings')}
+      <h3>${tr('Ajouter')}</h3><div class="words">${(['door','window','french_window'] as const).map(kind=>html`<button ?disabled=${openings.length>=24} @click=${()=>this.addOpening(kind)}>${tr(OPENING_NAMES[kind])}</button>`)}</div></section>`;
+  }
+  /** What a list holds, a line for each, opened by a touch. */
+  private pieces(items:[string,string,unknown][],tab:RoomTab){
+    return items.length?html`<div class="lines">${repeat(items,([id])=>id,([id,name,value])=>this.line(name,value,()=>this.open(tab,id)))}</div>`:nothing;
+  }
+  /** Televisions, speakers and laundry machines: their list, or the one chosen. */
+  private devicesPage(room:SpatialRoom){
+    const media=room.media??[],laundry=room.laundry??[],[list,id]=splitRef(this.movable),item=list==='media'?media.find(m=>m.id===id):undefined,machine=list==='laundry'?laundry.find(m=>m.id===id):undefined;
+    if(item)return html`${this.heading(this.mediaName(room,item),room.name)}${keyed(id,this.mediaEditor(room,item))}`;
+    if(machine)return html`${this.heading(this.laundryName(room,machine),room.name)}${keyed(id,this.laundryEditor(room,machine))}`;
+    const states=this.hass?.states??{},player=(entity?:string)=>entity?String(states[entity]?.attributes.friendly_name??entity):tr('à relier');
+    return html`<section class="fixtures" aria-label=${tr('Appareils de la pièce')}>${this.heading(tr('Appareils placés'),room.name)}
+      <p>${tr('Placez téléviseurs et enceintes dans la pièce et reliez-les à leur lecteur Home Assistant : le plan les montre allumés ou en lecture, et la fiche de la pièce les commande.')}${media.length||laundry.length?` ${tr('Glissez-les sur le plan pour les déplacer.')}`:''}</p>
+      ${this.pieces([...media.map(m=>[`media:${m.id}`,this.mediaName(room,m),player(m.entityId)] as [string,string,unknown]),...laundry.map(m=>[`laundry:${m.id}`,this.laundryName(room,m),player(m.entityId)] as [string,string,unknown])],'media')}
+      <h3>${tr('Ajouter')}</h3><div class="words">${(['tv','speaker'] as const).map(kind=>html`<button ?disabled=${media.length>=12} @click=${()=>this.addMedia(kind)}>${tr(MEDIA_NAMES[kind])}</button>`)}${(['washer','dryer'] as const).map(kind=>html`<button ?disabled=${laundry.length>=12} @click=${()=>this.addLaundry(kind)}>${tr(kind==='dryer'?'Sèche-linge':'Lave-linge')}</button>`)}</div></section>`;
   }
   private openingEditor(room:SpatialRoom,opening:SpatialOpening){
     const name=this.openingName(room,opening),size=OPENING_SIZES[opening.kind],placing=this.placing?.id===opening.id;
@@ -1145,12 +1198,12 @@ export class MPSpatialEditor extends LitElement {
     const kind=(id:string)=>tr(id.startsWith('cover.')?COVER_NAMES[String(states[id]?.attributes.device_class??'')]??'Volet':'Capteur d’ouverture');
     const candidates=[...new Set([...linked,...Object.keys(states).filter(id=>id.startsWith('cover.')||(id.startsWith('binary_sensor.')&&contact(states[id]?.attributes.device_class)))])]
       .sort((a,b)=>Number(linked.includes(b))-Number(linked.includes(a))||Number(own.has(b)||area.has(b))-Number(own.has(a)||area.has(a))||label(a).localeCompare(label(b)));
-    return html`<div class=${`fixture${placing||this.movable===`openings:${opening.id}`?' placing':''}`} @focusin=${()=>{this.movable=`openings:${opening.id}`;}} role="group" aria-label=${name}>
+    return html`<div class=${`fixture${placing?' placing':''}`} role="group" aria-label=${name}>
       <div class="fixture-head">${mpIcon(OPENING_ICONS[opening.kind],18)}
         <select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>{const next=(e.target as HTMLSelectElement).value as OpeningKind;this.editOpening(opening.id,o=>{if(o.width===size.width)o.width=OPENING_SIZES[next].width;o.kind=next;delete o.height;delete o.sill;});}}>${(['door','window','french_window'] as const).map(k=>html`<option value=${k} .selected=${k===opening.kind}>${tr(OPENING_NAMES[k])}</option>`)}</select>
         <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${opening.name??''} @change=${(e:Event)=>{const value=(e.target as HTMLInputElement).value.trim();this.editOpening(opening.id,o=>{if(value)o.name=value;else delete o.name;});}}>
         <button aria-pressed=${placing} @click=${()=>placing?this.stopPlacing():this.startPlacing('opening',opening.id,name)}>${mpIcon('pin',15)}${placing?tr('Touchez le plan…'):tr('Placer sur le plan')}</button>
-        <button class="danger" aria-label=${tr('Supprimer {name}',{name})} title=${tr('Supprimer')} @click=${()=>{if(placing)this.stopPlacing();this.editRoom(r=>{r.openings=r.openings?.filter(o=>o.id!==opening.id);if(!r.openings?.length)delete r.openings;});}}>×</button></div>
+        <button class="danger" aria-label=${tr('Supprimer {name}',{name})} title=${tr('Supprimer')} @click=${()=>{if(placing)this.stopPlacing();this.removeMovable(room,'openings',opening.id);}}>${tr('Supprimer')}</button></div>
       <div class="row"><label>${tr('Mur')}<select aria-label=${tr('Mur de {name}',{name})} @change=${(e:Event)=>{const side=Number((e.target as HTMLSelectElement).value);this.editOpening(opening.id,o=>{o.side=side;});}}>${room.polygon.map((_,i)=>html`<option value=${i} .selected=${i===opening.side}>${this.sideLabel(room,i)}</option>`)}</select></label>
         <label>${tr('Position le long du mur · {n} %',{n:Math.round(opening.at*100)})}<input type="range" min="0" max="100" step="1" aria-label=${tr('Position de {name} le long du mur',{name})} .value=${String(Math.round(opening.at*100))} @change=${(e:Event)=>{const at=Number((e.target as HTMLInputElement).value)/100;this.editOpening(opening.id,o=>{o.at=at;});}}></label></div>
       <div class="dims" role="group" aria-label=${tr('Dimensions de {name}',{name})}>
@@ -1158,7 +1211,7 @@ export class MPSpatialEditor extends LitElement {
           const aria={width:'Largeur de {name}',height:'Hauteur de {name}',sill:'Allège de {name}',thickness:'Épaisseur de {name}'}[key] as MessageKey;
           const value=opening[key]??usual,custom=opening[key]!==undefined&&opening[key]!==usual;
           const set=(raw:string)=>{const n=Number(raw);if(Number.isFinite(n)&&n>=min&&n<=(key==='width'?12:key==='height'?8:key==='sill'?6:.6))this.editOpening(opening.id,o=>{o[key]=round(n);});};
-          return html`<label class=${custom?'custom':''}>${tr(label)} · <b>${Math.round(value*100)} cm</b>
+          return html`<label class=${custom?'custom':''}><span class="range-head"><span>${tr(label)}</span><b>${Math.round(value*100)} cm</b></span>
             <span class="dim"><input type="range" min=${min} max=${max} step=${step} aria-label=${tr(aria,{name})} .value=${String(Math.min(max,value))} @change=${(e:Event)=>set((e.target as HTMLInputElement).value)}>
             <input type="number" min=${min} max=${max} step="0.01" aria-label=${tr(aria,{name})} .value=${String(value)} @change=${(e:Event)=>set((e.target as HTMLInputElement).value)}></span></label>`;
         })}
@@ -1168,23 +1221,20 @@ export class MPSpatialEditor extends LitElement {
       ${candidates.length?html`<div class="entity-list" role="group" aria-label=${tr('Équipements de {name}',{name})}>${repeat(candidates,id=>id,id=>{const elsewhere=links.get(id),here=linked.includes(id);return html`<label><input type="checkbox" .checked=${here} ?disabled=${!here&&linked.length>=4} @change=${(e:Event)=>{const checked=(e.target as HTMLInputElement).checked;this.editOpening(opening.id,o=>{const ids=(o.entityIds??[]).filter(v=>v!==id);if(checked&&ids.length<4)ids.push(id);if(ids.length)o.entityIds=ids;else delete o.entityIds;});}}><span>${label(id)}<small>${kind(id)} · ${id}${!here&&elsewhere?` · ${tr('déjà sur {place}',{place:elsewhere})}`:''}${!states[id]||['unknown','unavailable'].includes(states[id]!.state)?` · ${tr('indisponible')}`:''}</small></span></label>`;})}</div>`:html`<p class="muted">${tr('Aucun volet, store, rideau ou capteur d’ouverture dans Home Assistant.')}</p>`}
     </div>`;
   }
-  /** Televisions and speakers of the room: their kind and name, their player, and where they stand. */
-  private mediaEditor(room:SpatialRoom){
-    const media=room.media??[],states=this.hass?.states??{},own=new Set(this.shownRoom(room)?.entityIds??[]);
+  /** A television or a speaker: its kind and name, its player, and where it stands. */
+  private mediaEditor(room:SpatialRoom,item:SpatialMedia){
+    const states=this.hass?.states??{},own=new Set(this.shownRoom(room)?.entityIds??[]);
     const players=Object.keys(states).filter(id=>id.startsWith('media_player.')).sort((a,b)=>Number(own.has(b))-Number(own.has(a))||String(states[a]?.attributes.friendly_name??a).localeCompare(String(states[b]?.attributes.friendly_name??b)));
-    return html`<section class="fixtures" aria-label=${tr('Audio et vidéo de la pièce')}><div class="equipment-head"><strong>${tr('Audio et vidéo · {n}',{n:media.length})}</strong><div class="adders">${(['tv','speaker'] as const).map(kind=>html`<button ?disabled=${media.length>=12} @click=${()=>this.addMedia(kind)}>${mpIcon(kind,16)}${tr(MEDIA_NAMES[kind])}</button>`)}</div></div>
-      <p class="muted">${tr('Placez téléviseurs et enceintes dans la pièce et reliez-les à leur lecteur Home Assistant : le plan les montre allumés ou en lecture, et la fiche de la pièce les commande.')}${media.length?` ${tr('Glissez-les sur le plan pour les déplacer.')}`:''}</p>${media.length?this.toPlan('Déplacer au doigt'):nothing}
-      ${repeat(media,m=>m.id,item=>{
         const name=this.mediaName(room,item),placing=this.placing?.id===item.id;
-        return html`<div class=${`fixture${placing||this.movable===`media:${item.id}`?' placing':''}`} @focusin=${()=>{this.movable=`media:${item.id}`;}} role="group" aria-label=${name}>
+        return html`<div class=${`fixture${placing?' placing':''}`} role="group" aria-label=${name}>
           <div class="fixture-head">${mpIcon(item.kind,18)}
             <select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>{const kind=(e.target as HTMLSelectElement).value as MediaKind;this.editMedia(item.id,m=>{m.kind=kind;});}}>${(['tv','speaker'] as const).map(k=>html`<option value=${k} .selected=${k===item.kind}>${tr(MEDIA_NAMES[k])}</option>`)}</select>
             <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${item.name??''} @change=${(e:Event)=>{const value=(e.target as HTMLInputElement).value.trim();this.editMedia(item.id,m=>{if(value)m.name=value;else delete m.name;});}}>
             <button aria-pressed=${placing} @click=${()=>placing?this.stopPlacing():this.startPlacing('media',item.id,name)}>${mpIcon('pin',15)}${placing?tr('Touchez le plan…'):tr('Placer sur le plan')}</button>
-            <button class="danger" aria-label=${tr('Supprimer {name}',{name})} title=${tr('Supprimer')} @click=${()=>{if(placing)this.stopPlacing();this.editRoom(r=>{r.media=r.media?.filter(m=>m.id!==item.id);if(!r.media?.length)delete r.media;});}}>×</button></div>
+            <button class="danger" aria-label=${tr('Supprimer {name}',{name})} title=${tr('Supprimer')} @click=${()=>{if(placing)this.stopPlacing();this.removeMovable(room,'media',item.id);}}>${tr('Supprimer')}</button></div>
           <div class="row"><label>${tr('Lecteur Home Assistant')}<select aria-label=${tr('Lecteur de {name}',{name})} @change=${(e:Event)=>{const id=(e.target as HTMLSelectElement).value;this.editMedia(item.id,m=>{if(id)m.entityId=id;else delete m.entityId;});}}><option value="" .selected=${!item.entityId}>${tr('Aucun')}</option>${[...new Set([...(item.entityId?[item.entityId]:[]),...players])].map(id=>html`<option value=${id} .selected=${id===item.entityId}>${String(states[id]?.attributes.friendly_name??id)}${states[id]?'':` · ${tr('indisponible')}`}</option>`)}</select></label></div>
           <details><summary>${tr('Position (X / Y en mètres)')}</summary><div class="row">${([0,1] as const).map(axis=>html`<label>${axis?'Y':'X'}<input type="number" step="0.05" min="-200" max="200" aria-label=${tr('{axis} de {name}',{axis:axis?'Y':'X',name})} .value=${String(item.at[axis])} @change=${(e:Event)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value))this.editMedia(item.id,m=>{const at=[...m.at] as Point;at[axis]=round(value);m.at=at;});}}></label>`)}</div></details>
-        </div>`;})}</section>`;
+        </div>`;
   }
   private editLaundry(id:string,edit:(item:SpatialLaundry)=>void){this.editRoom(r=>{const item=r.laundry?.find(m=>m.id===id);if(item)edit(item);});}
   private addLaundry(kind:LaundryKind){
@@ -1233,15 +1283,12 @@ export class MPSpatialEditor extends LitElement {
   }
   private startFurnishing(rooms:string[]){
     if(!rooms.length)return;
-    this.stopPlacing();this.furnishing={rooms,at:0,done:0,variant:0,without:[]};this.showFurnished();
-    this.bring('.workspace','start');
+    this.stopPlacing();this.measuring=false;this.movable='';this.roomTab='';this.furnishing={rooms,at:0,done:0,variant:0,without:[]};this.showFurnished();this.turnPage();
   }
-  /** Brings a part of the page into view once drawn. */
-  private bring(what:string,block:ScrollLogicalPosition){void this.updateComplete.then(()=>this.renderRoot.querySelector(what)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block}));}
   /** The room proposed becomes the one edited, on its own level. */
   private showFurnished(){
     const id=this.furnishing?.rooms[this.furnishing.at],index=this.draft?.floors.findIndex(f=>f.rooms.some(r=>r.id===id))??-1;
-    if(id&&index>=0){this.floorIndex=index;this.selected=id;}
+    if(id&&index>=0){this.floorIndex=index;this.whole=false;this.selected=id;}
   }
   private nextFurnished(done:number){
     const f=this.furnishing;if(!f)return;
@@ -1249,9 +1296,11 @@ export class MPSpatialEditor extends LitElement {
     else this.endFurnishing(f.done+done);
   }
   private endFurnishing=(done=this.furnishing?.done??0)=>{
+    // Several rooms furnished in a row: back to the list they came from.
+    if((this.furnishing?.rooms.length??0)>1){this.selected='';this.roomTab='';this.movable='';}
     this.furnishing=undefined;
     if(done)this.message=tr('{n} pièce meublée. Cliquez sur Enregistrer dans le Studio.|{n} pièces meublées. Cliquez sur Enregistrer dans le Studio.',{n:done});
-    this.bring(done?'.note[role=status]':'.furnish','center');
+    this.turnPage();
   };
   private putFurniture(put:Map<string,SpatialFurniture[]>){this.mutate(p=>{for(const f of p.floors)for(const r of f.rooms){const items=put.get(r.id);if(items?.length)r.furniture=structuredClone(items);}});}
   private acceptFurniture=()=>{const p=this.proposal;if(!p?.items.length)return;this.putFurniture(new Map([[p.room.id,p.items]]));this.nextFurnished(1);};
@@ -1283,15 +1332,13 @@ export class MPSpatialEditor extends LitElement {
       <p class="muted">${tr('Chaque meuble se déplace, se tourne ou se retire ensuite dans « Mobilier ».')}</p></section>`;
   }
   /** What was chosen on the plan, as `list:id`, and how to undo each change made there. */
-  private movable='';private moves:{room:string;undo:(room:SpatialRoom)=>void}[]=[];private arrangedRoom='';
-  /** While the furniture, the openings or the devices of a room are listed, they are moved on the plan. */
+  private movable='';private moves:{room:string;undo:(room:SpatialRoom)=>void;shapes?:Map<string,Point[]>}[]=[];
+  /** All that a room holds is moved on the plan while the room is open. */
   private get arranging(){
-    const room=this.room,floor=this.floor,what=this.roomTab;
-    if(what!=='furniture'&&what!=='openings'&&what!=='media'||this.furnishing||this.placing||this.busy||!this.hass?.user?.is_admin||!room||!floor)return undefined;
-    const undo=this.moves.at(-1)?.room===room.id,lists:ArrangedList[]=what==='media'?['media','laundry']:[what];
-    if(!undo&&!lists.some(list=>room[list]?.length))return undefined;
-    const [list,id]=splitRef(this.movable),item=lists.includes(list)?this.movableItem(room,list,id):undefined;
-    return {what,floorId:floor.id,roomId:room.id,selected:item?this.movable:'',name:item?this.movableName(room,list,id):'',turns:list==='furniture'||list==='laundry',undo};
+    const room=this.room,floor=this.floor;
+    if(this.furnishing||this.placing||this.measuring||this.busy||!this.hass?.user?.is_admin||!room||!floor)return undefined;
+    const [list,id]=splitRef(this.movable),item=this.movable?this.movableItem(room,list,id):undefined;
+    return {what:'room' as const,...(this.roomTab==='wall'&&this.wall!==undefined?{wall:this.wall}:{}),floorId:floor.id,roomId:room.id,selected:item?this.movable:'',name:item?this.movableName(room,list,id):'',turns:list==='furniture'||list==='laundry',undo:this.moves.at(-1)?.room===room.id};
   }
   private movableItem(room:SpatialRoom,list:ArrangedList,id:string){return (room[list] as {id:string}[]|undefined)?.find(i=>i.id===id);}
   private movableName(room:SpatialRoom,list:ArrangedList,id:string){
@@ -1310,8 +1357,13 @@ export class MPSpatialEditor extends LitElement {
     };
     this.remember(room,put({at:item.at,side:item.side,rotation:item.rotation}));this.editRoom(put(place));
   }
-  private remember(room:SpatialRoom,undo:(room:SpatialRoom)=>void){this.moves=[...this.moves.filter(m=>m.room===room.id).slice(-29),{room:room.id,undo}];}
-  private furnitureChosen=(e:CustomEvent<{id:string}>)=>{this.movable=e.detail.id;};
+  /** `shapes`: the outlines of the rooms a corner changed, as they were. */
+  private remember(room:SpatialRoom,undo:(room:SpatialRoom)=>void,shapes?:Map<string,Point[]>){this.moves=[...this.moves.filter(m=>m.room===room.id).slice(-29),{room:room.id,undo,...(shapes?{shapes}:{})}];}
+  private furnitureChosen=(e:CustomEvent<{id:string}>)=>{
+    const [list]=splitRef(e.detail.id);
+    if(e.detail.id===this.movable)return;
+    if(e.detail.id)this.open(list==='openings'||list==='furniture'?list:'media',e.detail.id);else if(this.movable||this.roomTab==='wall')this.open('');
+  };
   private furnitureDropped=(e:CustomEvent<{roomId:string;id:string;at:Point;rotation:number;wall?:{side:number;at:number}}>)=>{
     const {roomId,at,rotation,wall}=e.detail,[list,id]=splitRef(e.detail.id);if(roomId!==this.room?.id)return;
     if(list==='openings'){if(wall)this.replace(list,id,wall);}
@@ -1321,7 +1373,9 @@ export class MPSpatialEditor extends LitElement {
     const room=this.room,[list,id]=splitRef(this.movable);if(!room)return;
     if(e.detail.what==='undo'){
       const last=this.moves.at(-1);if(last?.room!==room.id)return;
-      this.moves=this.moves.slice(0,-1);this.editRoom(last.undo);return;
+      this.moves=this.moves.slice(0,-1);
+      if(last.shapes)this.reshape(last.shapes);else this.editRoom(last.undo);
+      return;
     }
     if(!this.movableItem(room,list,id))return;
     if(e.detail.what==='remove'){this.removeMovable(room,list,id);return;}
@@ -1339,12 +1393,10 @@ export class MPSpatialEditor extends LitElement {
       for(const child of upon){const back=r.laundry?.find(i=>i.id===child.id);if(back){back.stackedOn=id;back.at=child.at;for(const key of ['rotation','elevation'] as const)if(child[key]===undefined)delete back[key];else back[key]=child[key];}}
     });
     this.editRoom(r=>{if(list==='laundry')this.unstack(r,id);const left=(r[list] as {id:string}[]).filter(i=>i.id!==id);if(left.length)Object.assign(r,{[list]:left});else delete r[list];});
-    this.movable='';
+    this.open(this.roomTab);
   }
   /** What stood on a machine about to go comes down in its place. */
   private unstack(room:SpatialRoom,id:string){for(const child of room.laundry??[])if(child.stackedOn===id){const position=laundryPlacement(room,child);child.at=position.at;child.rotation=position.rotation;delete child.stackedOn;child.elevation=0;}}
-  /** On a phone the list stands far under the plan. */
-  private toPlan(label:MessageKey){return html`<button class="suggest to-plan" @click=${()=>this.bring('.workspace mp-spatial-viewer','start')}>${mpIcon('plan',16)}${tr(label)}</button>`;}
   private editFurniture(id:string,edit:(item:SpatialFurniture)=>void){this.editRoom(r=>{const item=r.furniture?.find(m=>m.id===id);if(item)edit(item);});}
   private addFurniture(kind:FurnitureKind){
     const room=this.room;if(!room||(room.furniture?.length??0)>=MAX_FURNITURE)return;
@@ -1355,43 +1407,40 @@ export class MPSpatialEditor extends LitElement {
   }
   /** Furniture and sanitary fittings of the room: their kind, their size, and where and which way they stand. */
   private furnitureEditor(room:SpatialRoom){
-    const items=room.furniture??[],label=(item:SpatialFurniture)=>this.furnitureName(room,item);
+    const items=room.furniture??[],item=items.find(i=>`furniture:${i.id}`===this.movable),full=items.length>=MAX_FURNITURE;
+    if(!item)return html`<section class="fixtures" aria-label=${tr('Mobilier de la pièce')}>${this.heading(tr('Meubles'),room.name)}
+      <p>${tr('Le mobilier habille le plan 3D ; il n’est relié à aucun appareil.')}${items.length?` ${tr('Glissez un meuble sur le plan pour le déplacer, et le point de son anneau pour le tourner.')}`:''}</p>
+      ${items.length?this.pieces(items.map(i=>[`furniture:${i.id}`,this.furnitureName(room,i),`${Math.round((i.width??FURNITURE_SIZES[i.kind].width)*100)} × ${Math.round((i.depth??FURNITURE_SIZES[i.kind].depth)*100)} cm`]),'furniture'):html`<div class="words"><button class="suggest" @click=${()=>this.startFurnishing([room.id])}>${tr('Proposer des meubles')}</button></div>`}
+      <h3>${tr('Ajouter un meuble')}</h3><div class="words kinds" role="group" aria-label=${tr('Ajouter un meuble')}>${FURNITURE_KINDS.map(k=>html`<button ?disabled=${full} @click=${()=>this.addFurniture(k)}>${tr(FURNITURE_NAMES[k])}</button>`)}</div></section>`;
     const number=(e:Event,min:number,max:number,set:(value:number)=>void)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value)&&value>=min&&value<=max)set(value);};
-    return html`<section class="fixtures" aria-label=${tr('Mobilier de la pièce')}><div class="equipment-head"><strong>${tr('Mobilier · {n}',{n:items.length})}</strong><label>${tr('Ajouter un meuble')}<select ?disabled=${items.length>=MAX_FURNITURE} @change=${(e:Event)=>{const select=e.target as HTMLSelectElement,kind=select.value as FurnitureKind;select.value='';if(kind)this.addFurniture(kind);}}><option value="">${tr('Choisir…')}</option>${FURNITURE_KINDS.map(k=>html`<option value=${k}>${tr(FURNITURE_NAMES[k])}</option>`)}</select></label></div>
-      <p class="muted">${tr('Le mobilier habille le plan 3D ; il n’est relié à aucun appareil.')}${items.length?` ${tr('Glissez un meuble sur le plan pour le déplacer, et le point de son anneau pour le tourner.')}`:''}</p>${items.length?this.toPlan('Ranger les meubles'):html`<button class="suggest" @click=${()=>this.startFurnishing([room.id])}>${mpIcon('sofa',16)}${tr('Proposer des meubles')}</button>`}
-      ${repeat(items,item=>item.id,item=>{
-        const name=label(item),placing=this.placing?.id===item.id,size=FURNITURE_SIZES[item.kind];
-        return html`<div class=${`fixture${placing||this.movable===`furniture:${item.id}`?' placing':''}`} @focusin=${()=>{this.movable=`furniture:${item.id}`;}} role="group" aria-label=${name}>
+        const name=this.furnitureName(room,item),placing=this.placing?.id===item.id,size=FURNITURE_SIZES[item.kind];
+        return html`${this.heading(name,room.name)}<div class=${`fixture${placing?' placing':''}`} role="group" aria-label=${name}>
           <div class="fixture-head">${mpIcon('sofa',18)}<select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>{const kind=(e.target as HTMLSelectElement).value as FurnitureKind;this.editFurniture(item.id,m=>{m.kind=kind;delete m.width;delete m.depth;delete m.height;});}}>${FURNITURE_KINDS.map(k=>html`<option value=${k} .selected=${k===item.kind}>${tr(FURNITURE_NAMES[k])}</option>`)}</select>
           <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${item.name??''} @change=${(e:Event)=>{const value=(e.target as HTMLInputElement).value.trim();this.editFurniture(item.id,m=>{if(value)m.name=value;else delete m.name;});}}>
           <button aria-pressed=${placing} @click=${()=>placing?this.stopPlacing():this.startPlacing('furniture',item.id,name)}>${mpIcon('pin',15)}${placing?tr('Touchez le plan…'):tr('Placer sur le plan')}</button>
-          <button class="danger" aria-label=${tr('Supprimer {name}',{name})} title=${tr('Supprimer')} @click=${()=>{if(placing)this.stopPlacing();this.editRoom(r=>{r.furniture=r.furniture?.filter(m=>m.id!==item.id);if(!r.furniture?.length)delete r.furniture;});}}>×</button></div>
+          <button class="danger" aria-label=${tr('Supprimer {name}',{name})} title=${tr('Supprimer')} @click=${()=>{if(placing)this.stopPlacing();this.removeMovable(room,'furniture',item.id);}}>${tr('Supprimer')}</button></div>
           <div class="row"><label>${tr('Orientation (°)')}<input type="number" min="0" max="360" step="15" .value=${String(item.rotation??0)} @change=${(e:Event)=>number(e,0,360,value=>this.editFurniture(item.id,m=>{m.rotation=value;}))}></label>
           ${([['width','Largeur (m)',.1,12],['depth','Profondeur (m)',.1,12],['height','Hauteur (m)',.05,6]] as const).map(([key,text,min,max])=>html`<label>${tr(text)}<input type="number" min=${min} max=${max} step="0.05" .value=${String(item[key]??size[key])} @change=${(e:Event)=>number(e,min,max,value=>this.editFurniture(item.id,m=>{m[key]=round(value);}))}></label>`)}</div>
           <details><summary>${tr('Position (X / Y en mètres)')}</summary><div class="row">${([0,1] as const).map(axis=>html`<label>${axis?'Y':'X'}<input type="number" step="0.05" min="-200" max="200" aria-label=${tr('{axis} de {name}',{axis:axis?'Y':'X',name})} .value=${String(item.at[axis])} @change=${(e:Event)=>number(e,-200,200,value=>this.editFurniture(item.id,m=>{const at=[...m.at] as Point;at[axis]=round(value);m.at=at;}))}></label>`)}</div></details>
-        </div>`;})}</section>`;
+        </div>`;
   }
-  private laundryEditor(room:SpatialRoom){
+  private laundryEditor(room:SpatialRoom,item:SpatialLaundry){
     const items=room.laundry??[],states=this.hass?.states??{},units=discoverLaundryUnits(states),own=new Set(this.shownRoom(room)?.entityIds??[]);
     const ids=Object.keys(states).filter(id=>/^(sensor|binary_sensor|switch|select|number|button)\./.test(id)).sort((a,b)=>Number(own.has(b))-Number(own.has(a))||a.localeCompare(b));
     const label=(item:SpatialLaundry)=>this.laundryName(room,item);
-    return html`<section class="fixtures" aria-label=${tr('Buanderie · équipements')}><div class="equipment-head"><strong>${tr('Buanderie · équipements')} · ${items.length}</strong><div class="adders">${(['washer','dryer'] as const).map(kind=>html`<button ?disabled=${items.length>=12} @click=${()=>this.addLaundry(kind)}>${mpIcon('washer',16)}${tr(kind==='dryer'?'Sèche-linge':'Lave-linge')}</button>`)}</div></div>
-      <p class="muted">${tr('Placer les appareils, régler leurs dimensions et superposer le sèche-linge sur le lave-linge.')}${items.length?` ${tr('Glissez-les sur le plan pour les déplacer.')}`:''}</p>${items.length&&!room.media?.length?this.toPlan('Déplacer au doigt'):nothing}
-      ${repeat(items,item=>item.id,item=>{
         const name=label(item),placing=this.placing?.id===item.id,position=laundryPlacement(room,item);
         const supports=items.filter(parent=>{const seen=new Set([item.id]);let p:SpatialLaundry|undefined=parent;while(p){if(seen.has(p.id))return false;seen.add(p.id);p=items.find(i=>i.id===p!.stackedOn);}return true;});
-        return html`<div class=${`fixture${placing||this.movable===`laundry:${item.id}`?' placing':''}`} @focusin=${()=>{this.movable=`laundry:${item.id}`;}} role="group" aria-label=${name}>
+        return html`<div class=${`fixture${placing?' placing':''}`} role="group" aria-label=${name}>
           <div class="fixture-head">${mpIcon('washer',18)}<select aria-label=${tr('Type de {name}',{name})} @change=${(e:Event)=>this.editLaundry(item.id,m=>{m.kind=(e.target as HTMLSelectElement).value as LaundryKind;})}>${(['washer','dryer'] as const).map(k=>html`<option value=${k} .selected=${k===item.kind}>${tr(k==='dryer'?'Sèche-linge':'Lave-linge')}</option>`)}</select>
           <input aria-label=${tr('Nom de {name}',{name})} maxlength="80" placeholder=${name} .value=${item.name??''} @change=${(e:Event)=>this.editLaundry(item.id,m=>{const value=(e.target as HTMLInputElement).value.trim();if(value)m.name=value;else delete m.name;})}>
           <button ?disabled=${!!item.stackedOn} aria-pressed=${placing} @click=${()=>placing?this.stopPlacing():this.startPlacing('laundry',item.id,name)}>${mpIcon('pin',15)}${placing?tr('Touchez le plan…'):tr('Placer sur le plan')}</button>
-          <button class="danger" aria-label=${tr('Supprimer {name}',{name})} @click=${()=>{if(placing)this.stopPlacing();this.editRoom(r=>{this.unstack(r,item.id);r.laundry=r.laundry?.filter(m=>m.id!==item.id);if(!r.laundry?.length)delete r.laundry;});}}>×</button></div>
+          <button class="danger" aria-label=${tr('Supprimer {name}',{name})} @click=${()=>{if(placing)this.stopPlacing();this.removeMovable(room,'laundry',item.id);}}>${tr('Supprimer')}</button></div>
           <div class="row"><label>${tr('Appareil Home Assistant')}<select .value=${item.entityId??''} @change=${(e:Event)=>this.editLaundry(item.id,m=>{const value=(e.target as HTMLSelectElement).value;if(value)m.entityId=value;else delete m.entityId;})}><option value="">${tr('Aucun')}</option>${[...new Set([...(item.entityId?[item.entityId]:[]),...units.flatMap(u=>u.entityIds),...ids])].map(id=>html`<option value=${id} .selected=${id===item.entityId}>${String(states[id]?.attributes.friendly_name??id)} · ${id}</option>`)}</select></label>
           <label>${tr('Superposer sur')}<select .value=${item.stackedOn??''} @change=${(e:Event)=>{this.stopPlacing();this.editLaundry(item.id,m=>{const value=(e.target as HTMLSelectElement).value;if(value)m.stackedOn=value;else {m.at=[...position.at];m.rotation=position.rotation;m.elevation=0;delete m.stackedOn;}});}}><option value="">${tr('Au sol')}</option>${supports.map(parent=>html`<option value=${parent.id} .selected=${parent.id===item.stackedOn}>${label(parent)}</option>`)}</select></label></div>
           ${item.stackedOn?html`<p class="muted">${tr('Suit la position et l’orientation de l’appareil du dessous.')}</p>`:html`<div class="row"><label>${tr('Orientation (°)')}<input type="number" min="0" max="360" step="15" .value=${String(item.rotation??0)} @change=${(e:Event)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value)&&value>=0&&value<=360)this.editLaundry(item.id,m=>{m.rotation=value;});}}></label><label>${tr('Hauteur au-dessus du sol (m)')}<input type="number" min="0" max="3" step="0.05" .value=${String(item.elevation??0)} @change=${(e:Event)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value)&&value>=0&&value<=3)this.editLaundry(item.id,m=>{m.elevation=value;});}}></label></div>`}
           <div class="row">${(['width','height','depth'] as const).map((dimension,i)=>html`<label>${tr((['Largeur (m)','Hauteur (m)','Profondeur (m)'] as const)[i]!)}<input type="number" min="0.3" max="1.5" step="0.01" .value=${String(item[dimension]??({width:.6,height:.85,depth:.65}[dimension]))} @change=${(e:Event)=>{const value=Number((e.target as HTMLInputElement).value);if(Number.isFinite(value)&&value>=.3&&value<=1.5)this.editLaundry(item.id,m=>{m[dimension]=round(value);});}}></label>`)}</div>
           ${item.stackedOn?nothing:html`<details><summary>${tr('Position (X / Y en mètres)')}</summary><div class="row">${([0,1] as const).map(axis=>html`<label>${axis?'Y':'X'}<input type="number" min="-200" max="200" step="0.05" .value=${String(item.at[axis])} @change=${(e:Event)=>{const at=[...item.at] as Point;at[axis]=round(Number((e.target as HTMLInputElement).value));if(insideRoom(room,at))this.editLaundry(item.id,m=>{m.at=at;});}}></label>`)}</div></details>`}
         </div>`;
-      })}</section>`;
   }
   /** Without a search: equipment that has no room yet, and the hidden equipment of this one. */
   private addEquipment(room:SpatialRoom){
@@ -1410,26 +1459,196 @@ export class MPSpatialEditor extends LitElement {
     return html`<div class="box links"><div class="equipment-head"><strong>${tr('Pièces Home Assistant · {linked} / {total} reliées',{linked,total:rooms.length})}</strong>${proposal?html`<button class="primary" @click=${()=>this.linkAll(suggestions)}>${tr('Associer automatiquement')}</button>`:nothing}</div>
       <p class="muted">${tr('Une pièce reliée affiche d’elle-même les lumières, volets, thermostats, capteurs, téléviseurs et enceintes de sa pièce Home Assistant, sur le plan comme sur le dashboard.')}${proposal?` ${tr('Proposition : {proposal}.',{proposal})}`:linked<rooms.length?` ${tr('Reliez les pièces restantes avec le menu « Pièce Home Assistant ».')}`:''}</p></div>`;
   }
-  render(){const floor=this.floor,room=this.room;const admin=!!this.hass?.user?.is_admin;const houses=this.draft?.buildings??[],levels=this.draft&&floor?this.houseFloors(this.draft,this.house):[];
-    const suggestions=this.draft?matchAreas(this.draft,this.areas,this.floors):new Map<string,string>(),suggested=room&&!room.areaId?this.areas.find(a=>a.area_id===suggestions.get(room.id)):undefined;
-    return html`<h2>${tr('Plan 3D')}</h2><p>${tr('Votre maison en volume, reliée à vos équipements.')}</p>
-    ${this.usingDefault?html`<div class="box default" role="note"><strong>${tr('Plan par défaut')}</strong><p>${tr('Créé automatiquement à partir de vos pièces Home Assistant : une pièce par zone, un étage par niveau ; chaque pièce affiche d’elle-même les équipements de sa zone. Il s’affiche sur le dashboard tant qu’aucun plan n’est enregistré. Modifiez-le avec « Modifier le plan », ou importez votre vrai plan ci-dessous, puis cliquez sur Enregistrer.')}</p></div>`:nothing}
-    <fieldset ?disabled=${!admin||this.busy}>
-      <details class="box gemini" ?open=${!this.draft||!!this.file||this.busy}><summary><strong>${tr('Générer depuis un plan · Gemini')}</strong></summary><div class="row"><a href="https://my.home-assistant.io/redirect/integration/?domain=mp_glass" target="_blank" rel="noopener noreferrer">${tr('Configurer Gemini')}</a><a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">${tr('Obtenir une clé API')}</a></div><p>${tr('PDF (8 Mo maximum), ou image PNG, JPEG, WebP ; les grandes images sont réduites avant l’envoi.')}</p><div class="row"><label>${tr('Plan à importer')}<input type="file" accept="application/pdf,image/*" @change=${(e:Event)=>{this.file=(e.target as HTMLInputElement).files?.[0];this.confirmed=false;}}></label><label>${tr('Page du PDF')}<input type="number" min="1" max="100" .value=${String(this.page)} @change=${(e:Event)=>{this.page=Math.max(1,Math.min(100,Number((e.target as HTMLInputElement).value)||1));}}></label>${this.renderModelChoice()}</div>${this.info?.backend==='addon'?html`<p class="muted">${tr('Mode add-on : le modèle est celui de l’option « model » de l’add-on.')}</p>`:nothing}<label class="check"><input type="checkbox" .checked=${this.confirmed} @change=${(e:Event)=>{this.confirmed=(e.target as HTMLInputElement).checked;}}>${tr('Envoyer ce plan à Google pour l’analyser')}</label><p class="note">${tr('En mode direct, une clé API dans MP Nexus suffit. Seule la page choisie est envoyée à Google, en image, sans les métadonnées du fichier : un PDF est dessiné dans votre navigateur. Utilisez un projet Google sans facturation pour rester sur le palier gratuit, soumis aux quotas ; chaque modèle a son propre quota : si l’un est épuisé, choisissez l’autre. Les données du palier gratuit peuvent servir à améliorer les produits Google. Aucun basculement automatique vers un autre modèle.')}</p><button class="primary" ?disabled=${!this.file||!this.confirmed||!this.hass?.fetchWithAuth} @click=${()=>this.analyze()}>${tr('Générer le brouillon 3D')}</button></details>
-      <div class="row"><button @click=${this.addRoom}>${tr('Ajouter une pièce')}</button>${!this.draft?html`<button @click=${()=>this.commit(trPlan(examplePlan(),true))}>${tr('Charger un exemple')}</button>`:nothing}${this.plan&&this.fallback?html`<button @click=${()=>{this.commit(structuredClone(this.fallback!));this.floorIndex=0;this.selected='';}}>${tr('Repartir du plan par défaut')}</button>`:nothing}${this.plan?html`<button class="danger" @click=${()=>{this.asking='plan';}}>${tr('Supprimer le plan')}</button>`:nothing}</div>
-    </fieldset>
-    ${this.message&&!this.dialogOpen?html`<p role="status" class="note">${this.message}${this.detail?html`<small>${tr('Détail technique : {detail}',{detail:this.detail})}</small>`:nothing}</p>`:nothing}
-    ${this.renderJob(floor?.name)}
-    ${this.askDialog()}${this.siteDialog()}
-    ${this.renderLevel()}
-    ${this.level&&!this.level.open?html`<div class="box pending-level"><strong>${tr('Plan de « {name} » · modifications non appliquées',{name:this.levelFloor?.name??''})}</strong><p>${tr('Appliquer remplace les pièces de ce niveau par celles modifiées sur le plan, avec leurs associations.')}</p><div class="row"><button class="edit-plan" ?disabled=${!admin} @click=${()=>{this.level={...this.level!,open:true};}}>${mpIcon('plan',16)}${tr('Reprendre')}</button><button class="primary" ?disabled=${!admin} @click=${this.applyLevel}>${tr('Appliquer au niveau')}</button><button @click=${this.dropLevel}>${tr('Abandonner')}</button></div></div>`:nothing}
-    ${this.candidate&&!this.dialogOpen?html`<div class="box"><strong>${tr('Brouillon IA · non enregistré')}</strong><mp-spatial-viewer preview .plan=${this.drafted}></mp-spatial-viewer><button ?disabled=${!admin} @click=${this.reopen}>${this.editable?tr('Modifier le brouillon'):tr('Revoir le brouillon')}</button><button class="primary" ?disabled=${!admin||this.applying} @click=${this.applyCandidate}>${tr('Utiliser pour ce niveau')}</button><button @click=${this.discard}>${tr('Ignorer')}</button><p>${this.editable?`${tr('Modifier le brouillon rouvre la fenêtre de résultat, sur le plan d’origine, pour corriger les pièces sans relancer d’analyse.')} `:''}${tr('Remplace la géométrie du niveau sélectionné. Les associations des pièces de même nom sont reprises, les autres pièces sont reliées par leur nom quand c’est sans ambiguïté ; vérifiez-les.')}</p></div>`:nothing}
-    ${this.draft&&floor?html`<fieldset ?disabled=${!admin||this.busy}><label class="check"><input type="checkbox" .checked=${this.draft.enabled} @change=${(e:Event)=>this.mutate(p=>{p.enabled=(e.target as HTMLInputElement).checked;})}>${tr('Afficher le plan sur l’accueil')}</label><details class="box advanced"><summary><strong>${tr('Maisons et plan de masse')}</strong></summary>${this.housesEditor(this.draft)}${this.siteEditor(this.draft)}</details><div class="row"><label>${tr('Niveau à modifier')}<select .value=${floor.id} @change=${(e:Event)=>{this.floorIndex=this.draft!.floors.findIndex(f=>f.id===(e.target as HTMLSelectElement).value);this.selected='';}}>${levels.map(f=>html`<option value=${f.id} .selected=${f.id===floor.id}>${f.name}</option>`)}</select></label>${houses.length>1?html`<label>${tr('Maison du niveau')}<select @change=${(e:Event)=>this.moveFloor((e.target as HTMLSelectElement).value)}>${houses.map(b=>html`<option value=${b.id} .selected=${b.id===this.house}>${b.name}</option>`)}</select></label>`:nothing}<button class="primary edit-plan" @click=${()=>this.openLevel()}>${mpIcon('plan',16)}${tr('Modifier le plan')}</button><button ?disabled=${levels.length>=MAX_FLOORS||this.draft.floors.length>=MAX_SITE_FLOORS} @click=${()=>this.mutate(p=>{const top=levels.reduce((best,f)=>f.elevation>best.elevation?f:best,floor);p.floors.push(this.newFloor(this.house,tr('Niveau {n}',{n:levels.length}),top.elevation+top.height));this.floorIndex=p.floors.length-1;})}>${tr('Ajouter un niveau')}</button><button class="danger" ?disabled=${this.draft.floors.length<=1} @click=${()=>{this.asking='floor';}}>${tr('Supprimer ce niveau')}</button></div><div class="row"><label>${tr('Nom du niveau')}<input maxlength="80" .value=${floor.name} @change=${(e:Event)=>this.mutate(p=>{p.floors[this.floorIndex]!.name=(e.target as HTMLInputElement).value;})}></label><label>${tr('Hauteur des murs (m)')}<input type="number" min="1" max="8" step="0.1" .value=${String(floor.height)} @change=${(e:Event)=>this.mutate(p=>{p.floors[this.floorIndex]!.height=Number((e.target as HTMLInputElement).value);})}></label></div>
-      <details class="scale-tools"><summary>${tr('Changer l’échelle du niveau')}</summary><div class="row"><label>${tr('Multiplier l’échelle du niveau')}<input id="scale" type="number" min="0.01" max="100" step="0.01" value="1"></label><button @click=${()=>{const factor=Number(this.renderRoot.querySelector<HTMLInputElement>('#scale')!.value);if(factor>0&&Number.isFinite(factor))this.mutate(p=>{const f=p.floors[this.floorIndex]!;for(const r of f.rooms){r.polygon=r.polygon.map(([x,z])=>[x*factor,z*factor]);if(r.laundry)r.laundry=r.laundry.map(m=>({...m,at:[round(m.at[0]*factor),round(m.at[1]*factor)]}));if(r.furniture)r.furniture=r.furniture.map(m=>({...m,at:[round(m.at[0]*factor),round(m.at[1]*factor)]}));if(r.media)r.media=r.media.map(m=>({...m,at:[round(m.at[0]*factor),round(m.at[1]*factor)]}));}if(f.backdrop)f.backdrop={...f.backdrop,scale:f.backdrop.scale.map(k=>k*factor)};if(f.shift)f.shift=[round(f.shift[0]*factor),round(f.shift[1]*factor)];});}}>${tr('Appliquer l’échelle')}</button></div></details>
-      ${levels.length>1?html`<details class="scale-tools seat" ?open=${this.seating} @toggle=${(e:Event)=>{this.seating=(e.target as HTMLDetailsElement).open;}}><summary>${tr('Placer le niveau dans la maison')}</summary><p class="muted">${tr('Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.',{name:floor.name})}</p>${this.seatField(floor,0)}${this.seatField(floor,1)}<div class="row"><button ?disabled=${!floor.shift} @click=${()=>this.mutate(p=>{delete p.floors[this.floorIndex]!.shift;})}>${tr('Remettre à sa place d’origine')}</button></div></details>`:nothing}
-      ${this.renderLinks(suggestions)}${this.furnishOffer()}</fieldset>
-      <div class="workspace">${keyed(this.house,html`<mp-spatial-viewer .gathered=${true} ?preview=${!!this.furnishing} ?furnishing=${!!this.furnishing} .plan=${this.viewed} .scope=${this.house} .hass=${this.hass} .placing=${this.placing} .focusRoom=${this.furnishing?.rooms[this.furnishing.at]??''} @room-select=${this.roomSelected} @furniture-select=${this.furnitureChosen} @furniture-drop=${this.furnitureDropped} @furniture-act=${this.furnitureAct} .arranging=${this.arrangingNow} @floor-select=${this.floorSelected} @plan-pick=${this.picked} @plan-pick-cancel=${this.stopPlacing}></mp-spatial-viewer>`)}
-      ${this.furnishing?html`<fieldset ?disabled=${!admin||this.busy}>${this.furnishCard()}</fieldset>`:room?html`<fieldset ?disabled=${!admin||this.busy}><div class="box"><label>${tr('Pièce à modifier')}<select .value=${room.id} @change=${(e:Event)=>{this.selected=(e.target as HTMLSelectElement).value;this.entitySearch='';}}>${floor.rooms.map(r=>html`<option value=${r.id} .selected=${r.id===room.id}>${r.name}</option>`)}</select></label><p class="muted">${tr('Ou touchez-la sur le plan.')}</p><div class="row"><label>${tr('Nom de la pièce')}<input maxlength="80" .value=${room.name} @change=${(e:Event)=>this.editRoom(r=>{r.name=(e.target as HTMLInputElement).value;})}></label><label>${tr('Pièce Home Assistant')}<select .value=${room.areaId??''} @change=${(e:Event)=>this.linkRoom((e.target as HTMLSelectElement).value)}><option value="" .selected=${!room.areaId}>${tr('Non associée')}</option>${this.areas.map(a=>html`<option value=${a.area_id} .selected=${a.area_id===room.areaId}>${a.name}</option>`)}</select></label></div>${suggested?html`<button class="suggest" @click=${()=>this.linkRoom(suggested.area_id)}>${tr('Relier à « {name} »',{name:suggested.name})}</button>`:nothing}<div class="tabs" role="tablist" aria-label=${tr('Éléments de la pièce')}>${([['equip',tr('Équipements'),0],['openings',tr('Ouvertures'),room.openings?.length??0],['media',tr('Médias et buanderie'),(room.media?.length??0)+(room.laundry?.length??0)],['furniture',tr('Mobilier'),room.furniture?.length??0],['shape',tr('Pièce'),0]] as [RoomTab,string,number][]).map(([id,label,count])=>html`<button role="tab" aria-selected=${this.roomTab===id} class=${this.roomTab===id?'on':''} @click=${()=>{this.roomTab=id;}}>${label}${count?html` <small>${count}</small>`:nothing}</button>`)}</div>${this.roomTab==='equip'?html`${followsArea(room)?this.automatic(room):this.entityPicker(room)}`:nothing}${this.roomTab==='openings'?this.openingsEditor(room):nothing}${this.roomTab==='media'?html`${this.mediaEditor(room)}${this.laundryEditor(room)}`:nothing}${this.roomTab==='furniture'?this.furnitureEditor(room):nothing}${this.roomTab==='shape'?html`<label class="check"><input type="checkbox" .checked=${isSaunaRoom(room,this.hass?.states??{})} @change=${(e:Event)=>this.editRoom(r=>{r.sauna=(e.target as HTMLInputElement).checked;})}><span>${tr('Pièce de sauna')}<small class="muted"> · ${tr('Hors de l’échelle des températures du plan, avec son propre badge.')}</small></span></label><div class="row"><button class="edit-plan" @click=${()=>this.openLevel(room.id)}>${mpIcon('plan',16)}${tr('Modifier sa forme sur le plan')}</button></div><details><summary>${tr('Corriger les sommets (X / Y en mètres) et les courbes')}</summary><p class="muted">${tr('Courbure du côté qui part du sommet : 0 pour un mur droit, 1 pour un demi-cercle, négatif pour courber de l’autre côté.')}</p>${room.polygon.map((p,i)=>html`<div class="points"><input aria-label=${tr('Sommet {n} X',{n:i+1})} type="number" step="0.01" .value=${String(p[0])} @change=${(e:Event)=>this.editRoom(r=>{r.polygon[i]![0]=Number((e.target as HTMLInputElement).value);})}><input aria-label=${tr('Sommet {n} Y',{n:i+1})} type="number" step="0.01" .value=${String(p[1])} @change=${(e:Event)=>this.editRoom(r=>{r.polygon[i]![1]=Number((e.target as HTMLInputElement).value);})}><input aria-label=${tr('Courbure du côté {n}',{n:i+1})} type="number" min="-1" max="1" step="0.05" .value=${String(room.arcs?.[i]??0)} @change=${(e:Event)=>this.editBend(i,Number((e.target as HTMLInputElement).value))}><button aria-label=${tr('Supprimer sommet {n}',{n:i+1})} ?disabled=${room.polygon.length<=3} @click=${()=>this.dropVertex(i)}>×</button></div>`)}<button ?disabled=${room.polygon.length>=40} @click=${()=>this.addVertex()}>${tr('Ajouter un sommet')}</button></details><button ?disabled=${floor.rooms.length<=1} @click=${()=>{this.mutate(p=>{p.floors[this.floorIndex]!.rooms=p.floors[this.floorIndex]!.rooms.filter(r=>r.id!==room.id);});this.selected='';}}>${tr('Supprimer cette pièce')}</button>`:nothing}</div></fieldset>`:nothing}</div>`:nothing}`;
+  /** One page of the panel at a time: the whole house, a level, a room, then what was touched in it. */
+  private open(tab:RoomTab,movable='',wall?:number){this.roomTab=tab;this.movable=movable;this.wall=wall;this.turnPage();}
+  private turnPage(){
+    void this.updateComplete.then(()=>{
+      const panel=this.renderRoot.querySelector('.panel');if(panel)panel.scrollTop=0;
+      if(this.renderRoot instanceof ShadowRoot&&!this.renderRoot.activeElement?.closest('.house'))this.renderRoot.querySelector<HTMLElement>('.panel h2')?.focus({preventScroll:true});
+    });
+  }
+  /** One step back: from a piece to its list or its room, from the room to its level, from the level to the house. */
+  private back=()=>{
+    if(this.placing)this.stopPlacing();
+    if(this.room){if(this.movable||this.roomTab)this.open('');else{this.selected='';this.turnPage();}}
+    else if(!this.whole&&this.levels.length>1){this.whole=true;this.turnPage();}
+  };
+  private escaped=(e:KeyboardEvent)=>{
+    if(e.key!=='Escape'||e.defaultPrevented||this.placing||this.furnishing||e.composedPath().some(el=>el instanceof HTMLDialogElement||el instanceof HTMLSelectElement))return;
+    if(this.measuring){this.measuring=false;return;}
+    this.back();
+  };
+  private showFloor(index:number){this.floorIndex=index;this.whole=false;this.selected='';this.entitySearch='';this.open('');}
+  private showRoom(id:string){this.selected=id;this.whole=false;this.entitySearch='';this.open('');}
+  private wallChosen=(e:CustomEvent<{roomId:string;side:number}>)=>{if(e.detail.roomId===this.room?.id)this.open('wall','',e.detail.side);};
+  /** A corner let go: the room takes its new shape, and the neighbours the wall they share. */
+  private cornerDropped=(e:CustomEvent<{roomId:string;index:number;to:Point;exact?:boolean}>)=>{if(e.detail.roomId===this.room?.id)this.pullCorner(e.detail.index,e.detail.to,e.detail.exact?0:undefined);};
+  private pullCorner(index:number,to:Point,magnet?:number){
+    const room=this.room,floor=this.floor,outlines=room&&floor&&moveCorner(floor.rooms,room.id,index,to,magnet);
+    if(!room||!floor||!outlines){this.message=tr('Cette pièce ne peut pas prendre cette forme.');return;}
+    const before=new Map(floor.rooms.filter(r=>outlines.has(r.id)).map(r=>[r.id,structuredClone(r.polygon)])),draft=this.draft;
+    this.reshape(outlines);
+    if(this.draft!==draft)this.remember(room,()=>undefined,before);
+  }
+  /** Rooms of the level take these outlines; what hangs on their walls follows. */
+  private reshape(outlines:Map<string,Point[]>){
+    let lost=0;const before=this.draft;
+    this.mutate(p=>{for(const room of p.floors[this.floorIndex]!.rooms){
+      const polygon=outlines.get(room.id);if(!polygon)continue;
+      const previous=structuredClone(room);room.polygon=structuredClone(polygon);
+      if(!room.openings?.length)continue;
+      const kept=reattachOpenings(previous,room);lost+=room.openings.length-kept.length;
+      if(kept.length)room.openings=kept;else delete room.openings;
+    }});
+    if(lost&&this.draft!==before)this.message=tr('Modifications prêtes. Une porte ou une fenêtre, trop loin des murs modifiés, a été retirée : replacez-la si besoin, puis cliquez sur Enregistrer dans le Studio.|Modifications prêtes. {n} portes ou fenêtres, trop loin des murs modifiés, ont été retirées : replacez-les si besoin, puis cliquez sur Enregistrer dans le Studio.',{n:lost});
+  }
+  private heading(name:string,back?:string){
+    return html`<div class="title">${back?html`<button class="back" @click=${this.back}>${mpIcon('arrow',16)}${back}</button>`:nothing}<h2 tabindex="-1">${name}</h2></div>`;
+  }
+  private line(label:unknown,value:unknown,act:()=>void,watch=false){return html`<button class="line" @click=${act}><span>${label}</span><em class=${watch?'watch':''}>${value}</em></button>`;}
+  /** Settings of the whole plan: under the houses, and under the level of a house that has only one. */
+  private wholePlan(plan:SpatialPlan,suggestions:Map<string,string>){
+    return html`${this.renderLinks(suggestions)}${this.furnishOffer()}
+      <label class="switch"><span>${tr('Afficher le plan sur l’accueil')}</span><input type="checkbox" .checked=${plan.enabled} @change=${(e:Event)=>this.mutate(p=>{p.enabled=(e.target as HTMLInputElement).checked;})}></label>
+      <details class="advanced" ?open=${(plan.buildings?.length??0)>1}><summary>${tr('Maisons et plan de masse')}</summary>${this.housesEditor(plan)}${this.siteEditor(plan)}</details>`;
+  }
+  private planActions(){
+    return html`<div class="words">${!this.draft?html`<button @click=${this.addRoom}>${tr('Ajouter une pièce')}</button><button @click=${()=>this.commit(trPlan(examplePlan(),true))}>${tr('Charger un exemple')}</button>`:nothing}${this.plan&&this.fallback?html`<button @click=${()=>{this.commit(structuredClone(this.fallback!));this.showFloor(0);this.whole=true;}}>${tr('Repartir du plan par défaut')}</button>`:nothing}${this.plan?html`<button class="danger" @click=${()=>{this.asking='plan';}}>${tr('Supprimer le plan')}</button>`:nothing}</div>`;
+  }
+  private importer(){
+    return html`<details class="gemini" ?open=${!this.draft||!!this.file||this.busy}><summary>${tr('À partir d’un plan')}</summary><p>${tr('Photo ou PDF : le plan est lu, vous corrigez, puis vous validez.')}</p>
+      <label>${tr('Plan à importer')}<input type="file" accept="application/pdf,image/*" @change=${(e:Event)=>{this.file=(e.target as HTMLInputElement).files?.[0];this.confirmed=false;}}></label>
+      <div class="row"><label>${tr('Page du PDF')}<input type="number" min="1" max="100" .value=${String(this.page)} @change=${(e:Event)=>{this.page=Math.max(1,Math.min(100,Number((e.target as HTMLInputElement).value)||1));}}></label>${this.renderModelChoice()}</div>
+      ${this.info?.backend==='addon'?html`<p class="muted">${tr('Mode add-on : le modèle est celui de l’option « model » de l’add-on.')}</p>`:nothing}
+      <label class="check"><input type="checkbox" .checked=${this.confirmed} @change=${(e:Event)=>{this.confirmed=(e.target as HTMLInputElement).checked;}}>${tr('Envoyer ce plan à Google pour l’analyser')}</label>
+      <button class="primary" ?disabled=${!this.file||!this.confirmed||!this.hass?.fetchWithAuth} @click=${()=>this.analyze()}>${tr('Générer le brouillon 3D')}</button>
+      <details class="fine"><summary>${tr('Clé Gemini, formats et confidentialité')}</summary><div class="words"><a href="https://my.home-assistant.io/redirect/integration/?domain=mp_glass" target="_blank" rel="noopener noreferrer">${tr('Configurer Gemini')}</a><a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">${tr('Obtenir une clé API')}</a></div><p class="muted">${tr('PDF (8 Mo maximum), ou image PNG, JPEG, WebP ; les grandes images sont réduites avant l’envoi.')}</p><p class="muted">${tr('En mode direct, une clé API dans MP Nexus suffit. Seule la page choisie est envoyée à Google, en image, sans les métadonnées du fichier : un PDF est dessiné dans votre navigateur. Utilisez un projet Google sans facturation pour rester sur le palier gratuit, soumis aux quotas ; chaque modèle a son propre quota : si l’un est épuisé, choisissez l’autre. Les données du palier gratuit peuvent servir à améliorer les produits Google. Aucun basculement automatique vers un autre modèle.')}</p></details></details>`;
+  }
+  private addLevel=()=>{
+    const levels=this.levels,floor=this.floor;if(!floor)return;
+    this.mutate(p=>{const top=levels.reduce((best,f)=>f.elevation>best.elevation?f:best,floor);p.floors.push(this.newFloor(this.house,tr('Niveau {n}',{n:levels.length}),top.elevation+top.height));});
+    this.showFloor(this.draft!.floors.length-1);
+  };
+  /** Every level of the house at once. */
+  private housePage(plan:SpatialPlan,suggestions:Map<string,string>){
+    const levels=this.levels,full=levels.length>=MAX_FLOORS||plan.floors.length>=MAX_SITE_FLOORS,name=plan.buildings?.find(b=>b.id===this.house)?.name;
+    return html`${this.heading(name??tr('Toute la maison'))}<p>${tr('Touchez un niveau pour l’ouvrir, puis une pièce, un mur ou un meuble pour le régler.')}</p>
+      <div class="lines" role="group" aria-label=${tr('Niveaux')}>${levels.map(f=>this.line(f.name,tr('{n} pièce|{n} pièces',{n:f.rooms.length}),()=>this.showFloor(plan.floors.indexOf(f))))}</div>
+      <div class="words"><button ?disabled=${full} @click=${this.addLevel}>${tr('Ajouter un niveau')}</button></div>
+      ${this.wholePlan(plan,suggestions)}${this.importer()}${this.planActions()}`;
+  }
+  private scaleLevel=()=>{
+    const factor=Number(this.renderRoot.querySelector<HTMLInputElement>('#scale')!.value);if(!(factor>0)||!Number.isFinite(factor))return;
+    const scaled=<T extends {at:Point}>(items:T[])=>items.map(m=>({...m,at:[round(m.at[0]*factor),round(m.at[1]*factor)] as Point}));
+    this.mutate(p=>{
+      const f=p.floors[this.floorIndex]!;
+      for(const r of f.rooms){r.polygon=r.polygon.map(([x,z])=>[x*factor,z*factor]);if(r.laundry)r.laundry=scaled(r.laundry);if(r.furniture)r.furniture=scaled(r.furniture);if(r.media)r.media=scaled(r.media);}
+      if(f.backdrop)f.backdrop={...f.backdrop,scale:f.backdrop.scale.map(k=>k*factor)};
+      if(f.shift)f.shift=[round(f.shift[0]*factor),round(f.shift[1]*factor)];
+    });
+  };
+  private wallHeight(floor:SpatialFloor){
+    const metres=new Intl.NumberFormat(locale(),{minimumFractionDigits:2,maximumFractionDigits:2}).format(floor.height);
+    return html`<label class="range"><span class="range-head"><span>${tr('Hauteur des murs')}</span><strong>${tr('{n} m',{n:metres})}</strong></span><input type="range" min="1" max="8" step="0.05" aria-label=${tr('Hauteur des murs (m)')} style=${`--v:${(floor.height-1)/7}`} .value=${String(floor.height)} @input=${(e:Event)=>{const input=e.target as HTMLInputElement;input.style.setProperty('--v',String((Number(input.value)-1)/7));}} @change=${(e:Event)=>this.mutate(p=>{p.floors[this.floorIndex]!.height=round(Number((e.target as HTMLInputElement).value));})}></label>`;
+  }
+  private levelPage(plan:SpatialPlan,floor:SpatialFloor,suggestions:Map<string,string>){
+    const levels=this.levels,houses=plan.buildings??[],alone=levels.length<2,area=new Intl.NumberFormat(locale(),{maximumFractionDigits:0}).format(floor.rooms.reduce((sum,r)=>sum+roomArea(r),0));
+    return html`${this.heading(floor.name,alone?undefined:tr('Toute la maison'))}<p>${tr('Touchez une pièce, un mur ou un meuble pour le régler.')}</p>
+      <div class="lines" role="group" aria-label=${tr('Pièces du niveau')}>${floor.rooms.map(r=>this.line(r.name,r.areaId?this.areas.find(a=>a.area_id===r.areaId)?.name??tr('reliée'):tr('à relier'),()=>this.showRoom(r.id),!r.areaId))}</div>
+      <div class="words"><button @click=${this.addRoom}>${tr('Ajouter une pièce')}</button><button class="edit-plan" @click=${()=>this.openLevel()}>${tr('Modifier le plan')}</button></div>
+      ${alone?this.wholePlan(plan,suggestions):nothing}
+      <h3>${tr('Le niveau')}</h3>
+      <label>${tr('Nom du niveau')}<input maxlength="80" .value=${floor.name} @change=${(e:Event)=>this.mutate(p=>{p.floors[this.floorIndex]!.name=(e.target as HTMLInputElement).value;})}></label>
+      ${houses.length>1?html`<label>${tr('Maison du niveau')}<select @change=${(e:Event)=>this.moveFloor((e.target as HTMLSelectElement).value)}>${houses.map(b=>html`<option value=${b.id} .selected=${b.id===this.house}>${b.name}</option>`)}</select></label>`:nothing}
+      ${this.wallHeight(floor)}
+      <div class="line still"><span>${tr('Surface')}</span><b>${tr('{n} m²',{n:area})}</b></div>
+      ${alone?nothing:html`<details class="scale-tools seat" ?open=${this.seating} @toggle=${(e:Event)=>{this.seating=(e.target as HTMLDetailsElement).open;}}><summary>${tr('Placer le niveau dans la maison')}</summary><p class="muted">${tr('Les étages sont posés les uns sur les autres. Si « {name} » n’est pas au bon endroit au-dessus ou en dessous des autres, décalez-le ici.',{name:floor.name})}</p>${this.seatField(floor,0)}${this.seatField(floor,1)}<div class="words"><button ?disabled=${!floor.shift} @click=${()=>this.mutate(p=>{delete p.floors[this.floorIndex]!.shift;})}>${tr('Remettre à sa place d’origine')}</button></div></details>`}
+      <details class="scale-tools"><summary>${tr('Changer l’échelle du niveau')}</summary><div class="row"><label>${tr('Multiplier l’échelle du niveau')}<input id="scale" type="number" min="0.01" max="100" step="0.01" value="1"></label><button @click=${this.scaleLevel}>${tr('Appliquer l’échelle')}</button></div></details>
+      <div class="words">${alone?html`<button ?disabled=${plan.floors.length>=MAX_SITE_FLOORS} @click=${this.addLevel}>${tr('Ajouter un niveau')}</button>`:nothing}<button class="danger" ?disabled=${plan.floors.length<=1} @click=${()=>{this.asking='floor';}}>${tr('Supprimer ce niveau')}</button></div>
+      ${this.importer()}${alone?this.planActions():nothing}`;
+  }
+  /** What the room holds, a line for each kind of thing. */
+  private contents(room:SpatialRoom){
+    const states=this.hass?.states??{},ids=this.shownRoom(room)?.entityIds??[],count=(test:(id:string)=>boolean)=>ids.filter(test).length;
+    const kinds:[string,number][]=[[tr('Lampes'),count(id=>id.startsWith('light.'))],[tr('Volets et rideaux'),count(id=>id.startsWith('cover.'))],[tr('Chauffage et climatisation'),count(id=>id.startsWith('climate.'))],[tr('Télévision et musique'),count(id=>id.startsWith('media_player.'))],[tr('Capteurs'),count(id=>/^(binary_)?sensor\./.test(id)&&!!states[id])]];
+    const names=(list:string[])=>{const all=[...new Set(list)];return all.length?html`<small>${all.slice(0,4).join(', ')}${all.length>4?'…':''}</small>`:nothing;};
+    const placed=[...(room.media??[]).map(m=>this.mediaName(room,m)),...(room.laundry??[]).map(m=>this.laundryName(room,m))],furniture=room.furniture??[],openings=room.openings??[];
+    return html`<h3>${tr('Dans la pièce')}</h3><div class="lines" role="group" aria-label=${tr('Éléments de la pièce')}>
+      ${kinds.some(([,n])=>n)?kinds.filter(([,n])=>n).map(([label,n])=>this.line(label,n,()=>this.open('equip'))):this.line(tr('Équipements'),tr('aucun'),()=>this.open('equip'))}
+      ${this.line(html`${tr('Portes et fenêtres')}${names(openings.map(o=>this.openingName(room,o)))}`,openings.length||tr('aucune'),()=>this.open('openings'))}
+      ${this.line(html`${tr('Appareils placés')}${names(placed)}`,placed.length||tr('aucun'),()=>this.open('media'))}
+      ${this.line(html`${tr('Meubles')}${names(furniture.map(i=>i.name??tr(FURNITURE_NAMES[i.kind])))}`,furniture.length||tr('aucun'),()=>this.open('furniture'))}</div>`;
+  }
+  private roomPage(floor:SpatialFloor,room:SpatialRoom,suggested?:HAArea){
+    const {width,depth}=roomSize(room),n=(value:number)=>new Intl.NumberFormat(locale(),{maximumFractionDigits:1}).format(value),openings=room.openings??[],media=room.media??[],laundry=room.laundry??[];
+    return html`${this.heading(room.name,floor.name)}<p>${tr('Touchez un mur, une porte ou un meuble pour le régler. Glissez un coin pour agrandir la pièce.')}</p>
+      <label>${tr('Nom de la pièce')}<input maxlength="80" .value=${room.name} @change=${(e:Event)=>this.editRoom(r=>{r.name=(e.target as HTMLInputElement).value;})}></label>
+      <label>${tr('Pièce Home Assistant')}<select .value=${room.areaId??''} @change=${(e:Event)=>this.linkRoom((e.target as HTMLSelectElement).value)}><option value="" .selected=${!room.areaId}>${tr('Non associée')}</option>${this.areas.map(a=>html`<option value=${a.area_id} .selected=${a.area_id===room.areaId}>${a.name}</option>`)}</select></label>
+      ${suggested?html`<div class="words"><button @click=${()=>this.linkRoom(suggested.area_id)}>${tr('Relier à « {name} »',{name:suggested.name})}</button></div>`:nothing}
+      <div class="line still"><span>${tr('Surface')}</span><b>${n(width)} × ${n(depth)} m · ${tr('{n} m²',{n:n(roomArea(room))})}</b></div>
+      ${this.wallHeight(floor)}
+      ${this.contents(room)}
+      <h3>${tr('Ajouter')}</h3><div class="words" role="group" aria-label=${tr('Ajouter à la pièce')}><button @click=${()=>this.open('furniture')}>${tr('Meuble')}</button>${(['door','window','french_window'] as const).map(kind=>html`<button ?disabled=${openings.length>=24} @click=${()=>this.addOpening(kind)}>${tr(OPENING_NAMES[kind])}</button>`)}${(['tv','speaker'] as const).map(kind=>html`<button ?disabled=${media.length>=12} @click=${()=>this.addMedia(kind)}>${tr(MEDIA_NAMES[kind])}</button>`)}${(['washer','dryer'] as const).map(kind=>html`<button ?disabled=${laundry.length>=12} @click=${()=>this.addLaundry(kind)}>${tr(kind==='dryer'?'Sèche-linge':'Lave-linge')}</button>`)}</div>
+      <h3>${tr('La pièce')}</h3><div class="lines">${this.line(tr('Forme, coins et courbes'),tr('{n} coin|{n} coins',{n:room.polygon.length}),()=>this.open('shape'))}</div>
+      <div class="words"><button class="edit-plan" @click=${()=>this.openLevel(room.id)}>${tr('Modifier sa forme sur le plan')}</button>${furnishable(room)?html`<button @click=${()=>this.startFurnishing([room.id])}>${tr('Proposer des meubles')}</button>`:nothing}<button class="danger" ?disabled=${floor.rooms.length<=1} @click=${()=>{this.mutate(p=>{p.floors[this.floorIndex]!.rooms=p.floors[this.floorIndex]!.rooms.filter(r=>r.id!==room.id);});this.selected='';this.open('');}}>${tr('Supprimer cette pièce')}</button></div>`;
+  }
+  /** A wall touched on the plan: its length, its curve, and what opens in it. */
+  private wallPage(room:SpatialRoom,side:number){
+    const length=sideLength(room,side),bend=room.arcs?.[side]??0,openings=(room.openings??[]).filter(o=>o.side===side),a=room.polygon[side]!,b=room.polygon[(side+1)%room.polygon.length]!;
+    const stretch=(value:number)=>{const now=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!(value>=.3&&value<=100)||!now)return;const k=value/now;this.pullCorner((side+1)%room.polygon.length,[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k],0);};
+    return html`${this.heading(this.sideLabel(room,side),room.name)}
+      ${bent(bend)?nothing:html`<label>${tr('Longueur du mur (m)')}<input type="number" min="0.3" max="100" step="0.05" .value=${String(round(length))} @change=${(e:Event)=>stretch(Number((e.target as HTMLInputElement).value))}></label>`}
+      <label class="range"><span class="range-head"><span>${tr('Courbure')}</span><strong>${bent(bend)?`${Math.round(bend*100)} %`:tr('mur droit')}</strong></span><input type="range" min="-1" max="1" step="0.05" aria-label=${tr('Courbure du côté {n}',{n:side+1})} style=${`--v:${(bend+1)/2}`} .value=${String(bend)} @change=${(e:Event)=>this.editBend(side,Number((e.target as HTMLInputElement).value))}></label>
+      <h3>${tr('Sur ce mur')}</h3>${openings.length?html`<div class="lines">${openings.map(o=>this.line(this.openingName(room,o),`${Math.round(o.width*100)} cm`,()=>this.open('openings',`openings:${o.id}`)))}</div>`:html`<p class="muted">${tr('Aucune porte, aucune fenêtre.')}</p>`}
+      <h3>${tr('Ajouter')}</h3><div class="words">${(['door','window','french_window'] as const).map(kind=>html`<button ?disabled=${(room.openings?.length??0)>=24} @click=${()=>this.addOpening(kind,side)}>${tr(OPENING_NAMES[kind])}</button>`)}</div>`;
+  }
+  private shapePage(room:SpatialRoom){
+    return html`${this.heading(tr('Forme de la pièce'),room.name)}<p>${tr('Glissez un coin sur le plan, touchez un mur pour sa longueur et sa courbe, ou corrigez les valeurs ici.')}</p>
+      <div class="words"><button class="edit-plan" @click=${()=>this.openLevel(room.id)}>${tr('Modifier sa forme sur le plan')}</button></div>
+      <label class="switch"><span>${tr('Pièce de sauna')}<small>${tr('Hors de l’échelle des températures du plan, avec son propre badge.')}</small></span><input type="checkbox" aria-label=${tr('Pièce de sauna')} .checked=${isSaunaRoom(room,this.hass?.states??{})} @change=${(e:Event)=>this.editRoom(r=>{r.sauna=(e.target as HTMLInputElement).checked;})}></label>
+      <details open><summary>${tr('Corriger les sommets (X / Y en mètres) et les courbes')}</summary><p class="muted">${tr('Courbure du côté qui part du sommet : 0 pour un mur droit, 1 pour un demi-cercle, négatif pour courber de l’autre côté.')}</p>${room.polygon.map((p,i)=>html`<div class="points"><input aria-label=${tr('Sommet {n} X',{n:i+1})} type="number" step="0.01" .value=${String(p[0])} @change=${(e:Event)=>this.editRoom(r=>{r.polygon[i]![0]=Number((e.target as HTMLInputElement).value);})}><input aria-label=${tr('Sommet {n} Y',{n:i+1})} type="number" step="0.01" .value=${String(p[1])} @change=${(e:Event)=>this.editRoom(r=>{r.polygon[i]![1]=Number((e.target as HTMLInputElement).value);})}><input aria-label=${tr('Courbure du côté {n}',{n:i+1})} type="number" min="-1" max="1" step="0.05" .value=${String(room.arcs?.[i]??0)} @change=${(e:Event)=>this.editBend(i,Number((e.target as HTMLInputElement).value))}><button aria-label=${tr('Supprimer sommet {n}',{n:i+1})} ?disabled=${room.polygon.length<=3} @click=${()=>this.dropVertex(i)}>×</button></div>`)}<div class="words"><button ?disabled=${room.polygon.length>=40} @click=${()=>this.addVertex()}>${tr('Ajouter un sommet')}</button></div></details>`;
+  }
+  /** The panel for what is chosen. */
+  private panelPage(plan:SpatialPlan,floor:SpatialFloor){
+    const suggestions=matchAreas(plan,this.areas,this.floors),room=this.room;
+    if(this.furnishing)return this.furnishCard();
+    if(!room)return this.whole&&this.levels.length>1?this.housePage(plan,suggestions):this.levelPage(plan,floor,suggestions);
+    if(this.roomTab==='equip')return html`${this.heading(tr('Équipements'),room.name)}${followsArea(room)?this.automatic(room):this.entityPicker(room)}`;
+    if(this.roomTab==='openings')return this.openingsEditor(room);
+    if(this.roomTab==='media')return this.devicesPage(room);
+    if(this.roomTab==='furniture')return this.furnitureEditor(room);
+    if(this.roomTab==='shape')return this.shapePage(room);
+    if(this.roomTab==='wall'&&room.polygon[this.wall??-1])return this.wallPage(room,this.wall!);
+    return this.roomPage(floor,room,room.areaId?undefined:this.areas.find(a=>a.area_id===suggestions.get(room.id)));
+  }
+  /** The levels as words above the house, the lowest first. */
+  private levelWords(floor:SpatialFloor){
+    const levels=[...this.levels].sort((a,b)=>a.elevation-b.elevation);
+    if(levels.length<2)return nothing;
+    return html`<nav class="floors words" aria-label=${tr('Niveau à modifier')}><button aria-pressed=${this.whole} @click=${()=>{this.whole=true;this.selected='';this.open('');}}>${tr('Tous')}</button>${levels.map(f=>html`<button aria-pressed=${!this.whole&&f.id===floor.id} @click=${()=>this.showFloor(this.draft!.floors.indexOf(f))}>${f.name}</button>`)}</nav>`;
+  }
+  /** What can be done on the house itself. */
+  private tools(admin:boolean){
+    const whole=this.whole&&this.levels.length>1,viewer=()=>this.workspaceViewer;
+    return html`<div class="tools words" role="toolbar" aria-label=${tr('Outils du plan')}>
+      ${whole?nothing:html`<button aria-pressed=${!this.locked} title=${tr('Déplacer les meubles, les portes, les appareils et les coins au doigt')} @click=${()=>{this.locked=!this.locked;}}>${tr('Déplacer')}</button><button aria-pressed=${this.measuring} @click=${()=>{this.stopPlacing();this.measuring=!this.measuring;}}>${tr('Mesurer')}</button><button aria-pressed=${this.above} @click=${()=>viewer()?.seenFromAbove()}>${tr('Vue de dessus')}</button>`}
+      <button aria-pressed=${this.walls3d} @click=${()=>viewer()?.showWalls(!this.walls3d)}>${tr('Murs')}</button><button @click=${()=>viewer()?.recentre()}>${tr('Recentrer')}</button>
+      ${whole?nothing:html`<button ?disabled=${!admin||this.busy} @click=${this.addRoom}>${tr('Ajouter une pièce')}</button>`}</div>`;
+  }
+  render(){
+    const floor=this.floor,plan=this.draft,admin=!!this.hass?.user?.is_admin;
+    return html`<div class="workspace">
+      ${plan&&floor?html`<section class="house" aria-label=${tr('Plan 3D')}>${keyed(this.house,html`<mp-spatial-viewer bare workshop hologram .stage=${this.stage} ?furnishing=${!!this.furnishing} .plan=${this.viewed} .scope=${this.house} .hass=${this.hass} .palette=${this.palette} .placing=${this.placing} .focusRoom=${this.furnishing?.rooms[this.furnishing.at]??this.room?.id??''} .arranging=${this.arrangingNow} ?locked=${this.locked} ?measuring=${this.measuring}
+          @room-select=${this.roomSelected} @room-deselect=${this.roomLeft} @floor-select=${this.floorSelected} @furniture-select=${this.furnitureChosen} @furniture-drop=${this.furnitureDropped} @furniture-act=${this.furnitureAct} @wall-select=${this.wallChosen} @corner-drop=${this.cornerDropped} @measure-end=${()=>{this.measuring=false;}} @view-change=${(e:CustomEvent<{above:boolean;walls:boolean}>)=>{this.above=e.detail.above;this.walls3d=e.detail.walls;}} @plan-pick=${this.picked} @plan-pick-cancel=${this.stopPlacing}></mp-spatial-viewer>`)}
+        ${this.furnishing?nothing:html`${this.levelWords(floor)}${this.tools(admin)}`}</section>`:nothing}
+      <div class="panel"><slot name="notices"></slot>
+        ${this.furnishing?nothing:html`${this.usingDefault&&!this.room?html`<div class="default" role="note"><strong>${tr('Plan par défaut')}</strong><p>${tr('Créé à partir de vos pièces Home Assistant. Corrigez-le, ou partez de votre vrai plan, puis cliquez sur Enregistrer.')}</p></div>`:nothing}
+        ${this.message&&!this.dialogOpen?html`<p role="status" class=${`note ${this.message===tr('Modifications prêtes. Cliquez sur Enregistrer dans le Studio.')?'quiet':''}`}>${this.message}${this.detail?html`<small>${tr('Détail technique : {detail}',{detail:this.detail})}</small>`:nothing}</p>`:nothing}
+        ${this.level&&!this.level.open?html`<div class="box pending-level"><strong>${tr('Plan de « {name} » · modifications non appliquées',{name:this.levelFloor?.name??''})}</strong><p>${tr('Appliquer remplace les pièces de ce niveau par celles modifiées sur le plan, avec leurs associations.')}</p><div class="words"><button class="edit-plan" ?disabled=${!admin} @click=${()=>{this.level={...this.level!,open:true};}}>${tr('Reprendre')}</button><button class="primary" ?disabled=${!admin} @click=${this.applyLevel}>${tr('Appliquer au niveau')}</button><button @click=${this.dropLevel}>${tr('Abandonner')}</button></div></div>`:nothing}
+        ${this.candidate&&!this.dialogOpen?html`<div class="box"><strong>${tr('Brouillon IA · non enregistré')}</strong><mp-spatial-viewer preview .plan=${this.drafted}></mp-spatial-viewer><div class="words"><button ?disabled=${!admin} @click=${this.reopen}>${this.editable?tr('Modifier le brouillon'):tr('Revoir le brouillon')}</button><button class="primary" ?disabled=${!admin||this.applying} @click=${this.applyCandidate}>${tr('Utiliser pour ce niveau')}</button><button @click=${this.discard}>${tr('Ignorer')}</button></div><p>${this.editable?`${tr('Modifier le brouillon rouvre la fenêtre de résultat, sur le plan d’origine, pour corriger les pièces sans relancer d’analyse.')} `:''}${tr('Remplace la géométrie du niveau sélectionné. Les associations des pièces de même nom sont reprises, les autres pièces sont reliées par leur nom quand c’est sans ambiguïté ; vérifiez-les.')}</p></div>`:nothing}`}
+        <fieldset ?disabled=${!admin||this.busy}>${plan&&floor?this.panelPage(plan,floor):html`${this.heading(tr('Plan 3D'))}<p>${tr('Votre maison en volume, reliée à vos équipements.')}</p>${this.importer()}${this.planActions()}`}</fieldset>
+      </div></div>
+    ${this.renderJob(floor?.name)}${this.askDialog()}${this.siteDialog()}${this.renderLevel()}`;
   }
 }
 defineElement('mp-spatial-editor',MPSpatialEditor);

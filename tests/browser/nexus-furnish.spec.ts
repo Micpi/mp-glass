@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openRoom } from './plan-page';
 
 type Room = { id: string; name: string; furniture?: { kind: string; at: number[] }[] };
 type Editor = HTMLElement & { draft: { floors: { rooms: Room[] }[] } };
@@ -25,13 +26,14 @@ for (const [name, width, height] of [['a computer', 1440, 1050], ['a phone', 390
   await expect(card).toHaveCount(0); await expect(editor.getByRole('status').filter({ hasText: '6 pièces meublées' })).toBeInViewport();
   const after = await rooms(page); expect(after.filter(r => r.furniture?.length)).toHaveLength(6); expect(after[1]!.furniture).toBeUndefined(); expect(after[2]!.furniture!.map(i => i.kind)).toContain('desk');
   // The room refused can still be furnished on its own.
-  await expect(editor.getByRole('button', { name: 'Proposer des meubles' })).toHaveCount(1);
+  await openRoom(page, 'Séjour'); await expect(editor.getByRole('button', { name: 'Proposer des meubles' })).toHaveCount(1);
+  await editor.locator('.panel button.back').click(); await openRoom(page, 'Salon'); await expect(editor.getByRole('button', { name: 'Proposer des meubles' })).toHaveCount(0);
 });
 
 test('a room whose name says nothing asks what it is for', async ({ page }) => {
   await page.goto('/?spatial&studio');
   const editor = page.locator('mp-spatial-editor'), card = editor.getByRole('region', { name: 'Meubles proposés' });
-  await editor.getByRole('textbox', { name: 'Nom de la pièce' }).fill('Léo'); await editor.getByRole('textbox', { name: 'Nom de la pièce' }).press('Tab');
+  await openRoom(page, 'Salon'); await editor.getByRole('textbox', { name: 'Nom de la pièce' }).fill('Léo'); await editor.getByRole('textbox', { name: 'Nom de la pièce' }).press('Tab');
   await editor.getByRole('combobox', { name: 'Pièce Home Assistant' }).selectOption('');
   await editor.getByRole('button', { name: 'Proposer des meubles' }).first().click();
   await expect(card.getByRole('button', { name: 'Accepter', exact: true })).toBeDisabled();

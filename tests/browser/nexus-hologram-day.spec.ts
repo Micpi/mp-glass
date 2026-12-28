@@ -132,8 +132,9 @@ test('a scene crosses the hologram once Home Assistant has run it, never before'
 test('the scenes are at hand behind the sphere of the house', async ({ page }) => {
   await open(page); await set(page, [scene('unknown')]);
   await nexus(page).evaluate(el => { const view = el as View & { hass: { callService: unknown } }; const calls: unknown[] = []; (window as unknown as { calls: unknown[] }).calls = calls; view.hass = { ...view.hass, callService: async (...a: unknown[]) => { calls.push(a.slice(0, 3)); } } as never; });
-  await nexus(page).getByRole('button', { name: 'Nexus : parler ou choisir une scène' }).click();
-  await nexus(page).getByRole('group', { name: 'Scènes' }).getByRole('button', { name: 'Soirée' }).click();
+  await nexus(page).getByRole('button', { name: 'Nexus : parler ou régler la maison' }).click();
+  await nexus(page).locator('mp-nexus-compass').getByRole('button', { name: 'Scènes', exact: true }).click();
+  await nexus(page).locator('.sscenes > mp-nexus-fan').getByRole('button', { name: 'Soirée' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([['scene', 'turn_on', { entity_id: 'scene.soiree' }]]);
 });
 

@@ -53,7 +53,7 @@ export const nexusStyles = css`
   .sorb{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;z-index:1}
   /* While the sphere is at work the house steps back and the other signs leave it the place. */
   .stage-plan{transition:transform .55s cubic-bezier(.2,.8,.25,1),opacity .4s;transform-origin:50% 40%}
-  .shome:is([data-sphere=scenes],[data-sphere=voice]) .stage-plan{opacity:.55;pointer-events:none}.shome[data-sphere=scenes] .stage-plan{transform:translateY(-6%) scale(.82)}.shome[data-sphere=scenes][data-peek] .stage-plan{opacity:1;transform:translateY(-10%) scale(.78)}
+  .shome:is([data-sphere=scenes],[data-sphere=voice]) .stage-plan{opacity:.55;pointer-events:none}.shome[data-sphere=scenes] .stage-plan{transform:translateY(-6%) scale(.82)}.shome[data-sphere=scenes]:not([data-scenic]) .stage-plan{opacity:.85}.shome[data-sphere=scenes][data-peek] .stage-plan{opacity:1;transform:translateY(-10%) scale(.78)}
   .shome[data-sphere] :is(.smode,.sring){opacity:0!important;pointer-events:none!important}.smode,.sring{transition:opacity .3s}.shome[data-sphere] mp-nexus-arc{--way:0;pointer-events:none}
   .shome[data-sphere=scenes] .smenu{display:none}mp-nexus-room{transition:opacity .3s,visibility .3s}.shome[data-sphere] mp-nexus-room{opacity:0;visibility:hidden}
   .shalo,.sdial{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible;fill:none;pointer-events:none;z-index:0}
@@ -93,7 +93,7 @@ export const nexusStyles = css`
   :host([layout=phone]) .sorb{width:84px;height:84px}:host([layout=phone]) .sorb mp-nexus-orb{inset:-18px}:host([layout=phone]) .sscenes{bottom:calc(var(--foot) + var(--dock) + 44px)}
   :host([layout=phone]) .sday{left:10px;right:10px;padding:14px 14px 8px 10px}
   @media(prefers-reduced-motion:reduce){.sscenes>button{animation:none}}
-  @media(max-height:480px){.shome:not([data-peek]) .sscenes:not(:has(.first)) .tip{display:none}}
+  @media(max-height:619px){.shome:not([data-peek]) .sscenes .tip{display:none}.shome[data-sphere=scenes]:not([data-scenic]) .stage-plan{opacity:.45}}
   mp-nexus-daylight.backdrop{background:none}
   mp-nexus-sky{z-index:-1}.full mp-nexus-sky{z-index:0}
   .shade{z-index:-1;background:linear-gradient(180deg,rgba(4,14,26,.35),rgba(4,14,26,.75))}

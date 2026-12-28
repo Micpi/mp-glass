@@ -113,14 +113,14 @@ export function dimmed(lamps: readonly Lamp[], level: number): Lamp[] {
 export const DIAL_ARC = 270;
 export const wound = (level: number, degrees: number) => Math.max(1, Math.min(100, level + degrees / DIAL_ARC * 100));
 
-export interface SphereActs { tap(): void; hold(): void; press(on: boolean): void; dialStart(): boolean; dial(degrees: number): void; dialEnd(): void }
+export interface SphereActs { tap(): void; hold(): void; press(on: boolean): void; dialStart(): boolean; dial(degrees: number): void; dialEnd(): void; slideStart(): boolean; slide(x: number, y: number): void; slideEnd(done: boolean): void }
 export const HOLD_MS = 480;
 /**
- * One finger on the sphere: a touch, a long press, or a turn around it. A sideways slide belongs to the ring of buttons when it
- * turns; any other way out of the sphere begins the turn.
+ * One finger on the sphere: a touch, a long press, or a slide out of it, towards what it reaches. The ring of the lights, once
+ * drawn around the sphere, is turned by the finger laid on it.
  */
 export class SphereGesture {
-  private from?: { pointer: number; x: number; y: number; cx: number; cy: number; angle?: number; dial: boolean };
+  private from?: { pointer: number; x: number; y: number; cx: number; cy: number; angle?: number; dial: boolean; slide: boolean };
   private timer = 0;
   private used = false;
   constructor(private readonly acts: SphereActs, private readonly wait = HOLD_MS) {}
@@ -128,13 +128,13 @@ export class SphereGesture {
   down = (e: PointerEvent, turning = false) => {
     this.used = false; if (e.button || !e.isPrimary) return;
     const el = e.currentTarget as Element, box = el.getBoundingClientRect();
-    this.from = { pointer: e.pointerId, x: e.clientX, y: e.clientY, cx: box.x + box.width / 2, cy: box.y + box.height / 2, dial: false };
+    this.from = { pointer: e.pointerId, x: e.clientX, y: e.clientY, cx: box.x + box.width / 2, cy: box.y + box.height / 2, dial: false, slide: false };
     // A mouse that leaves the sphere is still followed.
     if (e.pointerType === 'mouse') try { el.setPointerCapture(e.pointerId); } catch { /* Already released. */ }
     if (turning) { this.begin(e); return; }
     this.acts.press(true);
     // On a slow screen the finger may have moved already without having been heard: the next picture tells before the voice opens.
-    const from = this.from, long = () => { if (this.from !== from || from.dial) return; this.rest(); this.from = undefined; this.used = true; this.acts.hold(); };
+    const from = this.from, long = () => { if (this.from !== from || from.dial || from.slide) return; this.rest(); this.from = undefined; this.used = true; this.acts.hold(); };
     this.timer = window.setTimeout(() => requestAnimationFrame(() => { this.timer = window.setTimeout(long); }), this.wait);
   };
   private begin(e: PointerEvent) {
@@ -154,14 +154,18 @@ export class SphereGesture {
   move = (e: PointerEvent) => {
     const from = this.from; if (!from || from.pointer !== e.pointerId) return;
     if (from.dial) { e.stopPropagation(); this.turn(e); return; }
+    if (from.slide) { e.stopPropagation(); this.acts.slide(e.clientX, e.clientY); return; }
     const dx = e.clientX - from.x, dy = e.clientY - from.y; if (Math.hypot(dx, dy) < 10) return;
     this.rest();
-    if (Math.abs(dx) >= Math.abs(dy) && (e.currentTarget as Element).closest('mp-nexus-arc[turns]')) { this.from = undefined; this.used = true; return; }
-    this.begin(e);
+    // Almost level, the slide belongs to the ring of buttons when it turns: every word stands higher than that.
+    if (Math.abs(dx) >= 2.6 * Math.abs(dy) && (e.currentTarget as Element).closest('mp-nexus-arc[turns]')) { this.from = undefined; this.used = true; return; }
+    this.used = true; if (!this.acts.slideStart()) { this.from = undefined; return; }
+    e.stopPropagation(); from.slide = true; try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* The finger is already gone. */ }
+    this.acts.slide(e.clientX, e.clientY);
   };
   up = (e: PointerEvent) => {
     const from = this.from; if (from && from.pointer !== e.pointerId) return;
-    this.rest(); this.from = undefined; if (from?.dial) this.acts.dialEnd();
+    this.rest(); this.from = undefined; if (from?.dial) this.acts.dialEnd(); if (from?.slide) this.acts.slideEnd(e.type === 'pointerup');
   };
   /** The keyboard comes here too, without any pointer. */
   click = (e: Event) => { if (this.used && (e as MouseEvent).detail !== 0) { this.used = false; return; } this.used = false; this.acts.tap(); };

@@ -47,7 +47,6 @@ export const PLAN = {
   '{n} point à surveiller|{n} points à surveiller': ['{n} thing to check|{n} things to check', '{n} пункт требует внимания|{n} пункта требуют внимания|{n} пунктов требуют внимания'],
   '{n} appareil ne répond pas|{n} appareils ne répondent pas': ['{n} device not responding|{n} devices not responding', '{n} устройство не отвечает|{n} устройства не отвечают|{n} устройств не отвечают'],
   'Tout va bien.': ['All is well.', 'Всё в порядке.'],
-  'Nexus : parler ou choisir une scène': ['Nexus: talk or choose a scene', 'Nexus: говорить или выбрать сцену'],
   'Présence': ['Presence', 'Присутствие'],
   'Faire défiler la journée': ['Play the day', 'Прокрутить день'],
   'Arrêter le défilement': ['Stop playback', 'Остановить прокрутку'],

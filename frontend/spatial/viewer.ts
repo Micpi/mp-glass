@@ -764,6 +764,8 @@ export class MPSpatialViewer extends LitElement {
   showWalls(walls:boolean){this.walls=walls;}
   /** Whether the floors are seen together. */
   get whole(){return this.stacked;}
+  /** The floor shown alone; empty when the whole house is. */
+  get level(){return this.stacked?'':this.currentFloor?.id??'';}
   /** The outline of the room chosen, the handles of its corners and the tape measure, over the picture: they follow the camera. */
   private ink(){
     const floor=this.currentFloor,scene=this.scene,svg=this.renderRoot.querySelector('.ink');if(!floor||!scene||!svg)return;

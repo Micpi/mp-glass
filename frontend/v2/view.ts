@@ -52,6 +52,9 @@ import './orb';
 import './fan';
 import type { FanItem } from './fan';
 import { asBefore, centred, changes, DIAL_ARC, dimmed, foreseen, lampsOn, levelOf, sceneGlow, SphereGesture, suitedScene, wound, type Lamp, type Moment } from './sphere';
+import { devicesOf, REACH_KINDS, type Standing } from './reach';
+import './compass';
+import type { CompassDone, MPNexusCompass } from './compass';
 import './daylight';
 import './room-view';
 import './star-clock';
@@ -216,7 +219,7 @@ const TABS: Record<Tab, { label: 'Accueil'|'Lumières'|'Pièces'|'Multimédia'|'
 /** Shared by the pages: Home Assistant gives each its own element. */
 const visits = new Visits();
 /** Not a scene of the house: the lamps left on in an empty one. */
-const LIGHTS_OUT = 'lights-out';
+const LIGHTS_OUT = 'lights-out', COMPASS = 'compass';
 const SWITCHED = ['light', 'cover', ...TOGGLE_DOMAINS];
 const HOLD_MS = 520;
 /** The translated plan of the areas or of the example, made once per plan and language: the 3D plan redraws only when it changes. */
@@ -718,7 +721,7 @@ export class MPNexusView extends LitElement {
     else if (this.musicFor) this.closeMusic();
     else if (this.remoteFor) this.closeRemote();
     else if (this.full) this.full = false;
-    else if (this.stageMenu) { this.stageMenu = ''; this.peeked = ''; this.requestUpdate(); }
+    else if (this.stageMenu) { this.stageMenu = ''; this.scenic = false; this.poured = undefined; this.peeked = ''; this.requestUpdate(); }
     else if (this.sub) this.sub = undefined;
     else if (this.onStage && this.room && this.roomAll === this.room) { this.roomAll = ''; this.requestUpdate(); }
     else if (this.room && (this.onStage || this.layout === 'phone')) this.room = '';
@@ -4169,6 +4172,7 @@ export class MPNexusView extends LitElement {
   private watchScenes(before?: Hass) {
     // Everything put out is no scene: the lamps themselves tell it is done.
     if (this.reply?.id === LIGHTS_OUT && !this.reply.confirmed && this.reply.ids.every(id => this.hass?.states[id]?.state !== 'on')) this.sceneAnswered(LIGHTS_OUT, 'power');
+    if (this.reply?.id === COMPASS && !this.reply.confirmed && this.reply.ids.some(id => this.hass?.states[id] !== this.reply!.before[id])) { this.reply = { ...this.reply, confirmed: true }; this.closeReply(); }
     const now = this.hass?.states;
     if (!now || !before || this.appearance.planStyle !== 'hologram' || typeof this.replay === 'object') return;
     for (const id in now) {
@@ -4241,12 +4245,37 @@ export class MPNexusView extends LitElement {
   };
   private releaseSun = () => { clearTimeout(this.sunBack); this.sunAsked = undefined; this.requestUpdate(); };
   private openStage(which: '' | 'menu' | 'scenes') {
-    this.stageMenu = this.stageMenu === which ? '' : which; this.peeked = ''; this.endDial(); this.reply = undefined;
-    if (this.stageMenu === 'scenes') { this.fanOpened++; void this.readScenes(); }
+    this.stageMenu = this.stageMenu === which ? '' : which; this.peeked = ''; this.poured = undefined; this.scenic = false; this.endDial(); this.reply = undefined;
+    if (this.stageMenu === 'scenes') { this.compassSeen++; try { localStorage.setItem('mp-nexus.compass-seen', String(this.compassSeen)); } catch { /* For this page only. */ } void this.readScenes(); }
     this.requestUpdate();
   }
-  // ——— The sphere: its scenes on an arc, a long press to speak, a turn around it for the lights ———
-  private fanOpened = 0;
+  // ——— The sphere: what it reaches, in one slide or touch after touch; a long press to speak ———
+  /** How often the words came out: how to slide is written over them the first times. */
+  private compassSeen = (() => { try { return Number(localStorage.getItem('mp-nexus.compass-seen')) || 0; } catch { return 9; } })();
+  /** Whether the scenes took the arc. */
+  private scenic = false;
+  /** What a value being set would leave, shown on the house before it is asked. */
+  private poured?: SceneTarget[];
+  private get compass() { return this.renderRoot.querySelector<MPNexusCompass>('mp-nexus-compass'); }
+  private get standing(): Standing {
+    const plan = this.renderRoot.querySelector<MPSpatialViewer>('.stage-plan mp-spatial-viewer'), floors = this.plan?.floors ?? [];
+    return { floors, floor: floors.length > 1 && plan?.level || undefined, room: this.room && this.find(this.room) ? this.room : undefined };
+  }
+  /** Whether the sphere has anything to reach; without it, it only speaks. */
+  private get reaches() { const states = this.hass?.states ?? {}, rooms = this.placed.map(p => p.room); return this.appearance.showScenes !== false || REACH_KINDS.some(kind => !(kind === 'sound' && this.mediaReadOnlyGuest) && devicesOf(kind, rooms, states).length > 0); }
+  private slidTo?: { x: number; y: number };
+  private startSlide() {
+    if (this.stageVoiced || !this.online || !this.hass || !this.reaches || typeof this.replay === 'object') return false;
+    if (this.stageMenu !== 'scenes') this.openStage('scenes');
+    this.slidTo = undefined; const open = this.compass; if (open) open.slideFrom();
+    else void this.updateComplete.then(async () => { const compass = this.compass; if (!compass) return; compass.slideFrom(); await compass.updateComplete; if (this.slidTo) compass.slide(this.slidTo.x, this.slidTo.y); });
+    return true;
+  }
+  private async endSlide(done: boolean) { await this.updateComplete; await this.compass?.slideEnd(done); this.slidTo = undefined; }
+  private compassDone = (e: CustomEvent<CompassDone>) => {
+    const { name, words, hue, before, ids } = e.detail; this.stageMenu = ''; this.poured = undefined;
+    this.reply = { id: COMPASS, name, words, night: false, hue, before, ids, confirmed: false }; this.closeReply(10_500); this.requestUpdate();
+  };
   /** What the scenes of Nexus hold, read each time the arc opens: they may have been changed meanwhile. */
   private sceneTargets = new Map<string, SceneTarget[]>();
   private async readScenes() {
@@ -4287,14 +4316,14 @@ export class MPNexusView extends LitElement {
   /** The house as the scene held, or the turn around the sphere, would leave it. */
   private get peekHass(): Hass | undefined {
     const hass = this.hass; if (!hass) return undefined;
-    const targets = this.dial ? dimmed(this.dial.lamps, this.dial.level).map(l => ({ entity_id: l.id, state: 'on', attributes: { brightness: Math.round(l.pct * 2.55) } })) : this.peeked ? this.foresight(this.peeked) : undefined;
+    const targets = this.poured?.length ? this.poured : this.dial ? dimmed(this.dial.lamps, this.dial.level).map(l => ({ entity_id: l.id, state: 'on', attributes: { brightness: Math.round(l.pct * 2.55) } })) : this.peeked ? this.foresight(this.peeked) : undefined;
     if (!targets?.length) return undefined;
-    const key = this.dial ? `dial${Math.round(this.dial.level)}` : this.peeked;
+    const key = this.poured?.length ? JSON.stringify(this.poured) : this.dial ? `dial${Math.round(this.dial.level)}` : this.peeked;
     if (this.peekKept?.of !== hass || this.peekKept.key !== key) this.peekKept = { of: hass, key, hass: { ...hass, states: { ...hass.states, ...foreseen(hass.states, targets) } } };
     return this.peekKept.hass;
   }
   /** What the sphere answers: the scene that runs, what it changed, and the way back. */
-  private reply?: { id: string; name: string; night: boolean; hue: number; before: Record<string, HAState>; ids: string[]; confirmed: boolean; undone?: boolean };
+  private reply?: { id: string; name: string; words?: string; night: boolean; hue: number; before: Record<string, HAState>; ids: string[]; confirmed: boolean; undone?: boolean };
   private replyTimer = 0;
   private closeReply = (after = 7000) => { clearTimeout(this.replyTimer); this.replyTimer = window.setTimeout(() => { this.reply = undefined; this.requestUpdate(); }, after); };
   private runScene = (e: CustomEvent<string>) => {
@@ -4353,7 +4382,8 @@ export class MPNexusView extends LitElement {
   /** From the keyboard or a wheel, the order leaves once the hand rests. */
   private stepDial(by: number) { if (!this.startDial()) return; this.turnDial(by * DIAL_ARC / 100); clearTimeout(this.dialTimer); this.dialTimer = window.setTimeout(() => this.sendDial(), 450); }
   private sphere = new SphereGesture({
-    tap: () => { if (this.stageVoiced) this.orbTouched(); else if (this.appearance.showScenes === false) this.openVoice(); else this.openStage('scenes'); },
+    tap: () => { if (this.stageVoiced) this.orbTouched(); else if (!this.reaches) this.openVoice(); else if (this.stageMenu !== 'scenes' || !this.compass?.back()) this.openStage('scenes'); else { this.peeked = ''; this.requestUpdate(); } },
+    slideStart: () => this.startSlide(), slide: (x, y) => { this.slidTo = { x, y }; this.compass?.slide(x, y); }, slideEnd: done => void this.endSlide(done),
     hold: () => { this.stageMenu = ''; this.peeked = ''; this.endDial(); this.reply = undefined; if (this.stageVoiced) this.orbTouched(); else this.openVoice(); },
     press: on => { if (on !== this.pressed) { this.pressed = on; this.requestUpdate(); } },
     dialStart: () => !this.stageVoiced && this.startDial(), dial: degrees => this.turnDial(degrees), dialEnd: () => this.sendDial(),
@@ -4441,7 +4471,7 @@ export class MPNexusView extends LitElement {
     const { small, missing } = this.houseWords(hass?.states ?? this.hass?.states ?? {}, !!replay), count = unseen(this.alerts, this.prefs).length, asked = replay ? undefined : this.sunAsked, at = new Date(replay?.at ?? asked ?? Date.now());
     const timer = this.timerSnap.timers[0], asleep = this.prefs.quietNight && inQuietHours(), sung = replay ? undefined : this.players.find(id => mediaPlaying(this.hass?.states[id])),
       mood: OrbMood = this.overlay === 'voice' ? this.voiceState === 'thinking' ? 'think' : this.voiceState === 'speaking' ? 'speak' : 'listen' : this.alerts.some(a => a.level === 'alarm') ? 'alert' : sung ? 'music' : asleep ? 'sleep' : 'calm';
-    const still = this.appearance.motion === false, close = () => { this.stageMenu = ''; this.peeked = ''; this.requestUpdate(); };
+    const still = this.appearance.motion === false, close = () => { this.stageMenu = ''; this.scenic = false; this.poured = undefined; this.peeked = ''; this.requestUpdate(); };
     const tool = (icon: MPIconName, label: string, action: () => void, extra: { badge?: number; expanded?: boolean; name?: string } = {}) => html`<button class="stool" aria-label=${extra.name ?? label} aria-expanded=${extra.expanded ?? nothing} @click=${action}><span class="txt">${label}</span>${mpIcon(icon, 23)}${extra.badge ? html`<i class="bdg">${extra.badge > 9 ? '9+' : extra.badge}</i>` : nothing}</button>`;
     const plan = () => this.renderRoot.querySelector<MPSpatialViewer>('.stage-plan mp-spatial-viewer');
     const offered = this.layers.length ? this.layers : ['lights' as PlanMode], main = offered.filter(m => ['lights', 'climate', 'openings'].includes(m)), more = offered.filter(m => !main.includes(m));
@@ -4453,13 +4483,13 @@ export class MPNexusView extends LitElement {
     const reach = phone ? 190 : Math.max(first + (right.length + beside.length) * step, first + left.length * step) + 60, y = (x: number) => -(x * x * curve), ticks = Array.from({ length: Math.floor(reach / 12) * 2 + 1 }, (_, i) => (i - Math.floor(reach / 12)) * 12).map(x => `M${x} ${(y(x) + 3).toFixed(1)}v${x % 60 ? 4 : 8}`).join('');
     const ring = html`<svg class="sring" aria-hidden="true" width=${reach * 2} height="80" viewBox=${`${-reach} -70 ${reach * 2} 80`}><path d=${`M${-reach} ${y(reach)}Q0 ${-y(reach)} ${reach} ${y(reach)}`}/><path class="tick" d=${ticks}/></svg>`;
     const voiced = this.stageVoiced, fan = this.stageMenu === 'scenes' && !voiced ? this.fanItems() : undefined, reply = !voiced && !fan ? this.reply : undefined, glow = this.peeked ? sceneGlow(this.peeked === LIGHTS_OUT ? 'power' : sceneIcon(this.hass?.states[this.peeked])).hue : reply?.confirmed ? reply.hue : this.dial ? 36 : undefined;
-    const orb = (slot = '') => html`<button class="sorb" slot=${slot || nothing} aria-label=${voiced ? this.voiceState === 'listening' ? tr('Envoyer') : tr('Parler à Nexus') : this.appearance.showScenes === false ? tr('Parler à Nexus') : tr('Nexus : parler ou choisir une scène')} title=${tr('Toucher : scènes · Rester appuyé : parler · Tourner autour : lumières')} aria-expanded=${this.stageMenu === 'scenes'} @pointerdown=${this.sphere.down} @pointermove=${this.sphere.move} @pointerup=${this.sphere.up} @pointercancel=${this.sphere.up} @click=${this.sphere.click} @contextmenu=${(e: Event) => e.preventDefault()} @keydown=${this.dialKeys} @wheel=${this.dialWheel}><mp-nexus-orb .mood=${mood} .tint=${glow} .still=${still}></mp-nexus-orb></button>`;
+    const orb = (slot = '') => html`<button class="sorb" slot=${slot || nothing} aria-label=${voiced ? this.voiceState === 'listening' ? tr('Envoyer') : tr('Parler à Nexus') : !this.reaches ? tr('Parler à Nexus') : tr('Nexus : parler ou régler la maison')} title=${tr('Toucher ou glisser : régler · Rester appuyé : parler')} aria-expanded=${this.stageMenu === 'scenes'} @pointerdown=${this.sphere.down} @pointermove=${this.sphere.move} @pointerup=${this.sphere.up} @pointercancel=${this.sphere.up} @click=${this.sphere.click} @contextmenu=${(e: Event) => e.preventDefault()} @keydown=${this.dialKeys} @wheel=${this.dialWheel}><mp-nexus-orb .mood=${mood} .tint=${glow} .still=${still}></mp-nexus-orb></button>`;
     const aside = fan ? 'scenes' : voiced ? 'voice' : reply?.name ? 'reply' : this.dial || this.dialNote ? 'dial' : undefined;
     const walk = inside ? this.tour : [], step0 = walk.findIndex(room => room.id === this.room);
     const insider = () => this.renderRoot.querySelector<MPNexusRoom>('mp-nexus-room');
     const flat = phone && this.clientWidth > this.clientHeight, reachX = Math.round(flat ? Math.min(300, this.clientWidth * .35) : phone ? Math.min(150, this.clientWidth / 2 - 48) : Math.min(Math.max(370, this.clientWidth * .15), this.clientWidth * .3)), rise = Math.round(flat ? this.clientHeight * .4 : phone ? Math.min(205, this.clientHeight * .3) : Math.min(Math.max(240, this.clientHeight * .24), this.clientHeight * .3));
     const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
-    return html`<main class="shome" data-sphere=${aside ?? nothing} ?data-peek=${!!this.peeked} ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
+    return html`<main class="shome" data-sphere=${aside ?? nothing} ?data-scenic=${this.scenic} ?data-peek=${!!this.peeked || !!this.poured?.length} ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
       <div class="plan3d hero stage-plan" ?inert=${!!replay} @pointerdown=${{ handleEvent: this.flickRoom, capture: true }} @pointerup=${{ handleEvent: this.flickRoom, capture: true }} @pointercancel=${{ handleEvent: this.flickRoom, capture: true }} @plan-drawn=${() => insider()?.follow()}>${this.resting ? this.dreamer('stage', weather) : this.viewer({ key: 'stage', hass, peek: this.peekHass, aside: inside ? undefined : aside === 'dial' || aside === 'reply' || this.peeked ? 'shown' : aside, birth: this.birth, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), air: this.appearance.planStyle === 'hologram' && this.appearance.photoWeather !== false ? skyAir(weather) : undefined, sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
       ${this.shownLayer === 'media' && !replay && !inside && !side && !aside && !this.stageMenu && !this.resting && !this.saving && !this.full && !this.overlay && !this.nowOpen && !this.sub && !this.musicFor && !this.detail && !this.scenesOpen ? html`<mp-nexus-carry .rooms=${this.carryRooms} .states=${this.hass?.states ?? {}} .platform=${this.playerSystem} .art=${this.artOf} .artwork=${this.artwork} .spots=${() => plan()?.anchors() ?? new Map()} ?still=${still} ?locked=${this.mediaReadOnlyGuest} @carrying=${(e: CustomEvent<boolean>) => { const viewer = plan(); if (viewer) viewer.carrying = e.detail; }} @carry=${this.carryMusic} @open=${(e: CustomEvent<CarryRoom | undefined>) => { if (e.detail) this.room = e.detail.id; }}></mp-nexus-carry>` : nothing}
       ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} .still=${still} .touch=${this.appearance.roomTouch === true} .who=${this.whoIn(placed.room, plan())}
@@ -4487,12 +4517,14 @@ export class MPNexusView extends LitElement {
       ${side ? html`<div class="sside">${side}</div>` : nothing}
       ${phone && this.nowOpen && !placed && !replay ? html`<div class="scrim" @click=${() => { this.nowOpen = false; this.requestUpdate(); }}></div>${this.now('sheet')}` : nothing}
       ${voiced ? html`<div class="sveil" @click=${this.closeOverlay}></div>${this.stageVoice()}` : nothing}
-      ${fan ? html`<div class="sscenes" role="group" aria-label=${tr('Scènes')}>
-        ${fan.items.length ? html`<mp-nexus-fan .items=${fan.items} .chosen=${fan.chosen} .tag=${fan.tag} .peeking=${this.peeked} .reach=${reachX} .rise=${rise} .phone=${phone} .still=${still} @fan-run=${this.runScene} @fan-void=${close} @fan-peek=${this.peekScene}></mp-nexus-fan>` : html`<button class="first" @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sparkle', 24)}${tr('Créer une scène')}</button>`}
-        <p class="tip" role="status">${this.peeked ? this.foresight(this.peeked) ? tr('Aperçu : rien n’est encore commandé') : tr('Les pièces concernées') : this.fanOpened % 2 ? tr('Restez appuyé pour parler') : tr('Tournez autour pour les lumières')}</p>
-        <button class="talk" aria-label=${tr('Parler à Nexus')} @click=${() => { close(); this.openVoice(); }}>${mpIcon('mic', 20)}<span>${tr('Parler')}</span></button><button class="set" aria-label=${tr('Gérer les scènes')} @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sliders', 20)}<span>${tr('Régler')}</span></button></div>` : nothing}
+      ${fan ? html`<div class="sscenes" role="group" aria-label=${tr('Autour de la sphère')}>
+        <mp-nexus-compass .states=${this.hass?.states ?? {}} .standing=${this.standing} .scenes=${this.appearance.showScenes === false ? undefined : fan} .peeking=${this.peeked} .label=${(id: string, room?: string) => this.name(id, room)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)}
+          .wide=${this.clientWidth} .high=${this.clientHeight} .phone=${phone} .still=${still} .muted=${this.mediaReadOnlyGuest} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .hint=${this.compassSeen <= 3 ? tr('Touchez, ou glissez depuis la sphère') : ''} @compass-close=${close} @compass-done=${this.compassDone} @fan-run=${this.runScene}
+          @compass-scenes=${(e: CustomEvent<boolean>) => { if (this.scenic !== e.detail) { this.scenic = e.detail; this.requestUpdate(); } }} @compass-foresee=${(e: CustomEvent<SceneTarget[] | undefined>) => { this.poured = e.detail; this.requestUpdate(); }} @compass-glow=${(e: CustomEvent<{ ids: string[]; rgb: string }>) => plan()?.playScene(e.detail.ids, `rgb(${e.detail.rgb})`)}></mp-nexus-compass>
+        ${!this.scenic ? nothing : fan.items.length ? html`<mp-nexus-fan .items=${fan.items} .chosen=${fan.chosen} .tag=${phone && this.clientHeight < 620 ? '' : fan.tag} .peeking=${this.peeked} .reach=${reachX} .rise=${rise} .phone=${phone} .still=${still} @fan-run=${this.runScene} @fan-void=${close} @fan-peek=${this.peekScene}></mp-nexus-fan><p class="tip" role="status">${this.peeked ? this.foresight(this.peeked) ? tr('Aperçu : rien n’est encore commandé') : tr('Les pièces concernées') : tr('Restez appuyé sur une scène pour la voir')}</p>` : html`<button class="first" @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sparkle', 24)}${tr('Créer une scène')}</button>`}
+        <button class="talk" aria-label=${tr('Parler à Nexus')} @click=${() => { close(); this.openVoice(); }}>${mpIcon('mic', 20)}<span>${tr('Parler')}</span></button>${this.scenic ? html`<button class="set" aria-label=${tr('Gérer les scènes')} @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sliders', 20)}<span>${tr('Régler')}</span></button>` : html`<button class="set" aria-label=${tr('Rechercher')} @click=${() => { close(); this.openOverlay('search'); }}>${mpIcon('search', 20)}<span>${tr('Écrire')}</span></button>`}</div>` : nothing}
       ${reply?.name && reply.confirmed ? html`<div class="swaves" aria-hidden="true" style=${`--hue:${reply.hue}`}>${[0, 1, 2, 3].map(i => html`<i style=${`--i:${i}`}></i>`)}</div>` : nothing}
-      ${reply?.name && reply.confirmed ? html`<div class="sreply" role="status"><b class="serif">${reply.undone ? tr('Comme avant') : reply.night ? tr('Bonne nuit') : reply.name}</b><small>${reply.undone ? nothing : html`<span>${this.replyWords() || tr('C’est fait')}</span>${Object.keys(asBefore(reply.before, reply.ids)).length ? html`<button @click=${this.undoReply}>${tr('Annuler#undo')}</button>` : nothing}`}</small></div>` : nothing}
+      ${reply?.name && reply.confirmed ? html`<div class="sreply" role="status"><b class="serif">${reply.undone ? tr('Comme avant') : reply.night ? tr('Bonne nuit') : reply.name}</b><small>${reply.undone ? nothing : html`<span>${reply.words || this.replyWords() || tr('C’est fait')}</span>${Object.keys(asBefore(reply.before, reply.ids)).length ? html`<button @click=${this.undoReply}>${tr('Annuler#undo')}</button>` : nothing}`}</small></div>` : nothing}
       ${this.dial ? html`<div class="sreply dial" role="status"><b class="serif">${Math.round(this.dial.level)} %</b><small>${this.dial.room || tr('Toutes les lumières allumées')}</small></div>` : this.dialNote ? html`<div class="sreply dial" role="status"><small>${this.dialNote}</small></div>` : nothing}
       <div class="sbar" role="group" aria-label=${tr('Ambiance du plan')}>${this.sphereRing(phone)}${this.layout === 'desk' ? html`${ring}<div>${left.map((m, i) => mode(m, left.length - 1 - i))}</div>
         ${orb()}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.98.0 — La sphère règle toute la maison
+
+- **Quoi, où, combien.** La sphère n’ouvre plus seulement les scènes : cinq mots en sortent, Lumières, Volets, Scènes, Musique et Climat. Un mot sans appareil dans la maison n’apparaît pas.
+- **En un seul geste.** On glisse de la sphère vers un mot, puis vers un lieu, et on lâche : la lumière s’éteint ou s’allume, le volet se ferme ou s’ouvre, la musique se met en pause ou reprend. En s’arrêtant sur le lieu, ou en continuant au-dessus, on monte ou descend le doigt pour doser. La maison montre le résultat avant que l’ordre parte. Revenir sur la sphère annule le geste.
+- **Ou au toucher.** Un mot, un lieu, puis la même barre que dans les pièces, avec ses commandes : éteindre, tamiser, plein feu ; ouvrir, arrêter, fermer ; pause, précédent, suivant ; plus ou moins chaud. Retoucher un lieu ouvre ce qu’il contient, jusqu’à la lampe ou au volet.
+- **Selon la vue.** Depuis toute la maison : les étages, ou les pièces s’il n’y a qu’un étage. Depuis un étage : ses pièces. Depuis une pièce : ses appareils. Le lieu le plus large se trouve juste au-dessus de la sphère, et toute la maison reste à portée.
+- **Les scènes** gardent leur arc, leur aperçu et la scène conseillée, derrière le mot Scènes.
+- **Annuler** est proposé après chaque geste et à côté des commandes.
+- **Parler et Écrire** encadrent la sphère. Rester appuyé dessus sert toujours à parler.
+- **Ce qui change.** Tourner le doigt autour de la sphère ne règle plus les lumières ; la molette et les flèches du clavier le font encore. Portes de garage et portails ne sont jamais commandés depuis la sphère.
+- **Corrigé.** Sur téléphone, la scène conseillée pouvait se décaler et recouvrir sa voisine.
+- **Validation.** Essayé au doigt simulé et à la souris de 320 × 568 à 3440 × 1440, sur une maison de démonstration à un étage et à trois.
+
 ## 0.97.0 — Une seule barre dans la pièce
 
 - **La vue d’une pièce est allégée.** Le nom de la pièce, quatre mots (Lumière, Volets, Climat, Médias) et une seule barre. Seuls les mots utiles à la pièce apparaissent.

@@ -10,8 +10,3 @@ export function sunOver(at: number, latitude: number, longitude: number): Sun {
   const bearing = Math.atan2(-Math.sin(hour) * Math.cos(lean), Math.cos(la) * Math.sin(lean) - Math.sin(la) * Math.cos(lean) * Math.cos(hour));
   return { elevation: height / RAD, azimuth: (bearing / RAD + 360) % 360 };
 }
-/** The way of the sun over the day of a moment, one point every quarter of an hour. */
-export function sunPath(at: number, latitude: number, longitude: number): Sun[] {
-  const start = new Date(at).setHours(0, 0, 0, 0);
-  return Array.from({ length: 97 }, (_, i) => sunOver(start + i * 900_000, latitude, longitude));
-}

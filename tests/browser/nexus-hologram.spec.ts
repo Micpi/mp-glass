@@ -192,24 +192,10 @@ test('the photo is lit for the hour, the sun stands on its way, and shines in on
   const errors: string[] = []; page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.clock.setSystemTime(new Date('2026-06-20T11:00:00Z')); await choose(page); await page.goto('/?spatial&v2');
   await expect(nexus(page).locator('mp-nexus-daylight canvas.on')).toBeVisible({ timeout: 15_000 });
-  await expect(viewer(page).locator('.sun')).toBeVisible(); await expect(viewer(page).locator('.sun')).not.toHaveClass(/moon/);
+  await expect(nexus(page).locator('.ssun')).toBeVisible(); await expect(nexus(page).locator('mp-nexus-course')).toHaveCount(1);
   await page.goto('/plus?spatial&v2'); await nexus(page).getByRole('button', { name: /^Personnaliser/ }).click();
   await nexus(page).getByRole('group', { name: 'Nord du plan' }).getByRole('button', { name: 'En bas' }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance') ?? '{}').planNorth)).toBe(180);
-  expect(errors).toEqual([]);
-});
-
-test('the sun is taken by hand to see another hour, without a command, and goes back', async ({ page }) => {
-  test.setTimeout(60_000);
-  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
-  await page.clock.setSystemTime(new Date('2026-06-20T08:00:00Z')); await page.setViewportSize({ width: 1600, height: 900 }); await choose(page); await page.goto('/?spatial&v2');
-  const sun = viewer(page).getByRole('slider', { name: 'Position du soleil' }), clock = nexus(page).locator('.hclock'), back = nexus(page).getByRole('button', { name: 'Revenir à maintenant' });
-  await expect(sun).toBeVisible(); await page.waitForTimeout(800); const now = await clock.textContent(), hour = Number(await sun.getAttribute('aria-valuenow'));
-  const box = (await sun.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
-  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 90, y - 30, { steps: 5 }); await page.mouse.move(x + 260, y - 50, { steps: 8 }); await page.mouse.up();
-  await expect(back).toBeVisible(); await expect(clock).not.toHaveText(now!); expect(Number(await sun.getAttribute('aria-valuenow'))).not.toBeCloseTo(hour, 0);
-  await back.click(); await expect(back).toHaveCount(0); await expect(clock).toHaveText(now!);
-  await sun.press('ArrowRight'); await expect(back).toBeVisible(); await expect(back).toHaveCount(0, { timeout: 20_000 });
   expect(errors).toEqual([]);
 });
 

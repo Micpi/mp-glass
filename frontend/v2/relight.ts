@@ -280,7 +280,7 @@ export class Daylight {
     this.facing = r.warm ? 285 - (r.sunX - .5) * 65 : 180;
     return r;
   }
-  draw(sun: Sun, position: 'left' | 'center' | 'right' = 'center', dim = 1, air?: Air, drift = 0) {
+  draw(sun: Sun, position: 'left' | 'center' | 'right' = 'center', dim = 1, air?: Air, drift = 0, spot?: { x: number; y: number }) {
     const gl = this.gl, r = this.reading; if (!r) return;
     const { width: w, height: h } = this.canvas, [iw, ih] = this.image as [number, number]; gl.viewport(0, 0, w, h); gl.useProgram(this.prog);
     const u = (n: string) => gl.getUniformLocation(this.prog, n), now = lightAt(sun.elevation), own = lightAt(r.own), k = Math.max(w / iw, h / ih), crop = [w / k / iw, h / k / ih] as const;
@@ -292,7 +292,10 @@ export class Daylight {
     gl.uniform2f(u('pos'), position === 'left' ? crop[0] / 2 : position === 'right' ? 1 - crop[0] / 2 : .5, .5);
     gl.uniform3f(u('tintR'), tint[0]!, tint[1]!, tint[2]!); gl.uniform3f(u('zen'), ...now.zenith); gl.uniform3f(u('hor'), ...now.horizon);
     const e = sun.elevation, high = Math.min(1, Math.max(0, e / 20)); gl.uniform3f(u('sunCol'), 1, mix(.42, .93, high), mix(.13, .78, high));
-    const turn = ((sun.azimuth - this.facing + 540) % 360) - 180; gl.uniform2f(u('sun'), .5 + turn / 65, r.horizon - e / 42);
+    const turn = ((sun.azimuth - this.facing + 540) % 360) - 180; 
+    // The light comes from where the sun is drawn, when it is.
+    const across = position === 'left' ? crop[0] / 2 : position === 'right' ? 1 - crop[0] / 2 : .5;
+    if (spot) gl.uniform2f(u('sun'), across + (spot.x - .5) / 1.02 * crop[0], .5 + (spot.y - .5) / 1.02 * crop[1]); else gl.uniform2f(u('sun'), .5 + turn / 65, r.horizon - e / 42);
     gl.uniform1f(u('gain'), gain); gl.uniform1f(u('sat'), mix(now.sat / Math.max(.8, own.sat), .74, up)); gl.uniform1f(u('lampOn'), Math.min(1, now.lamps + (air?.cover ?? 0) * .35)); gl.uniform1f(u('cover'), air?.cover ?? 0); gl.uniform1f(u('rain'), air?.rain ?? 0); gl.uniform1f(u('snow'), air?.snow ?? 0); gl.uniform1f(u('drift'), drift); gl.uniform1f(u('fog'), air?.fog ?? 0); gl.uniform1f(u('lampOwn'), own.el < 14 || now.el < 0 ? 1 : 0);
     gl.uniform1f(u('horizon'), r.horizon); gl.uniform1f(u('hasSky'), has ? 1 : 0); gl.uniform1f(u('same'), same); gl.uniform1f(u('elev'), e); gl.uniform1f(u('night'), Math.min(1, Math.max(0, (-5 - e) / 7))); gl.uniform1f(u('dim'), dim); gl.uniform1f(u('dusk'), up * Math.min(1, r.lit / .004)); gl.uniform1f(u('puffs'), r.own < -12 ? 0 : 1); gl.uniform1f(u('aspect'), iw / ih);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

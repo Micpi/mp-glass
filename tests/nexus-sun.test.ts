@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as T from 'three';
-import { sunOver, sunPath } from '../frontend/v2/sun';
+import { sunOver } from '../frontend/v2/sun';
 import { sunBeam, sunVector, type PlanSun } from '../frontend/spatial/sunlight';
 
 describe('the sun over the home', () => {
@@ -14,16 +14,15 @@ describe('the sun over the home', () => {
     expect(sunOver(Date.parse('2026-12-21T23:50:00Z'), 48.857, 2.352).elevation).toBeLessThan(-60);
   });
   it('rises in the east and sets in the west', () => {
-    const day = sunPath(Date.parse('2026-03-20T12:00:00Z'), 45, 5).filter(s => s.elevation > 0);
-    const [first, last] = [day[0]!, day.at(-1)!].sort((a, b) => a.azimuth - b.azimuth);
-    expect(first!.azimuth).toBeGreaterThan(80); expect(first!.azimuth).toBeLessThan(100); expect(last!.azimuth).toBeGreaterThan(260); expect(last!.azimuth).toBeLessThan(280);
+    const azimuth = (hour: string) => sunOver(Date.parse(`2026-03-20T${hour}:00Z`), 45, 5).azimuth;
+    expect(azimuth('05:50')).toBeGreaterThan(80); expect(azimuth('05:50')).toBeLessThan(100); expect(azimuth('17:50')).toBeGreaterThan(260); expect(azimuth('17:50')).toBeLessThan(280);
   });
 });
 
 describe('the sun in the plan', () => {
   const room = { id: 'a', name: 'A', polygon: [[0, 0], [4, 0], [4, 4], [0, 4]] } as never;
   const window = { center: [2, 0], tangent: [1, 0], inward: [0, 1], width: 2, height: 1.2, sill: .9, closed: 0 } as const;
-  const sun = (azimuth: number, north?: number, elevation = 40): PlanSun => ({ now: { elevation, azimuth }, path: [], clear: 1, north });
+  const sun = (azimuth: number, north?: number, elevation = 40): PlanSun => ({ now: { elevation, azimuth }, clear: 1, north });
   it('turns with the north of the plan', () => {
     const v = sunVector({ elevation: 0, azimuth: 90 }, 0); expect(v.x).toBeCloseTo(1); expect(v.z).toBeCloseTo(0);
     expect(sunVector({ elevation: 0, azimuth: 0 }, 0).z).toBeCloseTo(-1); expect(sunVector({ elevation: 0, azimuth: 0 }, 90).x).toBeCloseTo(1);

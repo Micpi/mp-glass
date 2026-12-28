@@ -8,6 +8,7 @@ export default defineConfig({
   // Actions and console only: page snapshots doubled the length of the suite and made other tests time out.
   retries: ci ? 1 : 0,
   // The house already drew itself today, on every screen: the tests that watch it do so forget it first.
-  use: { storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5178', localStorage: [{ name: 'mp-nexus.house-drawn', value: '9999-12-31' }] }] }, baseURL: 'http://127.0.0.1:5178', browserName: 'chromium', ...(ci ? { trace: { mode: 'retain-on-first-failure', screenshots: false, snapshots: false, sources: false }, screenshot: 'only-on-failure' } as const : {}) },
+  // Every gesture has been done too, so that none shows itself.
+  use: { storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:5178', localStorage: [{ name: 'mp-nexus.house-drawn', value: '9999-12-31' }, { name: 'mp-nexus.gestures', value: '{"done":["press","sphere","word","dose","open","loop","carry"]}' }] }] }, baseURL: 'http://127.0.0.1:5178', browserName: 'chromium', ...(ci ? { trace: { mode: 'retain-on-first-failure', screenshots: false, snapshots: false, sources: false }, screenshot: 'only-on-failure' } as const : {}) },
   reporter: [['list'], ['html', { open: 'never' }]],
 });

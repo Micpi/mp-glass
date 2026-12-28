@@ -11,6 +11,7 @@ import type { MPSpatialEditor } from '../frontend/spatial/editor';
 import type { MPGlassLaundry } from '../frontend/cards/laundry';
 import type { MPGlassView } from '../frontend/view';
 import type { MPNexusView } from '../frontend/v2/view';
+import { exampleForecast } from './forecast';
 import { officeDemoPlan, officeShadeFixtures, yachtDemoPlan } from './scenarios';
 import officeBackground from './assets/backgrounds/office.webp';
 import yachtBackground from './assets/backgrounds/yacht.webp';
@@ -153,6 +154,7 @@ function history(entityId:string,start:number,end:number){
   return [...rows,{s:state.state,lu:(end-span/12)/1000}];
 }
 const hass: Hass = { connection:{},states:snapshot.states,language:'fr',config:{latitude:43.6,longitude:1.44},user:{id:'demo',is_admin:true},callWS:async<T>(message:Record<string,unknown>)=>{
+  if(message.service==='get_forecasts')return {response:{'weather.maison':{forecast:params.has('no-forecast')?[]:exampleForecast(hass.states['weather.maison'])}}} as T;
   if(message.type!=='history/history_during_period')return [] as T;
   historyCalls.push(message);
   const ids=Array.isArray(message.entity_ids)?message.entity_ids.map(entityId=>String(entityId)):[];
@@ -298,7 +300,7 @@ if (params.has('v2') && spatial) {
     'sensor.maison_energie_jour':{entity_id:'sensor.maison_energie_jour',state:'12.4',attributes:{friendly_name:'Maison · Énergie aujourd’hui',device_class:'energy',unit_of_measurement:'kWh'}},
     'automation.volets_coucher':{entity_id:'automation.volets_coucher',state:'on',attributes:{friendly_name:'Volets au coucher du soleil',last_triggered:new Date(Date.now()-3*3600_000).toISOString()}},
     'automation.arrosage_pluie':{entity_id:'automation.arrosage_pluie',state:'on',attributes:{friendly_name:'Pas d’arrosage s’il pleut',last_triggered:null}},
-    'weather.maison':{entity_id:'weather.maison',state:'sunny',attributes:{friendly_name:'Maison',temperature:17,temperature_unit:'°C',humidity:62,wind_speed:12,wind_speed_unit:'km/h'}},
+    'weather.maison':{entity_id:'weather.maison',state:'sunny',attributes:{friendly_name:'Maison',supported_features:3,precipitation_unit:'mm',temperature:17,temperature_unit:'°C',humidity:62,wind_speed:12,wind_speed_unit:'km/h'}},
     'sun.sun':{entity_id:'sun.sun',state:'below_horizon',attributes:{friendly_name:'Soleil',next_rising:new Date(Date.now()+9*3600_000).toISOString(),next_setting:new Date(Date.now()+20*3600_000).toISOString()}},
     'valve.jardin_pelouse':{entity_id:'valve.jardin_pelouse',state:'open',attributes:{friendly_name:'Jardin · Pelouse'}},
     'valve.jardin_potager':{entity_id:'valve.jardin_potager',state:'closed',attributes:{friendly_name:'Jardin · Potager'}},

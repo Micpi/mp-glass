@@ -1,23 +1,13 @@
 import * as T from 'three';
 import type { SpatialRoom } from '../../shared/spatial';
 
-/** What the plan is told of the sun: its place now, its way over the day, what the clouds leave of it, and where north is. */
-export interface PlanSun { now:{elevation:number;azimuth:number}; path:{elevation:number;azimuth:number}[]; clear:number; north?:number; /** North, east, south, west, as the language writes them. */ letters?:string }
+/** What the plan is told of the sun: its place now, what the clouds leave of it, and where north is. */
+export interface PlanSun { now:{elevation:number;azimuth:number}; clear:number; north?:number; /** North, east, south, west, as the language writes them. */ letters?:string }
 const RAD=Math.PI/180;
-/** From the house to the sun. `north` turns clockwise on the plan seen from above; unset, the south stands at its back, and only the way of the sun is drawn. */
+/** From the house to the sun. `north` turns clockwise on the plan seen from above; unset, the south stands at its back. */
 export function sunVector(sun:{elevation:number;azimuth:number},north=180){
   const a=(north+sun.azimuth)*RAD,e=sun.elevation*RAD;
   return new T.Vector3(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
-}
-/** Its spot on a dome over the disc of the house; below the horizon the moon keeps the same way, above the plan. */
-export function sunSpot(sun:{elevation:number;azimuth:number},north:number|undefined,center:T.Vector3,radius:number,ground:number){
-  const v=sunVector(sun,north);return new T.Vector3(center.x+v.x*radius,ground+Math.abs(v.y)*radius*.66,center.z+v.z*radius);
-}
-export function sunArc(sun:PlanSun,center:T.Vector3,radius:number,ground:number){
-  const points=sun.path.filter(s=>s.elevation>=-.6).map(s=>sunSpot(s,sun.north,center,radius,ground));
-  if(points.length<2)return undefined;
-  const line=new T.Line(new T.BufferGeometry().setFromPoints(points),new T.LineDashedMaterial({color:0xffd98a,transparent:true,opacity:.5,dashSize:radius*.019,gapSize:radius*.014,depthWrite:false}));
-  line.computeLineDistances();return line;
 }
 /** The four directions around the disc of the house, once north is known. */
 export function compass(sun:PlanSun,center:T.Vector3,radius:number,ground:number){

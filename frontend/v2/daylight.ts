@@ -16,10 +16,12 @@ const near = (a: number, b: number) => Math.abs(a - b) < .25;
 
 /** The photo behind the house, lit again for the sun of the hour shown. Until it is ready, or without WebGL 2, the plain photo stays. */
 export class MPNexusDaylight extends LitElement {
-  static properties = { src: {}, name: {}, sun: { attribute: false }, air: { attribute: false }, position: {} };
+  static properties = { src: {}, name: {}, sun: { attribute: false }, spot: { attribute: false }, air: { attribute: false }, position: {} };
   static styles = css`:host{position:absolute;inset:0;pointer-events:none;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .8s}canvas.on{opacity:1}@media(prefers-reduced-motion:reduce){canvas{transition:none}}`;
   src = ''; name = ''; position: 'left' | 'center' | 'right' = 'center';
   sun?: Sun; air?: Air;
+  /** Where the sun is drawn on the page, from 0 to 1 each way. */
+  spot?: { x: number; y: number };
   private light?: Daylight; private loaded = ''; private drawn = ''; private last?: Sun; private frame = 0; private failed = false;
   private size = new ResizeObserver(() => this.ask());
   connectedCallback() { super.connectedCallback(); this.size.observe(this); this.requestUpdate(); }
@@ -46,11 +48,11 @@ export class MPNexusDaylight extends LitElement {
     if (!light?.reading || !sun || !w || !h) return;
     // Two thousand pixels across are plenty behind a house, on an ultrawide screen too.
     const k = Math.min(devicePixelRatio || 1, 2000 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k), air = this.air;
-    const key = JSON.stringify([W, H, this.position, air?.cover, air?.rain, air?.snow, air?.fog]);
+    const key = JSON.stringify([W, H, this.position, air?.cover, air?.rain, air?.snow, air?.fog, this.spot && [Math.round(this.spot.x * 250), Math.round(this.spot.y * 250)]]);
     if (key === this.drawn && this.last && near(this.last.elevation, sun.elevation) && near(this.last.azimuth, sun.azimuth)) return;
     this.drawn = key; this.last = sun;
     if (light.canvas.width !== W || light.canvas.height !== H) { light.canvas.width = W; light.canvas.height = H; }
-    light.draw(sun, this.position, 1 - .14 * Math.min(1, Math.max(0, (sun.elevation + 3) / 16)), air);
+    light.draw(sun, this.position, 1 - .14 * Math.min(1, Math.max(0, (sun.elevation + 3) / 16)), air, 0, this.spot);
   }
 }
 defineElement('mp-nexus-daylight', MPNexusDaylight);

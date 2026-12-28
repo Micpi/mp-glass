@@ -16,14 +16,25 @@ import './fan';
 /** What a slide did: told by the sphere, and taken back from there. */
 export interface CompassDone { name: string; words?: string; hue: number; before: Record<string, HAState>; ids: string[] }
 /** How the page and the sphere follow: the house comes closer while its rooms are pointed at, and the sphere fills up to a value. */
-export interface CompassLook { aim: boolean; alone: boolean; fill?: { level: number; hue: number } }
+export interface CompassLook { kind: string; aim: boolean; alone: boolean; fill?: { level: number; hue: number } }
 /** Music brought from a room to another, as the speakers allow it. */
 export interface CompassMusic { from: string; to: string; move?: 'transfer' | 'handoff' | 'leave'; names: [string, string] }
 interface Spot { reach: Reach; x: number; y: number }
-const KINDS: Record<ReachKind, { name: MessageKey; icon: MPIconName; rgb: string; hue: number }> = {
+export const KINDS: Record<ReachKind, { name: MessageKey; icon: MPIconName; rgb: string; hue: number }> = {
   light: { name: 'Lumières', icon: 'bulb', rgb: '255,207,135', hue: 36 }, cover: { name: 'Volets', icon: 'shutter', rgb: '127,214,234', hue: 191 },
   sound: { name: 'Musique', icon: 'music', rgb: '195,166,255', hue: 260 }, heat: { name: 'Climat', icon: 'thermo', rgb: '255,168,119', hue: 22 },
 };
+const number = (value: number) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(value);
+const measured = (kind: ReachKind, value: number) => kind === 'heat' ? `${number(value)}°` : tr('{n} %', { n: Math.round(value) });
+/** How a place stands, in a word. */
+export function placeState(kind: ReachKind, ids: readonly string[], states: Record<string, HAState>) {
+  const d = doseOf(kind, ids, states), about = d.mixed ? '≈ ' : '';
+  if (!ids.some(id => available(states[id]))) return tr('Indisponible');
+  if (kind === 'light') return !d.on ? tr('Éteint') : d.known ? measured(kind, d.value) : tr('Allumé');
+  if (kind === 'cover') return d.value < 3 ? tr('Fermé') : d.value > 97 ? tr('Ouvert') : about + measured(kind, d.value);
+  if (kind === 'sound') return d.on ? d.known ? measured(kind, d.value) : tr('En lecture') : ids.some(id => states[id]?.state === 'paused') ? tr('En pause') : tr('À l’arrêt');
+  return d.known ? about + measured(kind, d.value) : tr('À l’arrêt');
+}
 const SCENES = 'scenes', ICE = '159,210,255';
 /** Resting on a place this long lets the finger measure; passing over another word this long takes it. */
 const REST_MS = 330, PASS_MS = 260;
@@ -39,7 +50,7 @@ const MODES: Record<string, MessageKey> = { heat: 'Chauffer', heat_cool: 'Auto',
  * lamps, or carried one to another. The host sits at the centre of the sphere.
  */
 export class MPNexusCompass extends LitElement {
-  static properties = { states: { attribute: false }, standing: { attribute: false }, scenes: { attribute: false }, peeking: {}, label: { attribute: false }, send: { attribute: false }, wide: { type: Number }, high: { type: Number }, phone: { type: Boolean }, still: { type: Boolean }, muted: { type: Boolean }, unit: {}, hint: {}, anchors: { attribute: false }, pass: { attribute: false }, head: { type: Number }, kind: { state: true }, trail: { state: true }, over: { state: true }, dose: { state: true }, draft: { state: true }, sliding: { state: true }, picked: { state: true }, note: { state: true } };
+  static properties = { states: { attribute: false }, standing: { attribute: false }, scenes: { attribute: false }, peeking: {}, label: { attribute: false }, send: { attribute: false }, wide: { type: Number }, high: { type: Number }, phone: { type: Boolean }, still: { type: Boolean }, muted: { type: Boolean }, unit: {}, hint: {}, anchors: { attribute: false }, pass: { attribute: false }, head: { type: Number }, kind: { state: true }, trail: { state: true }, over: { state: true }, dose: { state: true }, draft: { state: true }, sliding: { state: true }, picked: { state: true }, note: { state: true }, lesson: { state: true } };
   static styles = css`
     :host{position:absolute;left:0;top:0;width:0;height:0;color:#f7fbff;font-size:16px;font-variant-numeric:lining-nums;text-shadow:0 1px 9px rgba(0,8,18,.95),0 0 3px rgba(0,8,18,.85)}
     button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-shadow:inherit;-webkit-tap-highlight-color:transparent}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--accent,#70b9ff);outline-offset:2px;border-radius:10px}
@@ -90,6 +101,8 @@ export class MPNexusCompass extends LitElement {
   pass: (from: string, to: string) => Omit<CompassMusic, 'names'> | undefined = () => undefined;
   /** Where the summary of the house ends, from the top of the page. */
   head = 0;
+  /** What the gesture being shown is called. */
+  lesson = '';
   private kind: ReachKind | typeof SCENES | '' = '';
   /** The places opened one after the other; the last one is on the arc. `key`: the place set by the bar. */
   private trail: { list: Reach[]; key: string }[] = [];
@@ -135,7 +148,7 @@ export class MPNexusCompass extends LitElement {
   }
   protected updated(changed: Map<string, unknown>) {
     const reach = this.dose?.reach ?? this.reach, kind = this.kind, d = kind && kind !== SCENES && reach && (!this.sliding || this.dose) ? doseOf(kind, reach.ids, this.states) : undefined;
-    const look: CompassLook = { aim: this.aiming && !this.dose, alone: this.aiming, ...(d?.known ? { fill: { level: (this.shown(reach!, d) - d.min) / (d.max - d.min || 1), hue: KINDS[kind as ReachKind].hue } } : {}) }, key = JSON.stringify(look);
+    const look: CompassLook = { kind: this.kind, aim: this.aiming && !this.dose, alone: this.aiming, ...(d?.known ? { fill: { level: (this.shown(reach!, d) - d.min) / (d.max - d.min || 1), hue: KINDS[kind as ReachKind].hue } } : {}) }, key = JSON.stringify(look);
     if (key !== this.look) { this.look = key; this.tell('compass-look', look); }
     // The house still moves to its place: the points follow it.
     const live = !!kind && kind !== SCENES && !this.standing.room;
@@ -178,17 +191,7 @@ export class MPNexusCompass extends LitElement {
     return flat ? { rx: 250, ry: 104, rise: 232, seat, side, low, small: true } : phone ? { rx: Math.min(148, wide / 2 - 36), ry: low ? 148 : 138, rise: low ? 248 : 254, seat, side, low, small: true } : { rx: 262, ry: 152, rise: 292, seat, side, low, small: false };
   }
   private get rooms() { return this.standing.floors.flatMap(f => f.rooms); }
-  private number(value: number, digits = 1) { return new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(value); }
-  private measured(kind: ReachKind, value: number) { return kind === 'heat' ? `${this.number(value)}°` : tr('{n} %', { n: Math.round(value) }); }
-  /** How a place stands, in a word. */
-  private state(kind: ReachKind, ids: string[]) {
-    const d = doseOf(kind, ids, this.states), about = d.mixed ? '≈ ' : '';
-    if (!ids.some(id => available(this.states[id]))) return tr('Indisponible');
-    if (kind === 'light') return !d.on ? tr('Éteint') : d.known ? this.measured(kind, d.value) : tr('Allumé');
-    if (kind === 'cover') return d.value < 3 ? tr('Fermé') : d.value > 97 ? tr('Ouvert') : about + this.measured(kind, d.value);
-    if (kind === 'sound') return d.on ? d.known ? this.measured(kind, d.value) : tr('En lecture') : ids.some(id => this.states[id]?.state === 'paused') ? tr('En pause') : tr('À l’arrêt');
-    return d.known ? about + this.measured(kind, d.value) : tr('À l’arrêt');
-  }
+  private state(kind: ReachKind, ids: string[]) { return placeState(kind, ids, this.states); }
   /** Where one stands, and only what is there: a word without any device in the house is not shown. */
   private get words(): FanItem[] {
     // A very small phone keeps the words alone.
@@ -249,7 +252,7 @@ export class MPNexusCompass extends LitElement {
 
   // ——— What is asked ———
   private foresee(orders?: readonly Order[]) { this.tell('compass-foresee', orders?.length ? foretold(orders) : undefined); }
-  private ask(orders: readonly Order[]) {
+  ask(orders: readonly Order[]) {
     for (const id of namesOf(orders)) { this.touched.add(id); if (this.states[id]) this.past[id] ??= this.states[id]!; }
     for (const { domain, service, data } of orders) this.send(domain, service, data);
   }
@@ -262,6 +265,34 @@ export class MPNexusCompass extends LitElement {
   private undo = () => { this.send('scene', 'apply', { entities: asBefore(this.past, [...this.touched]) }); this.past = {}; this.touched.clear(); this.draft = undefined; this.requestUpdate(); };
   private report(reach: Reach, words?: string) { const kind = this.kind as ReachKind; this.tell('compass-done', { name: reach.name, words, hue: KINDS[kind].hue, before: this.past, ids: [...this.touched] } satisfies CompassDone); }
   private say(text: string) { this.note = text; clearTimeout(this.noted); this.noted = window.setTimeout(() => { this.note = ''; }, 3200); }
+
+  // ——— Opened from elsewhere on the page ———
+  /** Opens on a kind with these rooms already chosen, by their keys. */
+  async openOn(kind: ReachKind, keys: readonly string[]) {
+    this.enter(kind); await this.updateComplete; let list = this.list;
+    if (!keys.every(k => list.some(r => r.key === k))) { const whole = this.places(kind)[0]; list = [...whole ? [whole] : [], ...this.standing.floors.flatMap(f => f.rooms.filter(r => keys.includes(`${f.id}/${r.id}`)).map((r): Reach => ({ key: `${f.id}/${r.id}`, of: 'room', name: r.name, ids: devicesOf(kind, [r], this.states) })))]; }
+    if (!list.length) return; this.picked = keys.length > 1 ? [...keys] : []; this.trail = [{ list, key: keys.at(-1) ?? list[0]!.key }]; this.past = {}; this.touched.clear();
+    await this.updateComplete; if (this.reach) this.glow(this.reach);
+  }
+  /** A finger already on the page sets a room at once: it goes on from there as after a slide out of the sphere. */
+  take(kind: ReachKind, room: { key: string; name: string; ids: string[] }, clientX: number, clientY: number) {
+    const box = this.getBoundingClientRect(); this.sliding = true; this.direct = false; this.picked = []; this.past = {}; this.touched.clear(); this.kind = kind; this.over = ''; this.aside = this.draft = this.crossed = undefined;
+    this.trail = [{ list: [{ ...room, of: 'room' }], key: room.key }]; this.last = { x: clientX, y: clientY }; this.measure({ id: room.key, x: clientX - box.left, y: clientY - box.top }, clientY - box.top);
+  }
+  get measuring() { return !!this.dose; }
+  /** What the menu is at, for the gesture that shows itself; the places in the window. */
+  get stance() {
+    const box = this.getBoundingClientRect(), key = this.trail.at(-1)?.key, whole = this.list[0]?.key;
+    return { kind: this.kind, picked: this.picked.length, chosen: this.picked.length > 0 || key !== whole, opens: !this.picked.length && !!this.reach?.into, aiming: this.aiming, petals: this.petals, dosing: !!this.dose, carrying: !!this.carry?.moved, spots: this.seen.map(s => ({ chosen: s.reach.key === key, at: [s.x + box.left, s.y + box.top] as [number, number] })) };
+  }
+  /** The first word on the arc that sets something. */
+  get wordSign() { const words = this.renderRoot.querySelector<MPNexusFan>('mp-nexus-fan.words')?.renderRoot; return words && ([...words.querySelectorAll<HTMLElement>('button[data-id]')].find(b => b.dataset.id !== SCENES)?.querySelector('.sign') ?? null); }
+  /** Two rooms one of which can be brought to the other, in the window. */
+  get exampleCarry(): [[number, number], [number, number]] | undefined {
+    const box = this.getBoundingClientRect(); let best: [[number, number], [number, number]] | undefined, near = Infinity;
+    for (const a of this.seen) if (this.kind !== 'light' || a.reach.ids.some(id => this.states[id]?.state === 'on')) for (const b of this.seen) { const off = Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - 200); if (a !== b && off < near && this.takes(a.reach, b.reach)) { near = off; best = [[a.x + box.left, a.y + box.top], [b.x + box.left, b.y + box.top]]; } }
+    return best;
+  }
 
   // ——— One slide ———
   /** The finger left the sphere: what is under it is taken as it goes. Once a place is chosen, the sphere is what is set. */
@@ -373,7 +404,7 @@ export class MPNexusCompass extends LitElement {
     return [dose.value !== dose.from || kind === 'light' ? this.told(kind, dose.value) : '', side].filter(Boolean).join(' · ');
   }
   private told(kind: ReachKind, value: number) {
-    const v = this.measured(kind, value);
+    const v = measured(kind, value);
     return kind === 'light' ? value ? tr('Lumière à {v}', { v }) : tr('Lumière éteinte') : kind === 'cover' ? value < 1 ? tr('Volets fermés') : value > 99 ? tr('Volets ouverts') : tr('Volets à {v}', { v }) : kind === 'heat' ? tr('{v} demandés', { v }) : tr('Volume à {v}', { v });
   }
 
@@ -383,7 +414,7 @@ export class MPNexusCompass extends LitElement {
     const d = doseOf(kind, reach.ids, this.states), at = this.shown(reach, d), name = tr(KINDS[kind].name);
     if (!d.known) return html`<p class="said" style="margin:0"><b>${reach.name}</b>${name} · ${this.state(kind, reach.ids)}</p>`;
     const key = (e: KeyboardEvent) => { const way = ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowDown'].includes(e.key) ? -1 : 0; if (!way) return; e.preventDefault(); e.stopPropagation(); this.pour(reach, Number(Math.max(d.min, Math.min(d.max, at + way * d.step)).toFixed(2))); };
-    return html`<div class="said" role="slider" tabindex="0" aria-label=${`${name} · ${reach.name}`} aria-valuemin=${d.min} aria-valuemax=${d.max} aria-valuenow=${at} aria-valuetext=${this.measured(kind, at)} @keydown=${key}><b>${reach.name}</b>${tr('{name} · glissez sur la sphère', { name })}</div>`;
+    return html`<div class="said" role="slider" tabindex="0" aria-label=${`${name} · ${reach.name}`} aria-valuemin=${d.min} aria-valuemax=${d.max} aria-valuenow=${at} aria-valuetext=${measured(kind, at)} @keydown=${key}><b>${reach.name}</b>${this.size.low && this.lesson || tr('{name} · glissez sur la sphère', { name })}</div>`;
   }
   private tools(kind: ReachKind, reach: Reach) {
     const ids = reach.ids.filter(id => available(this.states[id])), d = doseOf(kind, ids, this.states), tight = this.phone && this.wide < 700;
@@ -392,7 +423,7 @@ export class MPNexusCompass extends LitElement {
     const heat = (by: number) => { const to = Math.max(d.min, Math.min(d.max, (this.draft?.key === reach.key ? this.draft.value : d.value) + by * d.step)); return d.known ? () => this.pour(reach, Number(to.toFixed(2))) : []; };
     const stop = coverOrders('stop_cover', ids, this.states);
     return html`<div class="tools" role="group" aria-label=${tr('Commandes')}>${this.words.length > 1 || this.trail.length > 1 ? tool(tr('Retour'), 'back', () => { this.back(); }, true) : nothing}${this.aiming && !this.petals && this.size.low && (this.picked.length || this.trail[0]?.key !== this.list[0]?.key) ? tool(this.list[0]!.name, 'home', () => this.choose(this.list[0]!.key), true) : nothing}
-      ${kind === 'light' ? html`${tool(d.on ? tr('Éteindre') : tr('Allumer'), 'power', flipOrders(kind, ids, this.states))}${ids.some(id => whiteBy(this.states[id])) ? this.whites(ids) : d.known ? html`${tool(tr('Tamiser'), 'moon', () => this.pour(reach, 25))}${tight ? nothing : tool(tr('Plein feu'), 'sun', () => this.pour(reach, 100))}` : nothing}`
+      ${kind === 'light' ? html`${tool(d.on ? tr('Éteindre') : tr('Allumer'), 'power', flipOrders(kind, ids, this.states))}${ids.some(id => whiteBy(this.states[id])) ? this.whites(ids) : d.known ? html`${this.wide < 360 && this.touched.size ? nothing : tool(tr('Tamiser'), 'moon', () => this.pour(reach, 25))}${tight ? nothing : tool(tr('Plein feu'), 'sun', () => this.pour(reach, 100))}` : nothing}`
       : kind === 'cover' ? html`${tool(tr('Ouvrir'), 'up', coverOrders('open_cover', ids, this.states), tight)}${stop.length ? tool(tr('Arrêter'), 'stop', stop, tight) : nothing}${tool(tr('Fermer#cover'), 'down', coverOrders('close_cover', ids, this.states), tight)}`
       : kind === 'sound' ? html`${tool(tr('Précédent'), 'previous', player('media_previous_track', 'previous_track'), true)}${tool(tr(d.on ? 'Pause' : 'Lecture'), d.on ? 'pause' : 'play', flipOrders(kind, ids, this.states), true)}${tool(tr('Suivant'), 'next', player('media_next_track', 'next_track'), true)}`
       : html`${tool(tr('Moins chaud'), 'minus', heat(-1), tight)}${tool(tr('Plus chaud'), 'plus', heat(1), tight)}`}
@@ -400,7 +431,7 @@ export class MPNexusCompass extends LitElement {
   }
 
   private whites(ids: readonly string[]) {
-    const busy = this.wide < 360 && (this.picked.length > 1 || this.trail[0]?.key !== this.list[0]?.key || this.touched.size > 0);
+    const busy = this.wide < 360 && (this.picked.length > 1 || this.trail[0]?.key !== this.list[0]?.key || this.touched.size > 0 || !doseOf('light', ids, this.states).on);
     return ([['Chaud#white', 0], ['Neutre#white', NEUTRAL], ['Froid#white', 1]] as const).filter(([, at]) => at !== NEUTRAL || !busy).map(([name, at]) => { const orders = whiteOrders(ids, at, this.states); return html`<button ?disabled=${!orders.length} @click=${() => { this.ask(orders); this.requestUpdate(); }}>${tr(name)}</button>`; });
   }
 
@@ -460,7 +491,7 @@ export class MPNexusCompass extends LitElement {
     }).map(p => p.reach.key)), all = !petals && !this.picked.length && this.isWhole(one), free = !slide && !petals, home = this.list.find(r => r.key === 'house' && r !== whole), other = one !== whole.key || this.picked.length ? whole : home;
     return html`${free ? this.sheet() : nothing}${petals || c ? html`<svg class="ink" aria-hidden="true" style=${`--c:${tone}`}>${c ? svg`<path d=${`M${c.ox} ${c.oy}Q${(c.ox + c.x) / 2} ${Math.min(c.oy, c.y) - 46} ${c.x} ${c.y}`}></path>` : spots.slice(1).map(p => svg`<path class="thin" d=${`M${spots[0]!.x} ${spots[0]!.y}L${p.x} ${p.y}`}></path>`)}</svg>` : nothing}${c ? html`<i class="bead" style=${`--c:${tone};left:${c.x}px;top:${c.y}px`}></i>` : nothing}
       ${spots.map(({ reach: r, x, y }, i) => { const chosen = hot(r.key), dark = kind === 'light' && !doseOf(kind, r.ids, this.states).on; return html`<button class=${`spot ${chosen ? 'on' : all ? 'all' : ''} ${petals && !i ? 'under' : ''} ${free ? 'free' : ''} ${c?.over === r.key ? 'goal' : c?.from === r ? 'from' : ''}`} data-key=${r.key} aria-label=${r.name} aria-pressed=${chosen} style=${`left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;--c:${dark ? ICE : tone};z-index:${chosen ? 2 : 1}`} @click=${() => this.choose(r.key)}>${named.has(r.key) && !(petals && !i && this.size.low && !slide) ? html`<span>${r.name}<small>${this.state(kind, r.ids)}</small></span>` : nothing}</button>`; })}
-      ${this.note ? html`<p class="tale" role="status" style=${`top:${this.taleAt}px`}>${this.note}</p>` : this.size.low ? nothing : slide ? html`<p class="tale" style=${`top:${-this.size.ry - (this.phone ? 54 : 66)}px`}><b>${this.picked.length > 1 ? this.together(this.picked)!.name : this.list.find(r => r.key === one)?.name ?? (petals ? whole.name : tr('Montez jusqu’à une pièce'))}</b></p>` : other ? html`<button class="tale" style=${`top:${this.taleAt}px`} @click=${() => this.choose(other.key)}>${other.name}</button>` : nothing}`;
+      ${this.note || this.lesson && !this.size.low ? html`<p class="tale" role="status" style=${`top:${this.taleAt}px`}>${this.note || this.lesson}</p>` : this.size.low ? nothing : slide ? html`<p class="tale" style=${`top:${-this.size.ry - (this.phone ? 54 : 66)}px`}><b>${this.picked.length > 1 ? this.together(this.picked)!.name : this.list.find(r => r.key === one)?.name ?? (petals ? whole.name : tr('Montez jusqu’à une pièce'))}</b></p>` : other ? html`<button class="tale" style=${`top:${this.taleAt}px`} @click=${() => this.choose(other.key)}>${other.name}</button>` : nothing}`;
   }
   private get taleAt() { return this.phone ? -194 : -216; }
   /** What going sideways would change, under the value. */
@@ -477,12 +508,12 @@ export class MPNexusCompass extends LitElement {
     if (scenic && !slide) return nothing;
     const items = scenic ? this.scenes!.items : kind ? this.seats : [], orb = this.phone ? 42 : 56;
     const c = dose ? this.corner : { x: 0, y: 0 }, right = dose && dose.at.x < (this.phone ? 20 : this.wide / 2 - 330), top = dose ? Math.max(-(this.high * .82), c.y + 74, Math.min(dose.at.y - 30, -orb - 100)) : 0, aim = this.aiming, set = dose?.reach ?? reach, d = kind && !scenic && set && (dose || !slide) ? doseOf(kind, set.ids, this.states) : undefined;
-    return html`${aim && !dose ? this.pointed() : nothing}${d?.known ? html`<b class="within" aria-hidden="true">${this.measured(kind as ReachKind, this.shown(set!, d))}</b>` : nothing}
+    return html`${aim && !dose ? this.pointed() : nothing}${d?.known ? html`<b class="within" aria-hidden="true">${measured(kind as ReachKind, this.shown(set!, d))}</b>` : nothing}
       ${!kind || slide ? html`<mp-nexus-fan class=${`words ${dose ? 'gone' : kind ? 'back' : ''}`} plain .items=${words} .chosen=${kind} .reach=${rx} .rise=${ry} .turn=${words.length < 5 ? 34 : 32} .phone=${small} .still=${this.still} .wide=${this.phone ? 84 : 0} @fan-run=${this.pick} @fan-void=${this.quiet} @fan-peek=${this.quiet}></mp-nexus-fan>` : nothing}
       ${!kind ? html`<p class="where" style=${`top:${-ry - (small ? 56 : 66)}px`}><b>${this.here}</b>${this.hint}</p>` : nothing}
       ${items.length > (slide ? 0 : 1) && (scenic || !aim) ? html`<mp-nexus-fan class=${`places ${dose ? 'gone' : ''}`} plain .items=${items} .axis=${scenic ? '' : this.list[0]?.key ?? ''} .chosen=${slide ? this.over : this.picked.length ? this.picked.at(-1)! : reach?.key ?? ''} .also=${this.picked} .reach=${long} .rise=${rise} .turn=${far} .side=${side} .wide=${seat - 6} .phone=${small} .still=${this.still} @fan-run=${this.pick} @fan-void=${this.quiet} @fan-peek=${this.quiet}></mp-nexus-fan>` : nothing}
       ${kind && !scenic && !slide && reach ? html`<section class="panel" aria-label=${tr(KINDS[kind].name)} style=${`--c:${KINDS[kind].rgb};--room:${Math.min(this.wide - 40, this.phone && this.wide < 700 ? 330 : 440)}px;bottom:${orb + 4}px`}>${this.said(kind, reach)}${this.tools(kind, reach)}</section>` : nothing}
-      ${dose && (this.direct || this.wide < 360) ? html`<div class="tale" role="status" style=${`top:${-orb - 92}px`}><b>${dose.reach.name}</b>${tr(KINDS[kind as ReachKind].name)}<div style="display:grid;justify-content:center">${this.sides()}</div></div>` : dose ? html`<div class=${`beside ${right ? '' : 'left'}`} role="status" style=${`--c:${KINDS[kind as ReachKind].rgb};--side:${Math.round(Math.max(120, Math.min(210, right ? c.x + this.wide - dose.at.x - 86 : dose.at.x - c.x - 86)))}px;top:${top}px;${right ? `left:${dose.at.x + 46}px` : `right:${46 - dose.at.x}px`}`}><div><b>${this.measured(kind as ReachKind, dose.value)}</b><small>${dose.reach.name}</small><small>${tr(KINDS[kind as ReachKind].name)}</small>${this.sides()}</div></div>` : nothing}`;
+      ${dose && (this.direct || this.wide < 360) ? html`<div class="tale" role="status" style=${`top:${-orb - 92}px`}><b>${dose.reach.name}</b>${tr(KINDS[kind as ReachKind].name)}<div style="display:grid;justify-content:center">${this.sides()}</div></div>` : dose ? html`<div class=${`beside ${right ? '' : 'left'}`} role="status" style=${`--c:${KINDS[kind as ReachKind].rgb};--side:${Math.round(Math.max(120, Math.min(210, right ? c.x + this.wide - dose.at.x - 86 : dose.at.x - c.x - 86)))}px;top:${top}px;${right ? `left:${dose.at.x + 46}px` : `right:${46 - dose.at.x}px`}`}><div><b>${measured(kind as ReachKind, dose.value)}</b><small>${dose.reach.name}</small><small>${tr(KINDS[kind as ReachKind].name)}</small>${this.sides()}</div></div>` : nothing}`;
   }
   private get here() { const { floors, floor, room } = this.standing, r = room && this.rooms.find(r => r.id === room); return r ? r.name : floors.length > 1 && floors.find(f => f.id === floor)?.name || tr('Toute la maison'); }
 }

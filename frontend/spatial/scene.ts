@@ -8,7 +8,7 @@ import { glassFurniture } from './furniture';
 import { FurnitureArranger, type Arranging, type MovablePiece } from './arrange';
 import type { CoverStyle, RoomAmbient } from '../../shared/spatial-state';
 import { lampSpots, MAX_LAMPS } from './lamps';
-import { compass, sunArc, sunBeam, sunSpot, type PlanSun } from './sunlight';
+import { compass, sunBeam, type PlanSun } from './sunlight';
 
 /**
  * A wall following `points` on the floor, `thickness` thick and `height` tall, built as one piece so that a curved wall
@@ -225,6 +225,7 @@ export class SpatialScene {
   filling = false;
   /** Nobody moved the camera since the house was framed: it is framed again when the stage changes. */
   private settled = false;
+  private pressed?:T.Vector3;
   private outline: T.Vector3[] = [];
   private shownLevels: SceneLevel[] = [];
   private sun?: PlanSun;
@@ -264,7 +265,10 @@ export class SpatialScene {
     // OrbitControls blocks every touch scroll; vertical scrolling stays native and is cancelled only for gestures on the house.
     canvas.style.touchAction='pan-y';
     this.controls.addEventListener('change',this.render);
-    this.controls.addEventListener('start',this.stopTween);this.controls.addEventListener('start',()=>{this.settled=false;});
+    this.controls.addEventListener('start',this.stopTween);
+    // A finger that only pressed has not turned the house: it goes on standing where the page puts it.
+    this.controls.addEventListener('start',()=>{this.pressed??=this.settled?this.camera.position.clone():undefined;this.settled=false;});
+    this.controls.addEventListener('end',()=>{const from=this.pressed;this.pressed=undefined;if(from&&from.distanceTo(this.camera.position)<this.radius*.002){this.settled=true;if(this.filling&&!this.framed)this.reframe();}});
     this.controls.listenToKeyEvents(canvas);
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])host.addEventListener(type,this.gate as EventListener,true);
     host.addEventListener('wheel',this.wheelGate,{capture:true,passive:true});
@@ -1811,13 +1815,12 @@ export class SpatialScene {
   private lightSun(){
     // Around a whole stack of floors the dome of the sun would cross them.
     const sun=this.hologram&&!this.stacked?this.sun:undefined;
-    const key=sun?JSON.stringify([sun.now.elevation.toFixed(1),sun.now.azimuth.toFixed(1),sun.path[0]?.azimuth.toFixed(1),sun.path[48]?.elevation.toFixed(1),sun.clear.toFixed(2),sun.north,this.walls,sun.letters,[...this.openingStates]]):'none';
+    const key=sun?JSON.stringify([sun.now.elevation.toFixed(1),sun.now.azimuth.toFixed(1),sun.clear.toFixed(2),sun.north,this.walls,sun.letters,[...this.openingStates]]):'none';
     if(key===this.sunKey)return;
     this.sunKey=key;
     for(const child of [...this.sunlit.children] as (T.Mesh|T.Line|T.Sprite)[]){if(child instanceof T.Sprite)child.material.map?.dispose();else child.geometry.dispose();(child.material as T.Material).dispose();this.sunlit.remove(child);}
     if(!this.sunlit.parent)this.scene.add(this.sunlit);
     if(!sun)return;
-    const arc=sunArc(sun,this.center,this.platform.radius,this.platform.ground);if(arc){this.fading(arc,[''],1);this.sunlit.add(arc);}
     for(const letter of compass(sun,this.center,this.platform.radius,this.platform.ground)){this.fading(letter,[''],1);this.sunlit.add(letter);}
     if(this.stacked||!this.walls)return;
     for(const {floor,openings} of this.shownLevels)for(const o of openings??[]){
@@ -1827,12 +1830,8 @@ export class SpatialScene {
       for(const beam of sunBeam(sun,{...o,closed:Math.max(0,...covers)},room,floor.elevation)){beam.userData.room=o.room;this.fading(beam,[o.room],1);this.sunlit.add(beam);}
     }
   }
-  /** The sun, or the moon, on the stage in pixels. */
-  sunAt(){
-    if(!this.sun||!this.hologram||this.stacked||!this.platform.radius)return undefined;
-    const p=sunSpot(this.sun.now,this.sun.north,this.center,this.platform.radius,this.platform.ground).project(this.camera);
-    return {x:(p.x+1)*this.host.clientWidth/2,y:(1-p.y)*this.host.clientHeight/2,near:this.settled};
-  }
+  /** How far the house has been turned, in radians. */
+  get turnedBy(){return this.controls.getAzimuthalAngle();}
   /** Where a television or a speaker stands, in pixels of the stage. */
   mediaAt(key:string){
     const object=this.mediaParts.has(key)?this.holders.get(key)?.object:undefined;if(!object||this.stacked)return undefined;
@@ -1845,25 +1844,8 @@ export class SpatialScene {
     for(const [key,parts] of this.rooms){const p=parts.anchor.clone().project(this.camera);if(p.z<1)out.set(key,{x:(p.x+1)*w/2,y:(1-p.y)*h/2});}
     return out;
   }
-  /** Whether something small, at these pixels of the stage, would stand in front of the house: inside the shape its corners draw. */
-  hides(x:number,y:number,width:number,height:number){
-    const {clientWidth:w,clientHeight:h}=this.host,spots=this.outline.map(v=>{const p=v.clone().project(this.camera);return [(p.x+1)*w/2,(1-p.y)*h/2] as [number,number];}).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-    if(spots.length<3)return false;
-    const turn=(a:[number,number],b:[number,number],c:[number,number])=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-    const half=(list:[number,number][])=>{const out:[number,number][]=[];for(const p of list){while(out.length>1&&turn(out[out.length-2]!,out[out.length-1]!,p)<=0)out.pop();out.push(p);}out.pop();return out;};
-    const edge=[...half(spots),...half([...spots].reverse())];
-    return [0,.25,.5,.75,1].some(u=>[0,1].some(v=>edge.every((a,i)=>turn(a,edge[(i+1)%edge.length]!,[x+u*width,y+v*height])>=0)));
-  }
-  /** The quarter of an hour of the day, from 0 to 96, whose sun stands nearest to a point of the stage, looked for beside the one shown. */
-  sunNear(x:number,y:number){
-    const path=this.sun?.path;if(!path||path.length<2||!this.platform.radius||!this.sun)return undefined;
-    const n=path.length-1,now=this.sun.now,far=(s:{elevation:number;azimuth:number})=>Math.abs(s.elevation-now.elevation)+Math.abs(((s.azimuth-now.azimuth+540)%360)-180);
-    let from=0;path.forEach((s,i)=>{if(far(s)<far(path[from]!))from=i;});
-    const at=(k:number)=>{const p=sunSpot(path[((k%n)+n)%n]!,this.sun!.north,this.center,this.platform.radius,this.platform.ground).project(this.camera);return [(p.x+1)*this.host.clientWidth/2,(1-p.y)*this.host.clientHeight/2] as const;};
-    let best=Infinity,found=from;
-    for(let k=from-10;k<from+10;k++){const [ax,ay]=at(k),[bx,by]=at(k+1),vx=bx-ax,vy=by-ay,t=Math.min(1,Math.max(0,((x-ax)*vx+(y-ay)*vy)/Math.max(1e-6,vx*vx+vy*vy))),d=Math.hypot(ax+vx*t-x,ay+vy*t-y);if(d<best){best=d;found=k+t;}}
-    return ((found%n)+n)%n;
-  }
+  /** The room whose floor or walls stand under a point of the window. */
+  roomUnder(x:number,y:number){return this.hit(x,y,0,this.surfaces)?.object.userData.roomId as string|undefined;}
   reset(){this.framed='';this.stopTween();this.lens(this.filling?FILL_FOV:FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add((this.filling?new T.Vector3(.62,.9,1.13):new T.Vector3(.95,1.05,1.3)).normalize().multiplyScalar(this.fit()));this.controls.update();this.settled=true;this.fillStage();this.render();}
   /** Seen from above, as a plan: the narrow lens keeps each wall over its own footprint. */
   top(){this.framed='';this.stopTween();this.lens(TOP_FOV);this.controls.target.copy(this.center);this.camera.position.copy(this.center).add(new T.Vector3(0,this.radius*3.3/Math.min(this.camera.aspect,1)*this.reach,.001));this.controls.update();this.settled=true;this.fillStage();this.render();}

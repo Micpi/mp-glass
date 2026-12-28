@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.100.0 — Le vrai soleil, les prévisions, et quatre gestes de plus
+
+- **La course du soleil.** Le soleil suit maintenant un grand arc au-dessus de la maison, de son lever à son coucher réels, plus haut en été qu’en hiver. La photo est éclairée depuis l’endroit où il se trouve. La nuit, la lune prend sa place, avec sa vraie forme du jour et ses propres heures. Quand elle n’est pas levée, le ciel reste vide.
+- **Le soleil ne se déplace plus à la main**, sauf dans les prévisions.
+- **Les prévisions.** On touche le soleil, ou « 17° dehors » dans la phrase : les jours à venir s’ouvrent, avec leur courbe de température et leur pluie heure par heure. En glissant sur la frise, ou en tirant le soleil, la lumière, le ciel, la pluie et la neige de cette heure se montrent autour de la maison. Rien n’est commandé dans la maison. Il faut une entité météo qui donne ses prévisions par heure ; sinon, l’entrée n’apparaît pas.
+- **Rester appuyé sur une pièce.** Ses réglages sortent autour du doigt : lumières, volets, musique, climat. On glisse vers l’un d’eux et on lâche pour l’éteindre, l’allumer, le fermer ou l’ouvrir ; en y restant, on monte ou descend le doigt pour doser. Lâchés tout de suite, les mots restent à toucher.
+- **La phrase se touche.** « 3 pièces allumées », « 1 pièce en chauffe » : on touche les mots, la maison montre lesquelles, et la commande utile se place à côté : Éteindre, Baisser de 1°, Monter de 1°.
+- **Derniers gestes.** Un bouton à droite garde les huit derniers gestes faits sur l’écran. Toucher l’un d’eux montre un instant la maison sans lui ; Annuler remet comme avant, même plus tard. Les portails, les serrures et les changements de morceau n’y figurent jamais.
+- **Le geste montré.** Tant qu’un geste n’a jamais été fait sur cet appareil, un point de lumière le montre de temps en temps, quand personne ne touche l’écran. Il s’arrête dès que le geste est fait, ou après quatre fois.
+- **Corrigé.** Après un simple appui sur la maison, elle ne se recadrait plus à l’ouverture d’un panneau. Sur les très petits téléphones, les mots sous la sphère ne se touchent plus.
+- **Validation.** Essayé au doigt simulé et à la souris de 320 × 568 à 3440 × 1440, sur une maison de démonstration à un étage et à trois.
+
 ## 0.99.0 — Les gestes, directement sur la maison
 
 - **Montrer la pièce.** Avec Lumières, Volets, Musique ou Climat, les pièces ne sont plus des signes au-dessus de la sphère : chacune porte un point sur la maison, à sa place, avec son nom et son état. Le point le plus proche du doigt répond.

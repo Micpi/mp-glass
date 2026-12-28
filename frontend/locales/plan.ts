@@ -3,9 +3,6 @@ import type { Messages } from './types';
 /** The 3D plan: its ambiances, its room and floor cards, and the commands of lights, shutters and players. */
 export const PLAN = {
   'NESO': ['NESW', 'СВЮЗ'],
-  'Position du soleil': ['Position of the sun', 'Положение солнца'],
-  'Déplace le soleil': ['Move the sun', 'Передвиньте солнце'],
-  'La lumière à cette heure': ['The light at this hour', 'Свет в этот час'],
   'Revenir à maintenant': ['Back to now', 'Вернуться к текущему времени'],
   'Lumière de la pièce': ['Room light', 'Свет в комнате'],
   'Lumière': ['Light', 'Свет'],

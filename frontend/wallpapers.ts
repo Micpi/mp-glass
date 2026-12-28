@@ -191,7 +191,7 @@ export const ARRIVALS = [['stars', 'Étoiles', 'Les points descendent doucement 
 // ——— A look of its own for one screen ———
 /** What a screen may set for itself, over the look of the house. */
 export const SCREEN_KEYS = ['wallpaper', 'nightWallpaper', 'accent', 'glassTint', 'glassOpacity', 'glassBlur', 'radius', 'backgroundDim', 'backgroundBlur', 'backgroundPosition', 'fontStyle', 'motion',
-  'planStyle', 'photoWeather', 'houseDrawing', 'houseArrival', 'planNorth', 'planColors', 'planGlow', 'hiddenLayers', 'hiddenEntities', 'showClock', 'showStats', 'showScenes'] as const;
+  'planStyle', 'photoWeather', 'houseDrawing', 'houseArrival', 'roomTouch', 'planNorth', 'planColors', 'planGlow', 'hiddenLayers', 'hiddenEntities', 'showClock', 'showStats', 'showScenes'] as const;
 export type ScreenLook = Partial<Pick<AppearanceConfig, typeof SCREEN_KEYS[number]>>;
 export const SCREEN_LOOK_KEY = 'mp-nexus.appearance';
 const colour = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : undefined;
@@ -218,7 +218,7 @@ export function cleanLook(value: unknown): ScreenLook {
     backgroundDim: within(v.backgroundDim, 0, .8), backgroundBlur: within(v.backgroundBlur, 0, 20),
     backgroundPosition: (['left', 'center', 'right'] as const).find(p => p === v.backgroundPosition), fontStyle: (['elegant', 'modern', 'soft'] as const).find(f => f === v.fontStyle),
     motion: typeof v.motion === 'boolean' ? v.motion : undefined,
-    planStyle: v.planStyle === 'hologram' ? 'hologram' : undefined, photoWeather: flag(v.photoWeather), houseDrawing: flag(v.houseDrawing), houseArrival: ARRIVALS.find(([id]) => id === v.houseArrival)?.[0], planNorth: within(v.planNorth, 0, 359), planColors: planColors(v.planColors), planGlow: within(v.planGlow, .3, 1.8),
+    planStyle: v.planStyle === 'hologram' ? 'hologram' : undefined, photoWeather: flag(v.photoWeather), houseDrawing: flag(v.houseDrawing), houseArrival: ARRIVALS.find(([id]) => id === v.houseArrival)?.[0], roomTouch: flag(v.roomTouch), planNorth: within(v.planNorth, 0, 359), planColors: planColors(v.planColors), planGlow: within(v.planGlow, .3, 1.8),
     hiddenLayers: list(v.hiddenLayers, x => (['climate', 'openings', 'media', 'laundry'] as const).find(m => m === x)),
     hiddenEntities: list(v.hiddenEntities, x => typeof x === 'string' && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(x) ? x : undefined),
     showClock: flag(v.showClock), showStats: flag(v.showStats), showScenes: flag(v.showScenes),

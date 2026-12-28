@@ -1781,7 +1781,9 @@ export class SpatialScene {
     const {clientWidth:w,clientHeight:h}=this.host,height=this.walls?floor.height:.1,at=(x:number,y:number,z:number)=>{const p=new T.Vector3(x,floor.elevation+y,z).project(this.camera);return {x:(p.x+1)*w/2,y:(1-p.y)*h/2};};
     const corners=room.polygon.map(([x,z])=>at(anchor.x+(x-anchor.x)*.5,.05,anchor.z+(z-anchor.z)*.5)),opening=[...this.openingParts.values()].find(o=>o.room===id&&o.covers.size);
     const bulbs=this.rooms.get(id)?.bulbs??[],bulb=(bulbs.find(b=>b.material.opacity>.5)??bulbs[0])?.position;
-    return {light:bulb?at(bulb.x,bulb.y-floor.elevation,bulb.z):at(anchor.x,height*.8,anchor.z),heat:corners.reduce((a,b)=>b.x+b.y*.4>a.x+a.y*.4?b:a),
+    const things:Record<string,{x:number;y:number}>={},shown=[...this.openingParts.values()].filter(o=>o.room===id);
+    for(const {opening:o,covers,bottom,top} of shown)for(const cover of covers.keys())things[cover]??=at(o.center[0],this.walls?bottom+(top-bottom)*.6:.05,o.center[1]);
+    return {lamps:bulbs.map(b=>at(b.position.x,b.position.y-floor.elevation,b.position.z)),things,light:bulb?at(bulb.x,bulb.y-floor.elevation,bulb.z):at(anchor.x,height*.8,anchor.z),heat:corners.reduce((a,b)=>b.x+b.y*.4>a.x+a.y*.4?b:a),
       ...(opening?{cover:at(opening.opening.center[0],this.walls?opening.bottom+(opening.top-opening.bottom)*.6:.05,opening.opening.center[1])}:{})};
   }
   /** Comes as near as the outline of the house allows within the bands kept free, and puts it in their middle. */
@@ -1830,6 +1832,12 @@ export class SpatialScene {
     if(!this.sun||!this.hologram||this.stacked||!this.platform.radius)return undefined;
     const p=sunSpot(this.sun.now,this.sun.north,this.center,this.platform.radius,this.platform.ground).project(this.camera);
     return {x:(p.x+1)*this.host.clientWidth/2,y:(1-p.y)*this.host.clientHeight/2,near:this.settled};
+  }
+  /** Where a television or a speaker stands, in pixels of the stage. */
+  mediaAt(key:string){
+    const object=this.mediaParts.has(key)?this.holders.get(key)?.object:undefined;if(!object||this.stacked)return undefined;
+    const box=new T.Box3().setFromObject(object),p=(box.isEmpty()?object.getWorldPosition(new T.Vector3()):box.getCenter(new T.Vector3())).project(this.camera);
+    return {x:(p.x+1)*this.host.clientWidth/2,y:(1-p.y)*this.host.clientHeight/2};
   }
   /** Where each room of the plan stands on the stage, in pixels; nothing while the house takes shape. */
   anchors(){

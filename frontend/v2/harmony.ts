@@ -136,9 +136,6 @@ input[type=range]::-moz-range-thumb{width:3px;height:30px;border:0;border-radius
 .sscenes>button,.sscenes .tip,.sreply small,.stalk small,.stalk .note,.stalk button,.sreply button{font-size:15px}.sscenes .tip{color:var(--t2)}
 .sreply b{font-weight:300;letter-spacing:-.02em}.sreply button{text-decoration:none;color:#9fd2ff;font-weight:600}
 .stalk p{font-size:28px;font-weight:400}.stalk .said{font-size:22px;font-weight:400}
-/* Inside a room, only what concerns it. */
-.shome[data-inside=sides] .spulse{display:none}
-.shome::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .5s;background:linear-gradient(90deg,rgba(3,12,22,.74),rgba(3,12,22,.56) 15%,rgba(3,12,22,.2) 31%,transparent 44%),linear-gradient(270deg,rgba(3,12,22,.74),rgba(3,12,22,.56) 15%,rgba(3,12,22,.2) 31%,transparent 44%)}.shome[data-inside=sides]::after{opacity:1}
 /* Panels: the same glass everywhere, lines instead of boxes, words in plain letters. */
 .hd .title,.nhead h2{font-weight:600}
 .lbl,.rlab{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--t2)}.rlab{margin:10px 0 0}
@@ -156,7 +153,7 @@ input[type=range]::-moz-range-thumb{width:3px;height:30px;border:0;border-radius
 .smenu :is(a,button){font-size:15px}
 /* A phone, a tablet. */
 :host([layout=phone]) .shead{left:16px}:host([layout=phone]) .shome{background:linear-gradient(rgba(4,14,28,calc(.52*var(--veil))),rgba(4,14,28,calc(.52*var(--veil))) 72%,transparent) 0 0/100% 345px no-repeat}:host([layout=phone]) .hclock{font-size:44px;margin-left:-2px}:host([layout=phone]) .spulse{font-size:17px}
-:host([layout=phone]) .stools{right:12px}:host([layout=phone]) .stool:not([data-show],[aria-expanded=true]) .txt{display:none}
+:host([layout=phone]) .stools{right:12px}:host([layout=phone]) .stool:not([aria-expanded=true]) .txt{display:none}
 :host([layout=phone]) .sbar .smode{font-size:13px}:host([layout=phone]) .sscenes>button:not(.first),:host([layout=phone]) .sscenes .tip{font-size:13px}
 :host([layout=phone]) .stalk p{font-size:22px}:host([layout=phone]) .stalk .said{font-size:19px}
 :host(:not([layout=desk])) .shade.light{background:linear-gradient(180deg,rgba(4,12,22,.72),rgba(4,12,22,.5) 22%,rgba(4,12,22,.12) 42%,transparent 60%,rgba(4,12,22,.72))}
@@ -164,8 +161,6 @@ input[type=range]::-moz-range-thumb{width:3px;height:30px;border:0;border-radius
 .sclock{font-weight:300;letter-spacing:-.04em;font-variant-numeric:tabular-nums lining-nums}.sdate{text-transform:none}.sdate::first-letter{text-transform:uppercase}
 .saver.house .sl{left:var(--edge-page);gap:4px;text-shadow:var(--ink)}.saver.house .sdate{font-size:clamp(17px,1.6vw,28px);margin:10px 0 12px}.saver.house .sw{gap:12px}.saver.house .sw b{font-size:15px;font-weight:600}.saver.house .sw small{font-size:13px;color:var(--t2)}
 :host([layout=phone]) .saver.house .sl{left:16px}
-/* A room with its settings open leaves the top of a phone to the signs alone. */
-:host([layout=phone]) .shome:has(mp-nexus-room[unfolded]) .stool .txt{display:none}
 /* On the resting screen the weather and the music share one margin for their words. */
 .saver.house .sw>.mp-icon{margin:0 12px;flex:none}
 /* A suggestion of the house: words under the summary, no line, no box; on a phone its two lines are enough, and a lying phone leaves it to the alerts. */

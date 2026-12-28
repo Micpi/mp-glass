@@ -35,7 +35,7 @@ export const nexusStyles = css`
   .stools::before{content:"";position:absolute;z-index:-1;right:-20px;top:-40px;width:190px;height:calc(100% + 120px);background:radial-gradient(closest-side at 72% 45%,rgba(3,12,22,.62),transparent);pointer-events:none}
   .stool{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px}
   .stool .txt{position:absolute;right:46px;font-size:15px;opacity:0;transform:translateX(6px);transition:opacity .2s,transform .2s;pointer-events:none}
-  .stool:is(:hover,:focus-visible,[data-show]) .txt{opacity:1;transform:none}
+  .stool:is(:hover,:focus-visible) .txt{opacity:1;transform:none}
   .stool .bdg{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;display:grid;place-items:center;background:#ffd45c;color:#0a2338;font:700 11px/1 system-ui,sans-serif}
   .smenu{width:248px;max-height:min(70vh,560px);overflow:auto;padding:8px;border-radius:18px;display:grid;gap:2px}
   .smenu nav{display:grid;gap:2px}.smenu :is(nav a,nav button),.smenu>button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;width:100%;text-align:left}
@@ -55,7 +55,7 @@ export const nexusStyles = css`
   .stage-plan{transition:transform .55s cubic-bezier(.2,.8,.25,1),opacity .4s;transform-origin:50% 40%}
   .shome:is([data-sphere=scenes],[data-sphere=voice]) .stage-plan{opacity:.55;pointer-events:none}.shome[data-sphere=scenes] .stage-plan{transform:translateY(-6%) scale(.82)}.shome[data-sphere=scenes][data-peek] .stage-plan{opacity:1;transform:translateY(-10%) scale(.78)}
   .shome[data-sphere] :is(.smode,.sring){opacity:0!important;pointer-events:none!important}.smode,.sring{transition:opacity .3s}.shome[data-sphere] mp-nexus-arc{--way:0;pointer-events:none}
-  .shome[data-sphere=scenes] .smenu{display:none}mp-nexus-room{transition:opacity .3s}.shome[data-sphere=scenes] mp-nexus-room{opacity:0;pointer-events:none}
+  .shome[data-sphere=scenes] .smenu{display:none}mp-nexus-room{transition:opacity .3s,visibility .3s}.shome[data-sphere] mp-nexus-room{opacity:0;visibility:hidden}
   .shalo,.sdial{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible;fill:none;pointer-events:none;z-index:0}
   .shalo .echo{stroke:#8fe3f5;stroke-width:1.4;opacity:calc(.6 - var(--i)*.17);transform:scale(calc(1 + var(--lvl)*.12*(1 + var(--i))));transition:transform .12s}
   .shalo .hold{stroke:#fff;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 6px #9fe6ff)}.shalo.press .hold{animation:sfill .36s linear .12s both}.shalo.listening .hold{stroke-dasharray:62 38;animation:sturn 2.6s linear infinite}.shalo.thinking .hold{stroke-dasharray:18 32;animation:sturn 1s linear infinite}.shalo:is(.idle,.speaking) .hold{opacity:.35;stroke-width:1.5}
@@ -82,9 +82,14 @@ export const nexusStyles = css`
   :host([layout=phone]) .sbar{height:88px;grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:3px}
   :host([layout=phone]) .sbar .smode{width:72px;height:60px;padding-bottom:18px;gap:3px;font-size:13px}
   :host([layout=phone]) .sscenes .talk{right:46px}:host([layout=phone]) .sscenes .set{left:46px}:host([layout=phone]) .sscenes>button:not(.first){width:72px;top:-14px;font-size:13px}:host([layout=phone]) .sscenes .tip{font-size:13px;bottom:52px;left:-130px;width:260px}
-  .shome:is([data-inside=sheet],[data-inside=left]) .sbar{display:none}.shome[data-inside=left] .shead{display:none}
-  .shome[data-inside] .shead>:not(.hclock,.spulse){display:none}mp-nexus-room{z-index:3}.shome[data-inside=sheet] .spulse{display:none}
-  @media(max-height:779px){.shome[data-inside=sides] .spulse small{display:none}}
+  /* In a room the sphere stays alone under the bar; on a low page it leaves the place when there is none. */
+  .shome[data-inside] :is(.smode,.sring){visibility:hidden}.shome[data-inside] mp-nexus-arc{--way:0;pointer-events:none}.shome[data-inside=left] .shead{display:none}@media(max-width:759px){.shome[data-inside=left] .sbar{display:none}}
+  mp-nexus-room{--low:calc(var(--foot) + var(--dock) + 124px)}:host([layout=phone]) mp-nexus-room{--low:calc(var(--foot) + var(--dock) + 98px)}
+  .shome[data-inside] .shead>:not(.hclock,.spulse){display:none}mp-nexus-room{z-index:3}.shome[data-inside] .spulse{display:none}
+  .shome:has(~.sremote) :is(mp-nexus-room,.sbar,.stools){visibility:hidden}
+  .sremote{position:absolute;inset:0;z-index:20;display:grid;place-items:center;overflow:auto;background:radial-gradient(circle at 50% 55%,rgba(3,12,22,.95),rgba(3,12,22,.8));animation:fade .25s ease-out}.sremote>div{width:min(420px,calc(100vw - 36px));padding:14px 0 20px;box-sizing:border-box}
+  .sremote header{display:flex;justify-content:space-between;align-items:center;gap:12px}.sremote header b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:22px;font-weight:600}.sremote .rclose{display:flex;align-items:center;gap:7px;flex:none;min-height:44px;font-size:15px;color:#cfe6fb}
+  @media(max-height:499px) and (min-width:600px){.sremote>div{width:min(760px,calc(100vw - 60px));padding:6px 0}.sremote .remote-body{max-width:none;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px;align-content:start}.sremote .rc-nav{grid-row:1/span 6}}
   :host([layout=phone]) .sorb{width:84px;height:84px}:host([layout=phone]) .sorb mp-nexus-orb{inset:-18px}:host([layout=phone]) .sscenes{bottom:calc(var(--foot) + var(--dock) + 44px)}
   :host([layout=phone]) .sday{left:10px;right:10px;padding:14px 14px 8px 10px}
   @media(prefers-reduced-motion:reduce){.sscenes>button{animation:none}}

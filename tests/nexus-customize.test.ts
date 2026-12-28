@@ -58,6 +58,7 @@ describe('Personnaliser: what is set aside', () => {
     expect(cleanLook({ planStyle: 'hologram' })).toEqual({ planStyle: 'hologram' });
     expect(cleanLook({ planStyle: 'other' })).toEqual({});
     for (const [houseArrival] of ARRIVALS) { expect(cleanLook({ houseArrival })).toEqual({ houseArrival }); expect(() => parseProject({ ...project, appearance: { ...appearance, houseArrival } })).not.toThrow(); }
+    expect(cleanLook({ roomTouch: true })).toEqual({ roomTouch: true }); expect(cleanLook({ roomTouch: 'yes' })).toEqual({}); expect(() => parseProject({ ...project, appearance: { ...appearance, roomTouch: true } })).not.toThrow();
     expect(cleanLook({ houseArrival: 'galaxy' })).toEqual({}); expect(() => parseProject({ ...project, appearance: { ...appearance, houseArrival: 'galaxy' } })).toThrow();
   });
 });

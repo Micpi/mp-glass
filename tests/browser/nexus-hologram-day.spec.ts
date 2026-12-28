@@ -29,7 +29,8 @@ test('the rain falls behind the page, and nothing is drawn under a clear sky', a
   await expect(sky.locator('canvas')).toHaveCount(0);
   await set(page, [weather('rainy')]);
   await expect(sky.locator('canvas')).toHaveCount(1);
-  expect(await drawn(page)).toBeGreaterThan(2);
+  // Without a graphics card, the first moments draw only two or three pictures.
+  await expect.poll(() => drawn(page)).toBeGreaterThan(2);
   expect(await sky.evaluate(el => [getComputedStyle(el).pointerEvents, getComputedStyle(el).zIndex])).toEqual(['none', '-1']);
   await set(page, [weather('sunny')]);
   await expect(sky.locator('canvas')).toHaveCount(0);

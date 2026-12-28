@@ -95,6 +95,7 @@ export function housePage({ a, set }: LookPage): TemplateResult {
       ${toggle(tr('Maison en hologramme'), hologram, on => set({ planStyle: on ? 'hologram' : undefined }), tr('La maison flotte sur la photo, sans cadre'))}
       ${hologram ? toggle(tr('La maison se dessine à l’ouverture'), a.houseDrawing !== false, on => set({ houseDrawing: on ? undefined : false }), tr('Une constellation qui prend forme, chaque fois que vous ouvrez Nexus')) : nothing}
       ${hologram ? html`${words(tr('Apparition de la maison'), ARRIVALS.map(([id, label]) => [id, tr(label)] as const), arrival[0], id => set({ houseArrival: id === ARRIVALS[0][0] ? undefined : id }))}<p class="hint">${tr(arrival[2])}</p>` : nothing}
+      ${hologram ? toggle(tr('Régler en touchant la pièce'), a.roomTouch === true, on => set({ roomTouch: on ? true : undefined }), tr('Dans une pièce, touchez une lampe, un volet ou la télévision pour les régler')) : nothing}
       ${range(tr('Intensité des halos'), 30, 180, percent(palette.glow), ' %', v => set({ planGlow: v === 100 ? undefined : v / 100 }, 'planGlow'), 5)}
     </div>
     <h3>${tr('Couleurs du plan 3D')}</h3>

@@ -286,6 +286,9 @@
             "mist"
           ]
         },
+        "roomTouch": {
+          "type": "boolean"
+        },
         "planNorth": {
           "type": "number",
           "minimum": 0,

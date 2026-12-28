@@ -716,6 +716,7 @@ export class MPNexusView extends LitElement {
     if (this.languageOpen) this.languageOpen = false;
     else if (this.overlay) this.closeOverlay();
     else if (this.musicFor) this.closeMusic();
+    else if (this.remoteFor) this.closeRemote();
     else if (this.full) this.full = false;
     else if (this.stageMenu) { this.stageMenu = ''; this.peeked = ''; this.requestUpdate(); }
     else if (this.sub) this.sub = undefined;
@@ -1310,6 +1311,8 @@ export class MPNexusView extends LitElement {
   }
   /** Enter a screen's preferred room once. A manual return to the house survives state updates. */
   protected willUpdate() {
+    // The remote laid over a room goes with it.
+    if (this.remoteFor && this.room !== this.remoteRoom) this.remoteFor = '';
     this.watchProfiles();
     const { style, roomId, tv } = this.homeLayout;
     const home = this.kind === 'home';
@@ -2060,6 +2063,20 @@ export class MPNexusView extends LitElement {
     this.musicFor = id; this.mediaTab = 'foryou'; this.musicShelf = undefined; this.mediaNotice = ''; if (this.musicFrontState === 'ready') this.musicFrontState = '';
     this.selectPlayer(id);
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.nmusic .nclose')?.focus());
+  }
+  /** The television whose remote is laid over its room. */
+  private remoteFor = '';
+  private remoteRoom = '';
+  private openRemote(id: string) {
+    this.remoteFor = id; this.remoteRoom = this.room; this.mediaNotice = ''; this.remoteMore = false; this.remoteExtra = undefined; this.requestUpdate();
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.sremote .rclose')?.focus());
+  }
+  private closeRemote = () => { this.remoteFor = ''; this.remotePointer = undefined; this.remoteSourceMenu = false; this.requestUpdate(); };
+  private remotePage() {
+    const id = this.remoteFor, room = this.room ? this.find(this.room)?.room.name : undefined;
+    return html`<section class="sremote" role="dialog" aria-modal="true" aria-label=${tr('Télécommande')} @click=${(e: Event) => { if (e.target === e.currentTarget) this.closeRemote(); }}><div>
+      <header><b>${this.name(id, room)}</b><button class="rclose" @click=${this.closeRemote}>${mpIcon('close', 20)}${tr('Fermer')}</button></header>
+      ${this.remote(id)}${this.mediaNotice ? html`<p class="hint" role="status">${this.mediaNotice}</p>` : nothing}</div></section>`;
   }
   private closeMusic() {
     this.musicFor = ''; this.mediaTab = mediaTab;
@@ -3757,7 +3774,7 @@ export class MPNexusView extends LitElement {
           : html`<p class="note info">${tr('Vos choix s’appliquent à cet écran seulement.')}</p>`}
 
         <div class="rlab">${tr('Style du plan 3D')}</div>
-        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}${a.planStyle === 'hologram' ? row('home', tr('La maison se dessine à l’ouverture'), tr('Une constellation qui prend forme, chaque fois que vous ouvrez Nexus'), a.houseDrawing !== false, () => this.setDrawing(a.houseDrawing === false)) : nothing}</div>
+        <div class="sg">${row('sparkle', tr('Maison en hologramme'), tr('La maison flotte sur la photo, sans cadre'), a.planStyle === 'hologram', () => this.setLook({ planStyle: a.planStyle === 'hologram' ? undefined : 'hologram' }))}${a.planStyle === 'hologram' ? row('drop', tr('Lumière et météo sur la photo'), tr('La photo suit le soleil de chez vous, les nuages, la pluie, la neige et le vent'), a.photoWeather !== false, () => this.setLook({ photoWeather: a.photoWeather === false ? undefined : false })) : nothing}${a.planStyle === 'hologram' ? row('home', tr('La maison se dessine à l’ouverture'), tr('Une constellation qui prend forme, chaque fois que vous ouvrez Nexus'), a.houseDrawing !== false, () => this.setDrawing(a.houseDrawing === false)) : nothing}${a.planStyle === 'hologram' ? row('hand', tr('Régler en touchant la pièce'), tr('Dans une pièce, touchez une lampe, un volet ou la télévision pour les régler'), a.roomTouch === true, () => this.setLook({ roomTouch: a.roomTouch === true ? undefined : true })) : nothing}</div>
         ${a.planStyle === 'hologram' ? html`<div class="rsub">${tr('Apparition de la maison')}</div><div class="layers" role="group" aria-label=${tr('Apparition de la maison')}>${ARRIVALS.map(([id, label]) => html`<button aria-pressed=${arrival[0] === id} @click=${() => this.setArrival(id)}><span>${tr(label)}</span></button>`)}</div>
         <p class="hint-text">${tr(arrival[2])}</p>` : nothing}
         ${a.planStyle === 'hologram' ? html`<div class="rsub">${tr('Nord du plan')}</div><div class="layers" role="group" aria-label=${tr('Nord du plan')}>${([[undefined, 'Non réglé'], [0, 'En haut'], [90, 'À droite'], [180, 'En bas'], [270, 'À gauche']] as const).map(([value, label]) => html`<button aria-pressed=${a.planNorth === value} @click=${() => this.setLook({ planNorth: value })}><span>${tr(label)}</span></button>`)}</div>
@@ -4366,19 +4383,16 @@ export class MPNexusView extends LitElement {
     const S = r * 2.4, L = 2 * Math.PI * r * 1.4;
     return html`<svg class=${`shalo ${voice ? this.voiceState : 'press'}`} aria-hidden="true" width=${S * 2} height=${S * 2} viewBox=${`${-S} ${-S} ${S * 2} ${S * 2}`} style=${`--lvl:${this.voiceLevel.toFixed(2)}`}>${voice ? [1.6, 1.88, 2.16].map((k, i) => svg`<circle class="echo" r=${r * k} style=${`--i:${i}`}/>`) : nothing}<circle class="hold" r=${r * 1.4} pathLength="100" stroke-dasharray=${L ? '100 100' : nothing} transform="rotate(-90)"/></svg>`;
   }
-  /** Who is in a room, only when something tells it: a tracked phone, or a presence sensor of that room. */
+  /** Who is in a room, by name, only when a tracked phone tells it. */
   private whoIn(room: SpatialRoom, plan?: MPSpatialViewer | null) {
-    const names = plan?.whoIn(room.id) ?? [], sensors = roomEntityIds(room).map(id => this.hass?.states[id]).filter(s => !!s && s.entity_id.startsWith('binary_sensor.') && ['occupancy', 'presence'].includes(String(s.attributes.device_class)) && available(s));
-    if (names.length) return tr(names.length > 1 ? '{names} sont ici' : '{names} est ici', { names: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names) });
-    return !sensors.length ? '' : tr(sensors.some(s => s!.state === 'on') ? 'Quelqu’un est ici' : 'Personne ici');
+    const names = plan?.whoIn(room.id) ?? [];
+    return names.length ? tr(names.length > 1 ? '{names} sont ici' : '{names} est ici', { names: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names) }) : '';
   }
   /** What the page keeps around the house; the same object as long as nothing moves, so that the plan is not framed again. */
-  private get roomPlace(): RoomPlace { return this.layout === 'desk' && this.clientHeight >= 620 ? 'sides' : this.clientHeight < 620 && !(this.layout === 'phone' && this.clientWidth < this.clientHeight) ? 'left' : 'sheet'; }
-  /** How far the settings of a room stand from the edges: near the house on a very wide screen. */
-  private get roomEdge() { const w = this.clientWidth; return Math.round(24 + Math.max(0, w - 2200) * .4); }
+  private get roomPlace(): RoomPlace { return this.clientHeight < 620 && !(this.layout === 'phone' && this.clientWidth < this.clientHeight) ? 'left' : 'sheet'; }
   private stageRoom(history: boolean, side: boolean, inside = false) {
     const phone = this.layout === 'phone', low = this.clientHeight < 620, dock = history ? phone ? 142 : 138 : 0, floors = (this.plan?.floors.length ?? 0) > 1;
-    const next = inside ? this.roomPlace === 'sides' ? { top: 84, right: this.roomEdge + 72 + 316, bottom: 140, left: this.roomEdge + 334 } : this.roomPlace === 'left' ? { top: 30, right: 80, bottom: 24, left: 330 } : { top: phone ? this.roomHeight > 360 ? 74 : 84 : 110, right: phone ? 60 : 80, bottom: (this.roomHeight || 260) + 38, left: 24 }
+    const next = inside ? this.roomPlace === 'left' ? { top: 24, right: 80, bottom: 24, left: 392 } : { top: phone ? 84 : 96, right: phone ? 24 : 80, bottom: (this.roomHeight || 260) + 14, left: phone ? 24 : 80 }
       : phone && !low ? { top: 196, right: 8, bottom: 122 + dock, left: 8 }
       // A very small phone held upright: the house takes what the summary leaves above the buttons.
       : phone && this.clientWidth < this.clientHeight ? { top: Math.max(120, this.headRoom + 8), right: 34, bottom: 122 + dock, left: 8 }
@@ -4428,7 +4442,7 @@ export class MPNexusView extends LitElement {
     const timer = this.timerSnap.timers[0], asleep = this.prefs.quietNight && inQuietHours(), sung = replay ? undefined : this.players.find(id => mediaPlaying(this.hass?.states[id])),
       mood: OrbMood = this.overlay === 'voice' ? this.voiceState === 'thinking' ? 'think' : this.voiceState === 'speaking' ? 'speak' : 'listen' : this.alerts.some(a => a.level === 'alarm') ? 'alert' : sung ? 'music' : asleep ? 'sleep' : 'calm';
     const still = this.appearance.motion === false, close = () => { this.stageMenu = ''; this.peeked = ''; this.requestUpdate(); };
-    const tool = (icon: MPIconName, label: string, action: () => void, extra: { badge?: number; expanded?: boolean; name?: string; show?: boolean } = {}) => html`<button class="stool" aria-label=${extra.name ?? label} aria-expanded=${extra.expanded ?? nothing} ?data-show=${extra.show} @click=${action}><span class="txt">${label}</span>${mpIcon(icon, 23)}${extra.badge ? html`<i class="bdg">${extra.badge > 9 ? '9+' : extra.badge}</i>` : nothing}</button>`;
+    const tool = (icon: MPIconName, label: string, action: () => void, extra: { badge?: number; expanded?: boolean; name?: string } = {}) => html`<button class="stool" aria-label=${extra.name ?? label} aria-expanded=${extra.expanded ?? nothing} @click=${action}><span class="txt">${label}</span>${mpIcon(icon, 23)}${extra.badge ? html`<i class="bdg">${extra.badge > 9 ? '9+' : extra.badge}</i>` : nothing}</button>`;
     const plan = () => this.renderRoot.querySelector<MPSpatialViewer>('.stage-plan mp-spatial-viewer');
     const offered = this.layers.length ? this.layers : ['lights' as PlanMode], main = offered.filter(m => ['lights', 'climate', 'openings'].includes(m)), more = offered.filter(m => !main.includes(m));
     // The signs stand on the front of a ring drawn around the sphere: the further from it, the higher.
@@ -4441,8 +4455,6 @@ export class MPNexusView extends LitElement {
     const voiced = this.stageVoiced, fan = this.stageMenu === 'scenes' && !voiced ? this.fanItems() : undefined, reply = !voiced && !fan ? this.reply : undefined, glow = this.peeked ? sceneGlow(this.peeked === LIGHTS_OUT ? 'power' : sceneIcon(this.hass?.states[this.peeked])).hue : reply?.confirmed ? reply.hue : this.dial ? 36 : undefined;
     const orb = (slot = '') => html`<button class="sorb" slot=${slot || nothing} aria-label=${voiced ? this.voiceState === 'listening' ? tr('Envoyer') : tr('Parler à Nexus') : this.appearance.showScenes === false ? tr('Parler à Nexus') : tr('Nexus : parler ou choisir une scène')} title=${tr('Toucher : scènes · Rester appuyé : parler · Tourner autour : lumières')} aria-expanded=${this.stageMenu === 'scenes'} @pointerdown=${this.sphere.down} @pointermove=${this.sphere.move} @pointerup=${this.sphere.up} @pointercancel=${this.sphere.up} @click=${this.sphere.click} @contextmenu=${(e: Event) => e.preventDefault()} @keydown=${this.dialKeys} @wheel=${this.dialWheel}><mp-nexus-orb .mood=${mood} .tint=${glow} .still=${still}></mp-nexus-orb></button>`;
     const aside = fan ? 'scenes' : voiced ? 'voice' : reply?.name ? 'reply' : this.dial || this.dialNote ? 'dial' : undefined;
-    // Inside a room, the way out and its whole list are named, where they do not cover its settings.
-    const named = this.roomPlace === 'sheet' ;
     const walk = inside ? this.tour : [], step0 = walk.findIndex(room => room.id === this.room);
     const insider = () => this.renderRoot.querySelector<MPNexusRoom>('mp-nexus-room');
     const flat = phone && this.clientWidth > this.clientHeight, reachX = Math.round(flat ? Math.min(300, this.clientWidth * .35) : phone ? Math.min(150, this.clientWidth / 2 - 48) : Math.min(Math.max(370, this.clientWidth * .15), this.clientWidth * .3)), rise = Math.round(flat ? this.clientHeight * .4 : phone ? Math.min(205, this.clientHeight * .3) : Math.min(Math.max(240, this.clientHeight * .24), this.clientHeight * .3));
@@ -4450,9 +4462,9 @@ export class MPNexusView extends LitElement {
     return html`<main class="shome" data-sphere=${aside ?? nothing} ?data-peek=${!!this.peeked} ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
       <div class="plan3d hero stage-plan" ?inert=${!!replay} @pointerdown=${{ handleEvent: this.flickRoom, capture: true }} @pointerup=${{ handleEvent: this.flickRoom, capture: true }} @pointercancel=${{ handleEvent: this.flickRoom, capture: true }} @plan-drawn=${() => insider()?.follow()}>${this.resting ? this.dreamer('stage', weather) : this.viewer({ key: 'stage', hass, peek: this.peekHass, aside: inside ? undefined : aside === 'dial' || aside === 'reply' || this.peeked ? 'shown' : aside, birth: this.birth, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), air: this.appearance.planStyle === 'hologram' && this.appearance.photoWeather !== false ? skyAir(weather) : undefined, sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
       ${this.shownLayer === 'media' && !replay && !inside && !side && !aside && !this.stageMenu && !this.resting && !this.saving && !this.full && !this.overlay && !this.nowOpen && !this.sub && !this.musicFor && !this.detail && !this.scenesOpen ? html`<mp-nexus-carry .rooms=${this.carryRooms} .states=${this.hass?.states ?? {}} .platform=${this.playerSystem} .art=${this.artOf} .artwork=${this.artwork} .spots=${() => plan()?.anchors() ?? new Map()} ?still=${still} ?locked=${this.mediaReadOnlyGuest} @carrying=${(e: CustomEvent<boolean>) => { const viewer = plan(); if (viewer) viewer.carrying = e.detail; }} @carry=${this.carryMusic} @open=${(e: CustomEvent<CarryRoom | undefined>) => { if (e.detail) this.room = e.detail.id; }}></mp-nexus-carry>` : nothing}
-      ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} ?folds=${phone && this.roomPlace === 'sheet'} .still=${still} style=${`--high:${this.roomHeight}px;--edge:${this.roomEdge}px;--edge-right:${this.roomEdge + 72}px;--top:${this.clientHeight < 780 ? 72 : 92}px`} .who=${this.whoIn(placed.room, plan())}
+      ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} .still=${still} .touch=${this.appearance.roomTouch === true} .who=${this.whoIn(placed.room, plan())}
         .label=${(id: string) => this.name(id, placed.room.name)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)} .spots=${() => plan()?.spots(placed.room.id)}
-        .art=${this.artOf} .artwork=${this.artwork} .players=${this.playersOf(placed.room)} .beside=${walk.length > 1 ? { before: walk[(step0 - 1 + walk.length) % walk.length]!.name, after: walk[(step0 + 1) % walk.length]!.name } : undefined} @room-step=${(e: CustomEvent<number>) => this.stepRoom(e.detail)} @room-music=${(e: CustomEvent<string>) => this.openMusic(e.detail)}
+        .players=${this.playersOf(placed.room)} .beside=${walk.length > 1 ? { before: walk[(step0 - 1 + walk.length) % walk.length]!.name, after: walk[(step0 + 1) % walk.length]!.name } : undefined} @room-step=${(e: CustomEvent<number>) => this.stepRoom(e.detail)} @room-music=${(e: CustomEvent<string>) => this.openMusic(e.detail)} @room-remote=${(e: CustomEvent<string>) => this.openRemote(e.detail)}
         @room-detail=${(e: CustomEvent<string>) => { if (e.detail.startsWith('climate.')) this.openThermostat(e.detail); else this.detail = e.detail; }}
         @room-size=${(e: CustomEvent<number>) => { if (Math.abs(e.detail - this.roomHeight) > 3) { this.roomHeight = e.detail; this.requestUpdate(); } }}></mp-nexus-room>` : nothing}
       <header class="shead">${this.appearance.showClock === false && !replay ? nothing : html`<div class="serif hclock">${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at)}</div>`}
@@ -4460,7 +4472,7 @@ export class MPNexusView extends LitElement {
           : trouble ? html`<b role="status">${trouble}</b>` : count ? html`<button @click=${() => this.openOverlay('alerts')}><b>${tr('{n} point à surveiller|{n} points à surveiller', { n: count })}</b></button>` : html`<b>${missing ? tr('{n} appareil ne répond pas|{n} appareils ne répondent pas', { n: missing }) : tr('Tout va bien.')}</b>`}${small && asked === undefined ? html`<small>${small}</small>` : nothing}</p>
         ${replay ? nothing : html`${this.houseButtons()}${this.comfortSuggestion()}`}</header>
       <div class="stools">
-        ${inside && this.roomPlace === 'sheet' ? nothing : html`${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
+        ${inside ? nothing : html`${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
         ${this.stageMenu === 'menu' ? html`<div class="smenu glass" role="group" aria-label=${tr('Menu')}><nav aria-label=${tr('Navigation')}>${this.tabs.filter(tab => tab !== this.tab).map(tab => this.navLink(tab))}</nav>
           ${this.currentPlayer ? html`<button @click=${() => { close(); this.openMusic(this.currentPlayer!); }}>${mpIcon('music', 18)}<span>Nexus Music</span></button>` : nothing}
           <button @click=${() => { close(); this.sub = undefined; this.room = ''; this.nowOpen = !this.nowOpen; this.requestUpdate(); }}>${mpIcon('sparkle', 18)}<span>${tr('En ce moment')}</span></button>
@@ -4469,7 +4481,7 @@ export class MPNexusView extends LitElement {
         ${tool('bell', tr('Alertes'), () => this.openOverlay('alerts'), { badge: count, name: count ? tr('Alertes : {n} à voir', { n: count }) : tr('Alertes') })}
         ${tool('search', tr('Rechercher'), () => this.openOverlay('search'))}
         ${tool('plan', tr('Vue de dessus'), () => { this.room = ''; plan()?.seenFromAbove(); })}`}
-        ${inside ? html`${tool('home', tr('Toute la maison'), () => { this.room = ''; }, { show: named })}${tool('sliders', tr('Tous les équipements'), () => { this.roomAll = placed.room.id; this.requestUpdate(); }, { show: named })}` : tool('target', tr('Recentrer'), () => { this.room = ''; plan()?.recentre(); })}
+        ${inside ? html`${tool('home', tr('Toute la maison'), () => { this.room = ''; })}${tool('sliders', tr('Tous les équipements'), () => { this.roomAll = placed.room.id; this.requestUpdate(); })}` : tool('target', tr('Recentrer'), () => { this.room = ''; plan()?.recentre(); })}
         ${timer ? tool(timer.kind === 'alarm' ? 'bell' : 'clock', timer.kind === 'alarm' && !timer.snoozed ? clockLabel(timer, locale()) : countdown(this.timerFeed?.left(timer) ?? 0), () => { this.overlay = 'timers'; }, { name: tr('Minuteurs et réveils') }) : nothing}</div>
       ${this.stageMenu ? html`<div class="sveil" @click=${close}></div>` : nothing}
       ${side ? html`<div class="sside">${side}</div>` : nothing}
@@ -4546,6 +4558,7 @@ export class MPNexusView extends LitElement {
       ${!big && placed && !this.full && style && (stage ? typeof this.replay !== 'object' && this.roomAll === placed.room.id : style !== 'immersion') ? html`<div class="scrim" @click=${() => { this.room = ''; }}></div><section class="sheet panel">${this.roomCard(placed, 'sheet')}</section>` : nothing}
       ${this.full && this.plan ? this.fullPlan(background) : nothing}
       ${this.musicFor && !this.saving ? this.musicPage() : nothing}
+      ${stage && placed && this.remoteFor && this.state(this.remoteFor) && !this.saving && !this.musicFor ? this.remotePage() : nothing}
       ${this.overlay && !(this.saving && this.overlay === 'voice') && !this.stageVoiced ? this.overlayPanel() : nothing}
       ${this.scenesOpen && this.hass ? html`<mp-nexus-scenes .hass=${this.hass} @mp-scenes-close=${() => { this.scenesOpen = false; }}></mp-nexus-scenes>` : nothing}
       ${this.saving ? this.screensaver(background, scenery, weather) : nothing}

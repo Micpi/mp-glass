@@ -222,13 +222,14 @@ test('the covers of a room move together or one by one, and the house turns to a
   await expect.poll(async () => (await scene()).busy).toBe(false); const before = await scene();
   await viewer(page).locator('.room-marker[data-room="living"] > button').first().click();
   const inside = nexus(page).locator('mp-nexus-room'), covers = inside.getByRole('slider', { name: 'Ouverture des volets' });
+  await inside.getByRole('button', { name: 'Volets', exact: true }).click();
   await expect(covers).toBeVisible(); await expect.poll(async () => (await scene()).busy).toBe(false);
   const within = await scene(); expect(Math.abs(within.turn - before.turn)).toBeGreaterThan(.02); expect(within.tilt).toBeCloseTo(.88, 1);
   await covers.press('ArrowRight');
   await expect.poll(async () => (await sent(page)).at(-1)).toMatchObject({ domain: 'cover', service: 'set_cover_position' });
   const both = (await sent(page)).at(-1)!.data.entity_id as string[]; expect(both).toHaveLength(2);
-  await inside.getByRole('button', { name: 'Volet par volet' }).click();
-  await inside.locator('.lamps').getByRole('slider').first().press('ArrowLeft');
+  await inside.getByRole('button', { name: 'Volets', exact: true }).click();
+  await inside.locator('.aims').getByRole('button').nth(1).click(); await expect(covers).toHaveCount(0); await inside.getByRole('slider').press('ArrowLeft');
   await expect.poll(async () => typeof (await sent(page)).at(-1)!.data.entity_id).toBe('string');
   await page.keyboard.press('Escape'); await expect(inside).toHaveCount(0);
   await expect.poll(async () => { const now = await scene(); return !now.busy && Math.abs(now.turn - before.turn) + Math.abs(now.tilt - before.tilt); }).toBeLessThan(.01);
@@ -273,6 +274,46 @@ test('a lamp that lights runs out to the walls, and a room already lit is shown 
   await expect.poll(async () => (await light())!.strength).toBeGreaterThan(0); expect((await light())!.lamps[0]!.spread).toBe(1);
 });
 
+for (const [width, height] of [[1600, 900], [390, 844], [844, 390]] as const) {
+  test(`the remote of the television is laid over its room and gives it back at ${width} × ${height}`, async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
+    await expect(viewer(page).locator('[data-room="living"]')).toBeVisible(); await twoLamps(page);
+    await viewer(page).locator('.room-marker[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());
+    const inside = nexus(page).locator('mp-nexus-room'), remote = nexus(page).getByRole('dialog', { name: 'Télécommande' }), press = (name: string) => inside.getByRole('button', { name, exact: true }).click();
+    await press('Médias'); await press('Médias'); if (await inside.locator('.aims').count()) await inside.locator('.aims').getByRole('button', { name: 'Téléviseur' }).click();
+    await press('Télécommande'); await expect(remote.locator('.remote-body')).toBeVisible(); await expect(remote.getByRole('button', { name: 'Fermer' })).toBeFocused();
+    await remote.getByRole('button', { name: 'Accueil' }).click(); await expect.poll(async () => (await sent(page)).at(-1)?.domain).toBe('remote');
+    if (height < 500) expect(await remote.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await page.keyboard.press('Escape'); await expect(remote).toHaveCount(0); await expect(inside.getByRole('heading', { name: 'Salon' })).toBeVisible();
+    // It does not follow into another room, nor wait there for the way back.
+    await press('Télécommande'); await expect(remote).toHaveCount(1); await remote.getByRole('button', { name: 'Fermer' }).click(); await expect(remote).toHaveCount(0);
+    await page.keyboard.press('Escape'); await expect(inside).toHaveCount(0); expect(errors).toEqual([]);
+  });
+}
+
+test('the things of a room answer to touch only once asked for, and take the bar', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 }); await choose(page); await page.goto('/?spatial&v2');
+  await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
+  await viewer(page).locator('.room-marker[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());
+  const inside = nexus(page).locator('mp-nexus-room'); await expect(inside.getByRole('heading', { name: 'Salon' })).toBeVisible(); await expect(inside.locator('.thing')).toHaveCount(0);
+  await page.goto('/plus?spatial&v2'); await nexus(page).getByRole('button', { name: /^Personnaliser/ }).click();
+  const choice = nexus(page).getByRole('switch', { name: 'Régler en touchant la pièce' }), kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('mp-nexus.appearance')!).roomTouch);
+  await expect(choice).toHaveAttribute('aria-checked', 'false'); await choice.click(); await expect(choice).toHaveAttribute('aria-checked', 'true'); expect(await kept()).toBe(true);
+  await page.addInitScript(() => localStorage.setItem('mp-nexus.appearance', JSON.stringify({ planStyle: 'hologram', roomTouch: true }))); await page.goto('/?spatial&v2');
+  await expect(viewer(page).locator('[data-room="living"]')).toBeVisible(); await twoLamps(page);
+  await viewer(page).locator('.room-marker[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());
+  await expect(inside.locator('.thing')).not.toHaveCount(0); await page.waitForTimeout(1500);
+  // Each stands over the drawing, above the settings.
+  const under = (await inside.locator('.under').boundingBox())!;
+  for (const thing of await inside.locator('.thing:visible').all()) { const box = (await thing.boundingBox())!; expect(box.x).toBeGreaterThan(300); expect(box.x + box.width).toBeLessThan(1140); expect(box.y + box.height / 2).toBeLessThan(under.y); }
+  await inside.getByRole('button', { name: 'Régler Téléviseur' }).click();
+  await expect(inside.getByRole('button', { name: 'Médias', exact: true })).toHaveAttribute('aria-pressed', 'true'); await expect(inside.locator('.fill')).toContainText('Le Grand Bleu'); await expect(inside.getByRole('button', { name: 'Télécommande' })).toBeVisible();
+  await inside.locator('.thing[data-id^="cover."]').first().click(); await inside.getByRole('button', { name: 'Ouvrir', exact: true }).click();
+  await expect.poll(async () => (await sent(page)).map(c => [c.service, typeof c.data.entity_id])).toEqual([['open_cover', 'string']]); expect(errors).toEqual([]);
+});
+
 for (const [width, height] of [[1600, 900], [390, 844]] as const) {
   test(`covers and music are commanded from the room, and Nexus Music opens on it at ${width} × ${height}`, async ({ page }) => {
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
@@ -281,14 +322,17 @@ for (const [width, height] of [[1600, 900], [390, 844]] as const) {
     await viewer(page).locator('.room-marker[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());
     const inside = nexus(page).locator('mp-nexus-room'), last = async () => { const c = (await sent(page)).at(-1); return c && [c.domain, c.service, c.data]; }, both = { entity_id: ['cover.salon', 'cover.salon_rideau'] };
     const press = (name: string) => inside.getByRole('button', { name, exact: true }).click();
-    if (width < 600) { await expect(inside.getByRole('button', { name: 'Ouvrir', exact: true })).toHaveCount(0); await inside.getByRole('button', { name: 'Médias : Nuits d’été' }).click(); }
+    // At rest one bar and no command; the word touched again unfolds them.
+    await expect(inside.locator('.fill')).toHaveCount(1); await expect(inside.locator('.tools')).toHaveCount(0);
+    await press('Volets'); await press('Volets');
     await press('Ouvrir'); await expect.poll(last).toEqual(['cover', 'open_cover', both]);
     await press('Arrêter'); await expect.poll(last).toEqual(['cover', 'stop_cover', both]);
     await press('Fermer'); await expect.poll(last).toEqual(['cover', 'close_cover', both]);
-    await expect(inside.locator('.song')).toContainText('Nuits d’été');
+    await press('Médias'); await expect(inside.locator('.fill')).toContainText('Nuits d’été');
     await press('Pause'); await expect.poll(last).toEqual(['media_player', 'media_pause', { entity_id: 'media_player.salon_sonos' }]);
     // Paused, it keeps the card although the television still plays.
-    await expect(inside.getByRole('button', { name: 'Lecture', exact: true })).toBeVisible(); await expect(inside.locator('.song')).toContainText('Nuits d’été');
+    await expect(inside.getByRole('button', { name: 'Lecture', exact: true })).toBeVisible(); await expect(inside.locator('.fill')).toContainText('Nuits d’été');
+    await press('Spotify'); await press('Radio France'); await expect.poll(last).toEqual(['media_player', 'select_source', { entity_id: 'media_player.salon_sonos', source: 'Radio France' }]);
     await press('Nexus Music');
     const music = nexus(page).getByRole('dialog', { name: 'Nexus Music' });
     await expect(music.locator('.track')).toContainText('Nuits d’été'); await expect(music.locator('.front')).toHaveCount(4); await expect(music.locator('.front').first().locator('.li')).toHaveCount(8);
@@ -373,25 +417,31 @@ for (const [width, height] of [[390, 844], [320, 568]] as const) {
   });
 }
 
-for (const [width, height] of [[390, 844], [320, 568]] as const) {
-  test(`on a phone the rest of the settings is slid up, at ${width} × ${height}`, async ({ page }) => {
+for (const [width, height] of [[390, 844], [320, 568], [1440, 900]] as const) {
+  test(`the bar of a room unfolds into its devices and commands, and folds back, at ${width} × ${height}`, async ({ page }) => {
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
     await page.setViewportSize({ width, height }); await choose(page); await page.goto('/?spatial&v2');
     await expect(viewer(page).locator('[data-room="living"]')).toBeVisible(); await twoLamps(page);
+    // One lamp knows its whites, the other has colours alone.
+    await nexus(page).evaluate(el => { const v = el as unknown as { hass: { states: Record<string, { attributes: object }> } }, st = { ...v.hass.states }; st['light.circuit_1'] = { ...st['light.circuit_1']!, attributes: { ...st['light.circuit_1']!.attributes, supported_color_modes: ['color_temp'], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 5000 } }; st['light.circuit_2'] = { ...st['light.circuit_2']!, attributes: { ...st['light.circuit_2']!.attributes, supported_color_modes: ['rgb'] } }; v.hass = { ...v.hass, states: st }; });
     await viewer(page).locator('.room-marker[data-room="kitchen"] > button').first().evaluate(el => (el as HTMLElement).click());
-    const inside = nexus(page).locator('mp-nexus-room'), sheet = inside.locator('.under'), light = inside.getByRole('slider', { name: 'Lumière de la pièce' });
-    await expect(inside.locator('.fill')).toHaveCount(1); await expect(inside.locator('.peek')).not.toHaveCount(0);
-    const low = (await sheet.boundingBox())!.height; expect(low).toBeLessThan(200);
-    const slide = async (target: typeof light, by: number) => { await page.waitForTimeout(500); const box = (await target.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 6 }); await page.mouse.up(); };
-    // Sliding up over the light opens the sheet and leaves the light alone; too short a slide opens nothing.
-    await slide(light, -24); await expect(inside.locator('.fill')).toHaveCount(1);
-    await slide(light, -110); await expect(inside.getByRole('button', { name: 'Moins de réglages' })).toHaveAttribute('aria-expanded', 'true');
-    expect(await inside.locator('.fill').count()).toBeGreaterThan(1); expect((await sheet.boundingBox())!.height).toBeGreaterThan(low);
-    await slide(inside.getByRole('button', { name: 'Moins de réglages' }), 110); await expect(inside.locator('.fill')).toHaveCount(1);
-    expect(await sent(page)).toEqual([]);
-    // The keyboard has the same way, and another room starts folded.
-    await inside.getByRole('button', { name: 'Plus de réglages' }).press('Enter'); await expect(inside.locator('.peek')).toHaveCount(0);
+    const inside = nexus(page).locator('mp-nexus-room'), last = async () => { const c = (await sent(page)).at(-1); return c && [c.domain, c.service, c.data]; }, press = (name: string) => inside.getByRole('button', { name, exact: true }).click();
+    const word = inside.getByRole('button', { name: 'Lumière', exact: true });
+    await expect(word).toHaveAttribute('aria-expanded', 'false'); await expect(inside.locator('.aims, .tools')).toHaveCount(0);
+    await press('Lumière'); await expect(word).toHaveAttribute('aria-expanded', 'true');
+    await press('Froid'); await expect.poll(async () => (await sent(page)).map(c => c.data)).toEqual([{ entity_id: 'light.circuit_1', color_temp_kelvin: 5000 }, { entity_id: 'light.circuit_2', rgb_color: [214, 232, 255] }]);
+    await inside.locator('.aims').getByRole('button').nth(2).click(); await press('Éteindre'); await expect.poll(last).toEqual(['light', 'turn_off', { entity_id: 'light.circuit_2' }]);
+    // The room keeps its size from word to word, and its commands stay clear of the sphere.
+    const top = async () => Math.round((await inside.locator('.under').boundingBox())!.y), before = await top();
+    await press('Climat'); await press('Chauffer'); await expect.poll(last).toEqual(['climate', 'set_hvac_mode', { entity_id: 'climate.cuisine', hvac_mode: 'heat' }]);
+    await press('Ventilation'); await press('Forte'); await expect.poll(last).toEqual(['climate', 'set_fan_mode', { entity_id: 'climate.cuisine', fan_mode: 'high' }]); await press('Retour');
+    if (width > 360) expect(Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+    const under = (await inside.locator('.under').boundingBox())!, orb = (await nexus(page).locator('.sorb').boundingBox())!; expect(under.y + under.height).toBeLessThanOrEqual(orb.y + 2);
+    await press('Climat'); await expect(inside.locator('.aims, .tools')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.keyboard.press('Escape'); await expect(inside).toHaveCount(0);
+    // Another room starts folded.
+    await press('Climat'); await inside.getByRole('button', { name: /^Pièce suivante/ }).click(); await expect(inside.locator('.tools')).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 }
 
@@ -409,12 +459,6 @@ for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844]
     await page.waitForTimeout(1200);
     const tools = (await nexus(page).locator('.stool').first().boundingBox())!;
     for (const fill of await inside.locator('.fill').all()) { const box = (await fill.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(height > width ? width : tools.x); expect(box.height).toBeGreaterThanOrEqual(44); }
-    if (width > 1000) {
-      // Each fine line ends in the drawing, away from its setting.
-      const wires = inside.locator('.wires g:not([style*="none"])'); expect(await wires.count()).toBeGreaterThan(0);
-      const from = (await light.boundingBox())!, dot = await inside.locator('.wires g[data-to=light] circle').evaluate(el => Number(el.getAttribute('cx')));
-      expect(dot).toBeGreaterThan(from.x + from.width); expect(dot).toBeLessThan(width * .75);
-    }
     // Slid halfway to the left: sent once, on release, the lamps keeping their differences.
     const bar = (await light.boundingBox())!, y = bar.y + bar.height / 2;
     await page.mouse.move(bar.x + bar.width * .8, y); await page.mouse.down(); await page.mouse.move(bar.x + bar.width * .6, y, { steps: 4 }); await page.mouse.move(bar.x + bar.width * .4, y, { steps: 4 });
@@ -424,11 +468,10 @@ for (const [width, height] of [[1900, 913], [1280, 720], [820, 1180], [390, 844]
     const [first, second] = (await sent(page)).map(c => Number(c.data.brightness_pct));
     expect(Math.abs(first! - 40)).toBeLessThanOrEqual(1); expect(Math.abs(second! - 20)).toBeLessThanOrEqual(1);
     // One lamp alone, then a touch puts the room out.
-    if (width < 600) await inside.getByRole('button', { name: 'Plus de réglages' }).click();
-    await inside.getByRole('button', { name: 'Lampe par lampe' }).click();
-    await inside.getByRole('slider', { name: 'Plan de travail' }).press('ArrowRight');
+    await inside.getByRole('button', { name: 'Lumière', exact: true }).click(); await inside.locator('.aims').getByRole('button').nth(2).click();
+    await inside.getByRole('slider').press('ArrowRight');
     await expect.poll(async () => (await sent(page)).at(-1)).toMatchObject({ service: 'turn_on', data: { entity_id: 'light.circuit_2' } });
-    await light.click();
+    await inside.locator('.aims').getByRole('button').first().click(); await expect(light).toBeVisible(); await inside.getByRole('button', { name: 'Éteindre', exact: true }).click();
     await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ domain: 'light', service: 'turn_off', data: { entity_id: ['light.circuit_1', 'light.circuit_2'] } });
     await nexus(page).locator('.stools').getByRole('button', { name: 'Toute la maison' }).click();
     await expect(inside).toHaveCount(0); await expect(nexus(page).locator('.sbar')).toBeVisible();

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.97.0 — Une seule barre dans la pièce
+
+- **La vue d’une pièce est allégée.** Le nom de la pièce, quatre mots (Lumière, Volets, Climat, Médias) et une seule barre. Seuls les mots utiles à la pièce apparaissent.
+- **La barre se déplie.** On touche le mot choisi une deuxième fois : les appareils et les commandes apparaissent autour de la barre. Encore une fois, et tout se replie.
+- **Lampe par lampe.** Toutes ensemble ou une seule, éteindre, et trois blancs (Chaud, Neutre, Froid) pour les lampes qui le permettent.
+- **Volet par volet.** Ouvrir, arrêter, fermer, tous ou un seul.
+- **Climat.** La température demandée, les modes de l’appareil (chauffer, rafraîchir, auto, arrêter) et la vitesse de ventilation.
+- **Médias.** Le volume, précédent, pause, suivant, le choix de la source et Nexus Music. Pour une télévision, la télécommande s’ouvre par-dessus la pièce et la rend en se fermant.
+- **En option : régler en touchant la pièce.** Chaque lampe, volet, télévision ou climatisation porte un petit repère sur le dessin ; on le touche et la barre s’en occupe. Désactivé par défaut. Dans le Studio, page Apparence, Maison 3D, ou dans Plus, Personnaliser.
+- **La sphère reste visible** dans les pièces, et s’utilise comme sur l’accueil.
+- **On change de pièce** avec les flèches, ou en glissant le doigt sur son nom, même en partant d’une flèche.
+- **Ce qui quitte la pièce.** Les deux colonnes et leurs fils, la grande pochette du morceau, l’humidité et la ligne « Quelqu’un est ici ». Le bouton « Tous les équipements » donne toujours la liste complète.
+- **Claude peut proposer l’option.** Il faut installer la nouvelle extension pour cela.
+- **Validation.** Chaque commande essayée avec de vrais appuis en 390 × 844, 320 × 568, 844 × 390, 820 × 1180 et 1024 × 768, et à la souris en 1440 × 900 et 3440 × 1440, sur une maison de démonstration.
+
 ## 0.96.0 — Quatre façons d’apparaître
 
 - **Plus de galaxie.** Il ne reste que l’effet : des points de lumière qui se rassemblent pour former la maison, à l’ouverture de Nexus et en allant vers l’écran de repos.

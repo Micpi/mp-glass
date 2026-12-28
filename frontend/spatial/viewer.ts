@@ -1180,7 +1180,11 @@ export class MPSpatialViewer extends LitElement {
   /** The page's own buttons, when the plan stands alone on it. */
   recentre(){this.topView=false;this.recenter();}
   /** Where the settings of a room act on the stage, in pixels. */
-  spots(room:string){return this.scene?.spots(room);}
+  spots(room:string){
+    const at=this.scene?.spots(room);if(!at)return undefined;
+    for(const floor of this.shownFloors)for(const r of floor.rooms)if(r.id===room)for(const item of r.media??[]){const p=item.entityId&&this.scene?.mediaAt(this.mediaKey(floor,r,item.id));if(p)at.things[item.entityId!]=p;}
+    return at;
+  }
   /** Where each room stands in the window, by floor and room; on one floor just above its name, so that both can be read. */
   anchors(){
     const out=new Map<string,{x:number;y:number}>(),box=this.renderRoot.querySelector('.canvas')?.getBoundingClientRect(),at=box&&this.scene?.anchors();if(!box||!at)return out;

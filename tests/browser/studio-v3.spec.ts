@@ -118,6 +118,7 @@ test('the 3D house, the night photo and a hidden device are set here and saved w
   await studio.getByRole('group', { name: 'Apparition de la maison' }).getByRole('button', { name: 'Levée' }).click();
   await studio.getByRole('button', { name: 'Néon' }).click();
   await studio.getByLabel('Intensité des halos').fill('140');
+  await expect(studio.getByLabel('Régler en touchant la pièce')).not.toBeChecked(); await studio.getByLabel('Régler en touchant la pièce').check();
   await studio.getByLabel('Buanderie').uncheck();
   await studio.getByRole('button', { name: 'À droite', exact: true }).click();
   await studio.locator('.subs').getByRole('button', { name: 'Photo' }).click();
@@ -130,7 +131,7 @@ test('the 3D house, the night photo and a hidden device are set here and saved w
   await studio.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(studio.locator('.save-note')).toBeVisible();
   const saved = await page.evaluate(() => window.studioTest.saved.at(-1)!);
-  expect(saved.appearance).toMatchObject({ planStyle: 'hologram', houseArrival: 'rise', planGlow: 1.4, hiddenLayers: ['laundry'], planNorth: 90, nightWallpaper: 'ocean' });
+  expect(saved.appearance).toMatchObject({ planStyle: 'hologram', houseArrival: 'rise', roomTouch: true, planGlow: 1.4, hiddenLayers: ['laundry'], planNorth: 90, nightWallpaper: 'ocean' });
   expect(Object.keys(saved.appearance.planColors!).length).toBeGreaterThan(3);
   expect(saved.overrides[key!]).toMatchObject({ hidden: true });
 });

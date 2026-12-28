@@ -61,6 +61,8 @@ export interface AppearanceConfig {
   houseDrawing?: boolean;
   /** How the points of the hologram come together, on opening and on the way to rest; unset is 'stars'. */
   houseArrival?: 'stars' | 'rise' | 'sweep' | 'mist';
+  /** Inside a room of the hologram, its lamps, covers, players and thermostats answer to touch where they stand; only when true. */
+  roomTouch?: boolean;
   /** Where north is on the plan seen from above, in degrees clockwise from its top: the sun then shines through the right windows. */
   planNorth?: number;
   /** How bright the halos of the plan shine: 1 as designed. */

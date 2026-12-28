@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.101.0 — Les mots du bas règlent la maison
+
+- **Un mot, un réglage.** Toucher Lumières, Climat, Volets ou Musique en bas de l’écran montre toujours cette ambiance sur la maison, et ouvre maintenant son réglage dans la sphère : on touche une pièce pour ne régler qu’elle, ou l’on règle tout l’étage affiché ou toute la maison.
+- **Les mots restent en vue** pendant le réglage : on passe des lumières aux volets d’un seul geste. Toucher le même mot, la flèche de retour ou la sphère referme le réglage, et la maison garde l’ambiance choisie.
+- **Les mêmes mots partout.** « Ouvrants » devient « Volets » et « Médias » devient « Musique » en bas de l’écran, comme dans la sphère, dès que la maison a des volets ou de la musique à régler. Sinon, l’ancien mot reste et ne fait que montrer.
+- **Rien d’autre ne change.** La sphère garde tous ses réglages, les scènes et la voix ; l’historique et les boutons de droite restent à leur place. Pendant l’historique et les prévisions, les mots ne font que changer l’ambiance.
+- **Validation.** Essayé au doigt simulé et à la souris de 320 × 568 à 3440 × 1440, sur une maison de démonstration à trois étages.
+
 ## 0.100.0 — Le vrai soleil, les prévisions, et quatre gestes de plus
 
 - **La course du soleil.** Le soleil suit maintenant un grand arc au-dessus de la maison, de son lever à son coucher réels, plus haut en été qu’en hiver. La photo est éclairée depuis l’endroit où il se trouve. La nuit, la lune prend sa place, avec sa vraie forme du jour et ses propres heures. Quand elle n’est pas levée, le ciel reste vide.

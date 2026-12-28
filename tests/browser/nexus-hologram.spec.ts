@@ -387,11 +387,13 @@ for (const [width, height] of [[390, 844], [320, 568]] as const) {
     await expect(viewer(page).locator('[data-room="living"]')).toBeVisible();
     const bar = nexus(page).locator('.sbar'), button = (name: string) => bar.getByRole('button', { name, exact: true }), past = button('Revoir les dernières 24 h'), rest = () => page.waitForTimeout(900);
     // Media stands on the ring, no longer in the menu; the history waits behind the edge.
-    await rest(); await expect(past).toHaveCSS('opacity', '0'); await button('Médias').click(); await expect(button('Médias')).toHaveAttribute('aria-pressed', 'true');
+    await rest(); await expect(past).toHaveCSS('opacity', '0'); await button('Musique').click(); await expect(button('Musique')).toHaveAttribute('aria-pressed', 'true'); await expect(nexus(page).locator('mp-nexus-compass')).toHaveCount(1);
     const box = (await bar.boundingBox())!, y = box.y + box.height - 30;
     const slide = async (from: number, by: number) => { await page.mouse.move(from, y); await page.mouse.down(); await page.mouse.move(from + by, y, { steps: 8 }); await page.waitForTimeout(120); await page.mouse.up(); await rest(); };
     // Slid from a button, it turns by one step and chooses nothing.
-    await slide(width * .75, -50); await expect(past).toHaveCSS('opacity', '1'); await expect(button('Lumières')).toHaveCSS('opacity', '0'); await expect(button('Médias')).toHaveAttribute('aria-pressed', 'true');
+    await slide(width * .75, -50); await expect(past).toHaveCSS('opacity', '1'); await expect(button('Lumières')).toHaveCSS('opacity', '0'); await expect(button('Musique')).toHaveAttribute('aria-pressed', 'true');
+    // The word again puts its setting away.
+    await button('Musique').click(); await expect(nexus(page).locator('mp-nexus-compass')).toHaveCount(0);
     // Slid from the sphere, it turns back without opening the scenes, which a touch still opens.
     await slide(width / 2, 60); await expect(past).toHaveCSS('opacity', '0'); await expect(nexus(page).locator('.sscenes')).toHaveCount(0);
     await button('Nexus : parler ou régler la maison').click(); await expect(nexus(page).locator('.sscenes')).toHaveCount(1); await page.keyboard.press('Escape'); await expect(nexus(page).locator('.sscenes')).toHaveCount(0);

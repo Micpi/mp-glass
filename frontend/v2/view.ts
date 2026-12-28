@@ -222,6 +222,8 @@ const WEATHER: Record<string, 'Ensoleillé'|'Nuit claire'|'Nuageux'|'Éclaircies
 const weatherName = (state: string) => { const key = WEATHER[state]; return key ? tr(key) : state; };
 /** The weather drawn from the icons at hand: rain, snow, a clear night, else the sun. */
 const weatherIcon = (state: string): MPIconName => ['rainy', 'pouring', 'lightning-rainy', 'hail'].includes(state) ? 'drop' : ['snowy', 'snowy-rainy'].includes(state) ? 'snow' : state === 'clear-night' ? 'moon' : state === 'windy' || state === 'windy-variant' ? 'fan' : 'sun';
+/** What a word of the bar sets. */
+const BAR_KINDS: Partial<Record<PlanMode, ReachKind>> = { lights: 'light', climate: 'heat', openings: 'cover', media: 'sound' };
 const TABS: Record<Tab, { label: 'Accueil'|'Lumières'|'Pièces'|'Multimédia'|'Plus'|'Climat'|'Ouvrants'|'Sécurité'; icon: MPIconName }> = {
   climate: { label: 'Climat', icon: 'thermo' }, covers: { label: 'Ouvrants', icon: 'shutter' }, security: { label: 'Sécurité', icon: 'shield' },
   home: { label: 'Accueil', icon: 'home' }, lights: { label: 'Lumières', icon: 'bulb' }, rooms: { label: 'Pièces', icon: 'rooms' },
@@ -4318,6 +4320,16 @@ export class MPNexusView extends LitElement {
     this.reply = undefined; this.threadOpen = false; this.nowOpen = false; if (this.stageMenu !== 'scenes') this.openStage('scenes');
     await this.updateComplete; await this.compass?.openOn(kind, keys); this.requestUpdate();
   }
+  // ——— The words of the bar: the house shows it, the sphere sets it ———
+  /** The menu came from a word of the bar, which stays in sight under it. */
+  private barred = false;
+  private setsFrom(mode: PlanMode, rooms: SpatialRoom[]) { const kind = BAR_KINDS[mode]; return kind && !(kind === 'sound' && this.mediaReadOnlyGuest) && devicesOf(kind, rooms, this.hass?.states ?? {}).length ? kind : undefined; }
+  private barWord(mode: PlanMode) {
+    const { floors, floor } = this.standing, kind = this.replay || this.fore ? undefined : this.setsFrom(mode, floors.filter(f => !floor || f.id === floor).flatMap(f => f.rooms)), again = this.barred && this.stageMenu === 'scenes' && this.looked?.kind === kind;
+    this.chooseLayer(mode); this.stageMenu = ''; this.scenic = false; this.poured = undefined; this.peeked = ''; this.barred = false;
+    if (kind && !again) { void this.openOn(kind, []); this.barred = true; }
+    this.requestUpdate();
+  }
   private touchSaid(part: 'lit' | 'warm' | 'cool') {
     if (this.saying(part)) { this.openStage('scenes'); this.said = ''; return; }
     this.said = part; const plan = this.stagePlan, wide = !!plan?.level && (this.plan?.floors.length ?? 0) > 1, open = () => void this.openOn(part === 'lit' ? 'light' : 'heat', this.saidRooms(part).map(r => r.key));
@@ -4381,7 +4393,7 @@ export class MPNexusView extends LitElement {
   };
   private lessonFree = () => this.houseFree && this.stageMenu !== 'menu' && !this.holder?.open && !!this.stagePlan?.anchors(0).size;
   private openStage(which: '' | 'menu' | 'scenes') {
-    if (this.fore) this.closeForecast(); this.threadOpen = false;
+    if (this.fore) this.closeForecast(); this.threadOpen = false; this.barred = false;
     this.stageMenu = this.stageMenu === which ? '' : which; this.peeked = ''; this.poured = undefined; this.scenic = false; this.looked = undefined; this.endDial(); this.reply = undefined;
     if (this.stageMenu === 'scenes') { this.compassSeen++; try { localStorage.setItem('mp-nexus.compass-seen', String(this.compassSeen)); } catch { /* For this page only. */ } void this.readScenes(); }
     this.requestUpdate();
@@ -4406,7 +4418,7 @@ export class MPNexusView extends LitElement {
   private startSlide() {
     if (this.stageVoiced || !this.online || !this.hass || !this.reaches || typeof this.replay === 'object') return false;
     if (this.stageMenu !== 'scenes') this.openStage('scenes');
-    this.slidTo = undefined; const open = this.compass; if (open) open.slideFrom();
+    this.slidTo = undefined; const open = this.compass; if (open) { open.slideFrom(); if (!open.measuring) this.barred = false; }
     else void this.updateComplete.then(async () => { const compass = this.compass; if (!compass) return; compass.slideFrom(); await compass.updateComplete; if (this.slidTo) compass.slide(this.slidTo.x, this.slidTo.y); });
     return true;
   }
@@ -4652,7 +4664,8 @@ export class MPNexusView extends LitElement {
     const offered = this.layers.length ? this.layers : ['lights' as PlanMode], main = offered.filter(m => ['lights', 'climate', 'openings'].includes(m)), more = offered.filter(m => !main.includes(m));
     // The signs stand on the front of a ring drawn around the sphere: the further from it, the higher.
     const step = phone ? 72 : 104, first = phone ? 81 : 126, curve = phone ? 6e-4 : 1.9e-4, seat = (i: number) => `--rise:${Math.round(((first + i * step) ** 2) * curve)}px`;
-    const mode = (m: PlanMode, at = 0) => html`<button class="smode" style=${seat(at)} aria-pressed=${m === this.shownLayer && !replay} @click=${() => { this.chooseLayer(m); close(); }}>${mpIcon(PLAN_LAYERS[m].icon, 24)}<span>${m === 'media' ? tr('Médias') : tr(PLAN_LAYERS[m].label)}</span></button>`;
+    const all = this.placed.map(p => p.room), sets = (m: PlanMode) => this.setsFrom(m, all);
+    const mode = (m: PlanMode, at = 0) => html`<button class="smode" style=${seat(at)} aria-pressed=${m === this.shownLayer && !replay} aria-expanded=${sets(m) && !replay && !fore ? !!fan && this.barred && this.looked?.kind === BAR_KINDS[m] : nothing} @click=${() => this.barWord(m)}>${mpIcon(m === 'openings' && sets(m) ? 'shutter' : m === 'media' && sets(m) ? 'music' : PLAN_LAYERS[m].icon, 24)}<span>${m === 'media' ? tr(sets(m) ? 'Musique' : 'Médias') : m === 'openings' && sets(m) ? tr('Volets') : tr(PLAN_LAYERS[m].label)}</span></button>`;
     const [left, right] = [main.slice(0, 2), main.slice(2)], beside = this.layout === 'desk' ? more : [], trouble = this.replay === 'error' ? tr('Historique indisponible.') : this.replay === 'too-many' ? tr('Trop d’équipements sur ce plan pour revoir son historique.') : this.replay === 'loading' ? tr('Chargement…') : '';
     const history = html`<button class="smode" style=${seat(right.length + beside.length)} aria-pressed=${!!replay} aria-label=${replay ? tr('Retour au direct') : tr('Revoir les dernières 24 h')} ?disabled=${this.replay === 'loading'} @click=${() => { close(); if (this.replay && this.replay !== 'error' && this.replay !== 'too-many') this.stopReplay(); else { this.room = ''; this.sub = undefined; void this.startReplay(); } }}>${mpIcon('clock', 24)}<span>${tr('Historique')}</span></button>`;
     const reach = phone ? 190 : Math.max(first + (right.length + beside.length) * step, first + left.length * step) + 60, y = (x: number) => -(x * x * curve), ticks = Array.from({ length: Math.floor(reach / 12) * 2 + 1 }, (_, i) => (i - Math.floor(reach / 12)) * 12).map(x => `M${x} ${(y(x) + 3).toFixed(1)}v${x % 60 ? 4 : 8}`).join('');
@@ -4665,7 +4678,7 @@ export class MPNexusView extends LitElement {
     const insider = () => this.renderRoot.querySelector<MPNexusRoom>('mp-nexus-room');
     const flat = phone && this.clientWidth > this.clientHeight, reachX = Math.round(flat ? Math.min(300, this.clientWidth * .35) : phone ? Math.min(150, this.clientWidth / 2 - 48) : Math.min(Math.max(370, this.clientWidth * .15), this.clientWidth * .3)), rise = Math.round(flat ? this.clientHeight * .4 : phone ? Math.min(205, this.clientHeight * .3) : Math.min(Math.max(240, this.clientHeight * .24), this.clientHeight * .3));
     const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
-    return html`<main class="shome" data-sphere=${aside ?? nothing} ?data-aim=${!!fan && !!this.looked?.aim} ?data-scenic=${this.scenic} ?data-peek=${!!this.peeked || !!this.poured?.length} ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} ?data-forecast=${!!fore} data-inside=${inside ? this.roomPlace : nothing}>
+    return html`<main class="shome" data-sphere=${aside ?? nothing} ?data-aim=${!!fan && !!this.looked?.aim} ?data-scenic=${this.scenic} ?data-bar=${!!fan && this.barred} ?data-peek=${!!this.peeked || !!this.poured?.length} ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} ?data-forecast=${!!fore} data-inside=${inside ? this.roomPlace : nothing}>
       <div class="plan3d hero stage-plan" ?inert=${!!replay || !!fore} @pointerdown=${{ handleEvent: this.flickRoom, capture: true }} @pointerup=${{ handleEvent: this.flickRoom, capture: true }} @pointercancel=${{ handleEvent: this.flickRoom, capture: true }} @plan-drawn=${() => { insider()?.follow(); this.turned(); }}>${this.resting ? this.dreamer('stage', weather) : this.viewer({ key: 'stage', hass, peek: this.peekHass, aside: inside ? undefined : aside === 'dial' || aside === 'reply' || this.peeked ? 'shown' : aside, birth: this.birth, stage: kept, course: sky?.body ? html`<mp-nexus-course slot="sky" .arch=${sky.arch} .body=${sky.body} .clear=${this.appearance.photoWeather === false ? 1 : 1 - Math.min(1, skyAir(weather).cover * .9)} .still=${still} .held=${!!fore || !!replay || asked !== undefined}></mp-nexus-course>` : nothing, sun: this.planSun(at.getTime(), weather), air: this.appearance.planStyle === 'hologram' && this.appearance.photoWeather !== false ? skyAir(weather) : undefined })}</div>
       ${this.shownLayer === 'media' && !replay && !inside && !side && !aside && !this.stageMenu && !this.resting && !this.saving && !this.full && !this.overlay && !this.nowOpen && !this.sub && !this.musicFor && !this.detail && !this.scenesOpen ? html`<mp-nexus-carry .rooms=${this.carryRooms} .states=${this.hass?.states ?? {}} .platform=${this.playerSystem} .art=${this.artOf} .artwork=${this.artwork} .spots=${() => plan()?.anchors() ?? new Map()} ?still=${still} ?locked=${this.mediaReadOnlyGuest} @carrying=${(e: CustomEvent<boolean>) => { const viewer = plan(); if (viewer) viewer.carrying = e.detail; }} @carry=${this.carryMusic} @open=${(e: CustomEvent<CarryRoom | undefined>) => { if (e.detail) this.room = e.detail.id; }}></mp-nexus-carry>` : nothing}
       ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} .still=${still} .touch=${this.appearance.roomTouch === true} .who=${this.whoIn(placed.room, plan())}
@@ -4697,7 +4710,7 @@ export class MPNexusView extends LitElement {
       ${voiced ? html`<div class="sveil" @click=${this.closeOverlay}></div>${this.stageVoice()}` : nothing}
       ${fan ? html`<div class="sscenes" role="group" aria-label=${tr('Autour de la sphère')}>
         <mp-nexus-compass .states=${this.hass?.states ?? {}} .standing=${this.standing} .scenes=${this.appearance.showScenes === false ? undefined : fan} .peeking=${this.peeked} .label=${(id: string, room?: string) => this.name(id, room)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)}
-          .wide=${this.clientWidth} .high=${this.clientHeight} .phone=${phone} .still=${still} .muted=${this.mediaReadOnlyGuest} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .hint=${this.compassSeen <= 3 ? tr('Touchez, ou glissez depuis la sphère') : ''} .anchors=${() => plan()?.anchors(0) ?? new Map()} .pass=${this.musicPass} .head=${this.headRoom} @compass-close=${close} @compass-done=${this.compassDone} @compass-music=${this.compassMusic} @compass-look=${(e: CustomEvent<CompassLook>) => { this.looked = e.detail; this.requestUpdate(); }} @fan-run=${this.runScene}
+          .wide=${this.clientWidth} .high=${this.clientHeight} .phone=${phone} .still=${still} .muted=${this.mediaReadOnlyGuest} .solo=${this.barred} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .hint=${this.compassSeen <= 3 ? tr('Touchez, ou glissez depuis la sphère') : ''} .anchors=${() => plan()?.anchors(0) ?? new Map()} .pass=${this.musicPass} .head=${this.headRoom} @compass-close=${close} @compass-done=${this.compassDone} @compass-music=${this.compassMusic} @compass-look=${(e: CustomEvent<CompassLook>) => { this.looked = e.detail; this.requestUpdate(); }} @fan-run=${this.runScene}
           @compass-scenes=${(e: CustomEvent<boolean>) => { if (this.scenic !== e.detail) { this.scenic = e.detail; this.requestUpdate(); } }} @compass-foresee=${(e: CustomEvent<SceneTarget[] | undefined>) => { this.poured = e.detail; this.requestUpdate(); }} @compass-glow=${(e: CustomEvent<{ ids: string[]; rgb: string }>) => plan()?.playScene(e.detail.ids, `rgb(${e.detail.rgb})`)}></mp-nexus-compass>
         ${!this.scenic ? nothing : fan.items.length ? html`<mp-nexus-fan .items=${fan.items} .chosen=${fan.chosen} .tag=${phone && this.clientHeight < 620 ? '' : fan.tag} .peeking=${this.peeked} .reach=${reachX} .rise=${rise} .phone=${phone} .still=${still} @fan-run=${this.runScene} @fan-void=${close} @fan-peek=${this.peekScene}></mp-nexus-fan><p class="tip" role="status">${this.peeked ? this.foresight(this.peeked) ? tr('Aperçu : rien n’est encore commandé') : tr('Les pièces concernées') : tr('Restez appuyé sur une scène pour la voir')}</p>` : html`<button class="first" @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sparkle', 24)}${tr('Créer une scène')}</button>`}
         <button class="talk" aria-label=${tr('Parler à Nexus')} @click=${() => { close(); this.openVoice(); }}>${mpIcon('mic', 20)}<span>${tr('Parler')}</span></button>${this.scenic ? html`<button class="set" aria-label=${tr('Gérer les scènes')} @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sliders', 20)}<span>${tr('Régler')}</span></button>` : html`<button class="set" aria-label=${tr('Rechercher')} @click=${() => { close(); this.openOverlay('search'); }}>${mpIcon('search', 20)}<span>${tr('Écrire')}</span></button>`}</div>` : nothing}

@@ -54,7 +54,7 @@ export const nexusStyles = css`
   /* While the sphere is at work the house steps back and the other signs leave it the place. */
   .stage-plan{transition:transform .55s cubic-bezier(.2,.8,.25,1),opacity .4s;transform-origin:50% 40%}
   .shome:is([data-sphere=scenes],[data-sphere=voice]) .stage-plan{opacity:.55;pointer-events:none}.shome[data-sphere=scenes] .stage-plan{transform:translateY(-6%) scale(.82)}.shome[data-sphere=scenes]:not([data-scenic]) .stage-plan{opacity:.85}.shome[data-sphere=scenes][data-peek] .stage-plan{opacity:1;transform:translateY(-10%) scale(.78)}
-  .shome[data-sphere] :is(.smode,.sring){opacity:0!important;pointer-events:none!important}.smode,.sring{transition:opacity .3s}.shome[data-sphere] mp-nexus-arc{--way:0;pointer-events:none}
+  .shome[data-sphere]:not([data-bar]) :is(.smode,.sring){opacity:0!important;pointer-events:none!important}.smode,.sring{transition:opacity .3s}.shome[data-sphere]:not([data-bar]) mp-nexus-arc{--way:0;pointer-events:none}
   .shome[data-sphere=scenes] .smenu{display:none}mp-nexus-room{transition:opacity .3s,visibility .3s}.shome[data-sphere] mp-nexus-room{opacity:0;visibility:hidden}
   .shalo,.sdial{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible;fill:none;pointer-events:none;z-index:0}
   .shalo .echo{stroke:#8fe3f5;stroke-width:1.4;opacity:calc(.6 - var(--i)*.17);transform:scale(calc(1 + var(--lvl)*.12*(1 + var(--i))));transition:transform .12s}
@@ -101,6 +101,7 @@ export const nexusStyles = css`
   .ssun{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border:0;padding:0;background:none;border-radius:50%;z-index:2;cursor:pointer;touch-action:none}.ssun[data-held]{cursor:grab;z-index:4}.ssun[data-held]::after{content:"";position:absolute;inset:7px;border-radius:50%;border:1.5px solid #fff9;}.ssun[data-held]:active{cursor:grabbing}
   @media(min-height:1001px){:host([layout=portrait]) .sside:has(.thread)>.panel{max-height:350px}}
   .shome[data-forecast] :is(.sbar,.swaves){visibility:hidden}.shome[data-forecast] .shead small{font-size:17px}@media(max-height:480px){.shome[data-forecast] .spulse small{display:block}.shome[data-forecast] .stools{visibility:hidden}.shome[data-forecast] .shead{max-width:230px}}.sfore{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;max-width:1240px;margin:0 auto;padding:8px 10px 6px 14px}.sfore .fx{width:44px;height:48px;display:grid;place-items:center;border:0;background:none;color:#dbe7f2;cursor:pointer;border-radius:12px}:host([layout=phone]) .sfore{gap:0;padding:6px 4px 4px 8px}
+  .shome[data-bar] .sscenes>button{display:none}.shome[data-bar] .sbar{z-index:6}
   @media(max-height:619px){.shome:not([data-peek]) .sscenes .tip{display:none}.shome[data-sphere=scenes]:not([data-scenic]) .stage-plan{opacity:.45}}
   mp-nexus-daylight.backdrop{background:none}
   mp-nexus-sky{z-index:-1}.full mp-nexus-sky{z-index:0}

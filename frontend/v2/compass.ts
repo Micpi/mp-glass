@@ -50,7 +50,7 @@ const MODES: Record<string, MessageKey> = { heat: 'Chauffer', heat_cool: 'Auto',
  * lamps, or carried one to another. The host sits at the centre of the sphere.
  */
 export class MPNexusCompass extends LitElement {
-  static properties = { states: { attribute: false }, standing: { attribute: false }, scenes: { attribute: false }, peeking: {}, label: { attribute: false }, send: { attribute: false }, wide: { type: Number }, high: { type: Number }, phone: { type: Boolean }, still: { type: Boolean }, muted: { type: Boolean }, unit: {}, hint: {}, anchors: { attribute: false }, pass: { attribute: false }, head: { type: Number }, kind: { state: true }, trail: { state: true }, over: { state: true }, dose: { state: true }, draft: { state: true }, sliding: { state: true }, picked: { state: true }, note: { state: true }, lesson: { state: true } };
+  static properties = { states: { attribute: false }, standing: { attribute: false }, scenes: { attribute: false }, peeking: {}, label: { attribute: false }, send: { attribute: false }, wide: { type: Number }, high: { type: Number }, phone: { type: Boolean }, still: { type: Boolean }, muted: { type: Boolean }, solo: { type: Boolean }, unit: {}, hint: {}, anchors: { attribute: false }, pass: { attribute: false }, head: { type: Number }, kind: { state: true }, trail: { state: true }, over: { state: true }, dose: { state: true }, draft: { state: true }, sliding: { state: true }, picked: { state: true }, note: { state: true }, lesson: { state: true } };
   static styles = css`
     :host{position:absolute;left:0;top:0;width:0;height:0;color:#f7fbff;font-size:16px;font-variant-numeric:lining-nums;text-shadow:0 1px 9px rgba(0,8,18,.95),0 0 3px rgba(0,8,18,.85)}
     button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-shadow:inherit;-webkit-tap-highlight-color:transparent}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--accent,#70b9ff);outline-offset:2px;border-radius:10px}
@@ -103,6 +103,8 @@ export class MPNexusCompass extends LitElement {
   head = 0;
   /** What the gesture being shown is called. */
   lesson = '';
+  /** Opened from a word of the bar: going back leaves, the other words are down there. */
+  solo = false;
   private kind: ReachKind | typeof SCENES | '' = '';
   /** The places opened one after the other; the last one is on the arc. `key`: the place set by the bar. */
   private trail: { list: Reach[]; key: string }[] = [];
@@ -223,7 +225,7 @@ export class MPNexusCompass extends LitElement {
   back() {
     this.draft = undefined; this.picked = [];
     if (this.trail.length > 1) { this.trail = this.trail.slice(0, -1); return true; }
-    if (!this.kind || this.words.length < 2) return false;
+    if (!this.kind || this.solo || this.words.length < 2) return false;
     this.kind = ''; this.trail = []; return true;
   }
   private pick = (e: CustomEvent<string>) => { e.stopPropagation(); this.choose(e.detail, !!(e.currentTarget as MPNexusFan).renderRoot.querySelector(':focus-visible')); };
@@ -422,7 +424,7 @@ export class MPNexusCompass extends LitElement {
     const player = (service: string, feature: 'previous_track' | 'next_track') => { const on = ids.filter(id => mediaPlaying(this.states[id]) && canMedia(this.states[id], feature)); return on.length ? [{ domain: 'media_player', service, data: { entity_id: on.length === 1 ? on[0] : on } }] : []; };
     const heat = (by: number) => { const to = Math.max(d.min, Math.min(d.max, (this.draft?.key === reach.key ? this.draft.value : d.value) + by * d.step)); return d.known ? () => this.pour(reach, Number(to.toFixed(2))) : []; };
     const stop = coverOrders('stop_cover', ids, this.states);
-    return html`<div class="tools" role="group" aria-label=${tr('Commandes')}>${this.words.length > 1 || this.trail.length > 1 ? tool(tr('Retour'), 'back', () => { this.back(); }, true) : nothing}${this.aiming && !this.petals && this.size.low && (this.picked.length || this.trail[0]?.key !== this.list[0]?.key) ? tool(this.list[0]!.name, 'home', () => this.choose(this.list[0]!.key), true) : nothing}
+    return html`<div class="tools" role="group" aria-label=${tr('Commandes')}>${this.solo || this.words.length > 1 || this.trail.length > 1 ? tool(tr('Retour'), 'back', () => { if (!this.back()) this.tell('compass-close'); }, true) : nothing}${this.aiming && !this.petals && this.size.low && (this.picked.length || this.trail[0]?.key !== this.list[0]?.key) ? tool(this.list[0]!.name, 'home', () => this.choose(this.list[0]!.key), true) : nothing}
       ${kind === 'light' ? html`${tool(d.on ? tr('Éteindre') : tr('Allumer'), 'power', flipOrders(kind, ids, this.states))}${ids.some(id => whiteBy(this.states[id])) ? this.whites(ids) : d.known ? html`${this.wide < 360 && this.touched.size ? nothing : tool(tr('Tamiser'), 'moon', () => this.pour(reach, 25))}${tight ? nothing : tool(tr('Plein feu'), 'sun', () => this.pour(reach, 100))}` : nothing}`
       : kind === 'cover' ? html`${tool(tr('Ouvrir'), 'up', coverOrders('open_cover', ids, this.states), tight)}${stop.length ? tool(tr('Arrêter'), 'stop', stop, tight) : nothing}${tool(tr('Fermer#cover'), 'down', coverOrders('close_cover', ids, this.states), tight)}`
       : kind === 'sound' ? html`${tool(tr('Précédent'), 'previous', player('media_previous_track', 'previous_track'), true)}${tool(tr(d.on ? 'Pause' : 'Lecture'), d.on ? 'pause' : 'play', flipOrders(kind, ids, this.states), true)}${tool(tr('Suivant'), 'next', player('media_next_track', 'next_track'), true)}`

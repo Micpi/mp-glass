@@ -44,6 +44,10 @@ test('on a wide screen every floor says its state beside its stop, and the ambia
   await expect(stops(page).nth(1)).toContainText('2 lumières allumées'); await expect(stops(page).nth(3)).toContainText('1 lumière allumée');
   const nexus = page.locator('mp-nexus-view-v2').first();
   await nexus.locator('.smode', { hasText: 'Climat' }).click();
+  // The word also opens its setting; touched again, it leaves the house as it shows it.
+  await expect(nexus.locator('mp-nexus-compass .said')).toContainText('Climat');
+  await nexus.locator('.smode', { hasText: 'Climat' }).click();
+  await expect(nexus.locator('mp-nexus-compass')).toHaveCount(0);
   await expect(stops(page).nth(1)).toContainText('19,2–22,6');
   const at = await middle(page, 3); await page.mouse.click(at.x, at.y);
   await expect(shown(page)).toHaveText('Sous-sol');

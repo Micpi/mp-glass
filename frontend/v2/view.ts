@@ -33,6 +33,7 @@ import { nexusStyles } from './styles';
 import { nexusHarmony } from './harmony';
 import './scene-editor';
 import { listScenes, newSceneId, saveScene, sceneIcon, type SceneIcon, type SceneTarget } from './scenes';
+import { answerHabit, enableHabits, forgetHabits, habitName, habitScene, habitSentence, habitWhen, loadHabits, saveHabitRoutine, type HabitsView } from './habits';
 import { BAR_ITEMS, BAR_MAX, SHORTCUT_MAX, barItems, lampColor, lightLevel, minutesOn, moveTo, ordered, playingGroups, readDaily, sceneSuggestions, suggestionScene, toggleBar, toggleShortcut, writeDaily, type BarItem, type DailyPrefs, type PlayingGroup, type SceneSuggestion, type SuggestionKey } from './daily';
 import { listenTone, ringSound, unlockSound } from './sound';
 import { TabletVolume } from './tablet-volume';
@@ -468,6 +469,13 @@ export class MPNexusView extends LitElement {
   private logbookAsked = false;
   private replay?: { from: number; until: number; at: number; rows: ReplayRows; day: Day } | 'loading' | 'error' | 'too-many';
   private replayRequest = 0;
+  /** What Nexus noticed by itself, for an administrator; absent when Home Assistant does not say. */
+  private habits?: HabitsView;
+  private habitsAsked = 0;
+  private habitBusy = false;
+  private habitNote = '';
+  private habitNoteTimer = 0;
+  private habitsErase = false;
   private ignoredSuggestions: string[] = (() => { try { const value: unknown = JSON.parse(localStorage.getItem('mp-nexus.suggestions.dismissed') ?? '[]'); return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(-100) : []; } catch { return []; } })();
   private backupState?: { ok: boolean; text: string };
   private lastExport = (() => { try { return Number(localStorage.getItem(EXPORT_KEY)) || 0; } catch { return 0; } })();
@@ -1343,6 +1351,7 @@ export class MPNexusView extends LitElement {
   }
   /** Enter a screen's preferred room once. A manual return to the house survives state updates. */
   protected willUpdate() {
+    this.readHabits();
     // The remote laid over a room goes with it.
     if (this.remoteFor && this.room !== this.remoteRoom) this.remoteFor = '';
     this.watchProfiles();
@@ -1435,7 +1444,7 @@ export class MPNexusView extends LitElement {
         ${immersion ? html`${this.houseButtons()}${this.roomStrip()}` : nothing}
         ${this.appearance.showStats === false ? nothing : this.stats()}${immersion ? nothing : this.houseButtons()}
         ${style === 'original' ? this.shortcutsRow() : nothing}
-        ${this.comfortSuggestion()}
+        ${this.suggestion()}
         ${this.plan ? html`<div class="plan3d hero">${this.viewer({ key: immersion && !placed ? 'house' : 'home', expandable: true })}</div>${this.layerButtons()}` : this.noPlan()}
         ${style === 'maison' && (phone || this.layout === 'portrait') ? this.favoritesRow() : nothing}
         ${phone && placed ? html`<div class="inline-room">${this.roomCard(placed, 'side')}</div>` : nothing}
@@ -1444,6 +1453,67 @@ export class MPNexusView extends LitElement {
         ${quote ? html`<footer class="muted">${quote}</footer>` : nothing}
       </div>
     </section>`;
+  }
+  /** One thing to say at a time: an open window that wastes heat comes before a habit. */
+  private suggestion() { const comfort = this.comfortSuggestion(); return comfort === nothing ? this.habitSuggestion() : comfort; }
+  /** What Nexus noticed is asked for when the page opens, then twice an hour: a habit is read at night. */
+  private readHabits() {
+    const hass = this.hass;
+    if (!hass?.user?.is_admin || this.preview || this.habitBusy || Date.now() - this.habitsAsked < 1_800_000) return;
+    this.habitsAsked = Date.now();
+    loadHabits(hass).then(view => { this.habits = view; this.requestUpdate(); }).catch(() => { /* An older integration, or a link that dropped: nothing to propose. */ });
+  }
+  private sayHabit(note: string) {
+    this.habitNote = note; clearTimeout(this.habitNoteTimer);
+    this.habitNoteTimer = window.setTimeout(() => { this.habitNote = ''; this.requestUpdate(); }, 12_000);
+    this.requestUpdate();
+  }
+  private async takeHabit(reply: 'scene' | 'routine' | 'no') {
+    const hass = this.hass, habit = this.habits?.habit;
+    if (!hass || !habit || this.habitBusy) return;
+    this.habitBusy = true; this.requestUpdate();
+    try {
+      let note = '';
+      if (reply !== 'no') {
+        const taken = new Set(Object.values(hass.states).filter(s => s.entity_id.startsWith('scene.')).map(s => String(s.attributes.friendly_name ?? '').trim().toLocaleLowerCase(locale())));
+        const name = habitName(habit, this.habitPlace(), taken);
+        const saved = await saveScene(hass, habitScene(habit, name), undefined, newSceneId());
+        note = tr('L’ambiance « {name} » est créée.', { name });
+        if (reply === 'routine') {
+          // Home Assistant names the new scene a moment after it is saved.
+          const entity = () => saved.entity_id || Object.values(this.hass?.states ?? {}).find(s => s.attributes.mp_nexus_scene === saved.id)?.entity_id;
+          for (let i = 0; i < 25 && !entity(); i++) await new Promise(done => setTimeout(done, 200));
+          const scene = entity(), done = !!scene && await saveHabitRoutine(hass, habit, name, scene);
+          if (!done) reply = 'scene';
+          note = done ? tr('L’ambiance « {name} » est créée. Elle se lancera seule : {when}.', { name, when: habitWhen(habit) }) : tr('L’ambiance « {name} » est créée, mais Home Assistant a refusé la routine.', { name });
+        }
+      }
+      this.habits = { enabled: true };
+      if (note) this.sayHabit(note);
+      // Lost, the answer would only bring the same question back.
+      await answerHabit(hass, habit, reply).then(view => { this.habits = view; }).catch(() => undefined);
+    } catch { this.sayHabit(tr('L’ambiance n’a pas pu être créée.')); }
+    finally { this.habitBusy = false; this.requestUpdate(); }
+  }
+  /** The room of the habit, or its device when no room holds it. */
+  private habitPlace() { const id = this.habits?.habit?.entities[0]?.entity_id ?? ''; return this.roomOfEntity(id) || this.name(id); }
+  private habitSuggestion() {
+    const habit = this.habits?.habit, note = this.habitNote ? html`<small role="status">${this.habitNote}</small>` : nothing;
+    if (!habit) return this.habitNote ? html`<div class="live glass habit"><span class="ib">${mpIcon('sparkle', 16)}</span><div><b>${tr('Suggestion Nexus')}</b>${note}</div></div>` : nothing;
+    const pill = (label: string, reply: 'scene' | 'routine' | 'no') => html`<button class="pill" ?disabled=${this.habitBusy} @click=${() => void this.takeHabit(reply)}>${label}</button>`;
+    return html`<div class="live glass habit"><span class="ib">${mpIcon('sparkle', 16)}</span><div><b>${tr('Suggestion Nexus')}</b><small>${habitSentence(habit, this.habitPlace())}</small>${note}
+      <div class="houses wrap">${pill(tr('Créer l’ambiance'), 'scene')}${pill(habit.days === 'week' ? tr('La lancer en semaine') : habit.days === 'weekend' ? tr('La lancer le week-end') : tr('La lancer chaque jour'), 'routine')}${pill(tr('Non merci'), 'no')}</div></div></div>`;
+  }
+  /** In the routines: whether Nexus watches the habits, and what it noted erased on demand. */
+  private habitSettings() {
+    const view = this.habits, hass = this.hass;
+    if (!view || !hass) return nothing;
+    const send = (ask: Promise<HabitsView | undefined>, done = '') => { this.habitsErase = false; ask.then(next => { this.habits = next; if (done) this.sayHabit(done); }).catch(() => this.sayHabit(tr('Le réglage n’a pas pu être changé.'))).finally(() => this.requestUpdate()); };
+    const label = tr('Proposer des ambiances d’après nos habitudes');
+    return html`<div class="rlab">${tr('Habitudes')}</div><div class="sg"><div class="rw"><span class="ib">${mpIcon('sparkle', 16)}</span><div style="flex:1"><b style="white-space:normal">${label}</b><small style="white-space:normal">${tr('Nexus note les lumières et les volets réglés à la main. Tout reste dans Home Assistant ; désactiver efface ces notes.')}</small></div>
+      <button class="end" role="switch" aria-checked=${view.enabled} aria-label=${label} @click=${() => send(enableHabits(hass, !view.enabled))}><span class=${`tgl ${view.enabled ? '' : 'off'}`}></span></button></div></div>
+      ${view.enabled ? html`<div class="houses"><button class="pill" @click=${() => { if (this.habitsErase) send(forgetHabits(hass), tr('Les notes sont effacées.')); else { this.habitsErase = true; this.requestUpdate(); } }}>${this.habitsErase ? tr('Confirmer l’effacement') : tr('Effacer ce qui a été noté')}</button></div>` : nothing}
+      ${this.habitNote ? html`<p class="note info" role="status">${this.habitNote}</p>` : nothing}`;
   }
   private comfortSuggestion() {
     const suggestion = comfortSuggestions(this.placedAll.map(p => p.room), this.hass?.states ?? {}).find(s => !this.ignoredSuggestions.includes(s.key));
@@ -3464,7 +3534,7 @@ export class MPNexusView extends LitElement {
         ${automations.length ? html`<div class="sg">${automations.map(s => html`<div class="rw"><span class="ib">${mpIcon('sparkle', 16)}</span><button class="txt" @click=${() => { this.detail = s.entity_id; }}><b>${this.name(s.entity_id)}</b><small>${last(s)}</small></button>
           <button class="end" role="switch" aria-checked=${s.state === 'on'} aria-label=${this.name(s.entity_id)} @click=${() => this.call('automation', s.state === 'on' ? 'turn_off' : 'turn_on', { entity_id: s.entity_id })}><span class=${`tgl ${s.state === 'on' ? '' : 'off'}`}></span></button></div>`)}</div>`
           : html`<p class="empty">${tr('Aucune routine pour le moment. Créez la première en deux touches.')}</p>`}
-        ${admin ? html`<p class="muted" style="margin:0;font-size:13px">${tr('Les routines sont des automatisations Home Assistant : vous les retrouvez et les modifiez aussi dans Paramètres → Automatisations.')}</p>` : nothing}
+        ${admin ? html`<p class="muted" style="margin:0;font-size:13px">${tr('Les routines sont des automatisations Home Assistant : vous les retrouvez et les modifiez aussi dans Paramètres → Automatisations.')}</p>${this.habitSettings()}` : nothing}
       </div>`;
   }
   /** Builds a routine in two touches: what starts it, what it does, and a sentence that says it back. */
@@ -4707,7 +4777,7 @@ export class MPNexusView extends LitElement {
       <header class="shead">${this.appearance.showClock === false && !replay ? nothing : html`<div class="serif hclock">${new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at)}</div>`}
         <p class="spulse">${foreNow ? html`<b>${new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(at)}</b><small>${this.foreWords(foreNow)}</small>` : replay ? html`<b>${new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(at)}</b><small>${phone ? tr('Lecture seule') : tr('Lecture seule · seuls les états enregistrés sont affichés.')}</small>`
           : trouble ? html`<b role="status">${trouble}</b>` : count ? html`<button @click=${() => this.openOverlay('alerts')}><b>${tr('{n} point à surveiller|{n} points à surveiller', { n: count })}</b></button>` : html`<b>${missing ? tr('{n} appareil ne répond pas|{n} appareils ne répondent pas', { n: missing }) : tr('Tout va bien.')}</b>`}${!small || fore ? nothing : replay || !this.online ? html`<small>${small}</small>` : this.sentence(parts)}</p>
-        ${replay || fore ? nothing : html`${this.houseButtons()}${this.comfortSuggestion()}`}</header>
+        ${replay || fore ? nothing : html`${this.houseButtons()}${this.suggestion()}`}</header>
       <div class="stools">
         ${inside ? nothing : html`${tool('grid', tr('Menu'), () => this.openStage('menu'), { expanded: this.stageMenu === 'menu' })}
         ${this.stageMenu === 'menu' ? html`<div class="smenu glass" role="group" aria-label=${tr('Menu')}><nav aria-label=${tr('Navigation')}>${this.tabs.filter(tab => tab !== this.tab).map(tab => this.navLink(tab))}</nav>

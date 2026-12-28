@@ -165,6 +165,7 @@ input[type=range]::-moz-range-thumb{width:3px;height:30px;border:0;border-radius
 .saver.house .sw>.mp-icon{margin:0 12px;flex:none}
 /* A suggestion of the house: words under the summary, no line, no box; on a phone its two lines are enough, and a lying phone leaves it to the alerts. */
 .shead{user-select:none;-webkit-user-select:none}.shead .live.glass{border:0;margin:0;padding:0;gap:12px;align-items:start}.shead .live .houses{margin-top:2px}.shead .live .pill{padding:8px 18px 8px 0}
+:host(:not([layout=phone])) .shead .habit{max-width:290px}.shead .habit .houses{column-gap:22px}.shead .habit .pill{padding-right:0}
 :host([layout=phone]) .shead .live :is(b,.ib){display:none}
 @media(max-height:619px){.shead .live.glass{display:none}}
 /* On a lying phone the long sentence would cross the house: the hour and what to watch are enough. */

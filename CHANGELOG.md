@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.103.0 — Nexus propose les ambiances de vos habitudes
+
+- **Nexus remarque ce que vous faites souvent.** Quand une pièce est réglée à la main de la même façon et au même moment, à 30 minutes près, au moins cinq jours sur quatorze, une carte le dit sur l’accueil : « Salon : en semaine, vers 19:00, vous réglez les lumières à 40 %. En faire une ambiance ? »
+- **Trois réponses.** « Créer l’ambiance » : elle rejoint vos scènes. « La lancer en semaine » (ou chaque jour, ou le week-end) : Nexus crée aussi la routine, que vous retrouvez dans Routines et dans Home Assistant. « Non merci » : cette habitude n’est plus proposée. Rien n’est créé sans votre réponse.
+- **Discret.** Une seule carte à la fois, et pas deux le même jour. Elle ne s’affiche que pour un administrateur.
+- **La semaine et le week-end à part.** Pour le week-end seul, il faut quatre jours sur quatre semaines. Un volet fermé en suivant le soleil est proposé au coucher du soleil plutôt qu’à une heure fixe.
+- **Ce qui compte.** Les lumières et les volets réglés sur un écran ou à l’interrupteur. Les gestes venus d’une automatisation, d’un script ou d’une scène sont écartés. Un interrupteur qui passe par une automatisation n’est donc pas compté. Portails, portes de garage et serrures ne sont jamais suivis.
+- **Vos données restent chez vous.** Nexus garde au plus 28 jours de réglages dans Home Assistant, sans noter qui les a faits. Dans Plus → Routines, un interrupteur arrête tout et efface ces notes ; un bouton les efface sans arrêter.
+- **Patience.** L’observation commence à l’installation de cette version : la première proposition demande environ une semaine. Les habitudes sont relues chaque nuit.
+- **Démo.** Ajouter `&habits` à l’adresse de la démo Nexus (`?spatial&v2`) montre une habitude déjà apprise.
+- **Validation.** Essayé sur la maison de démonstration, au téléphone et sur ordinateur. La reconnaissance est vérifiée avec des semaines de réglages simulées, pas encore dans une vraie maison.
+
 ## 0.102.0 — Nexus s’ouvre deux fois plus vite
 
 - **Une ouverture plus rapide.** L’interface et la maison 3D se chargent ensemble, au lieu de s’attendre. Sur nos mesures, avec un appareil volontairement ralenti, l’interface apparaît en 2,6 s au lieu de 6,7 s à la première visite, et la maison en 4,7 s au lieu de 9,1 s aux visites suivantes.

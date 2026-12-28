@@ -8,7 +8,9 @@ import { isImported } from '../wallpapers';
 export type RoutineWhen = { kind: 'opens'; sensors: string[] } | { kind: 'sunset'; offsetMinutes: number } | { kind: 'arrives'; people: string[] } | { kind: 'time'; at: string };
 /** What it then does. */
 export type RoutineThen = { kind: 'climate-off'; entities: string[] } | { kind: 'lights-on'; entities: string[] } | { kind: 'covers-close'; entities: string[] } | { kind: 'notify'; message: string } | { kind: 'scene'; scene: string };
-export interface Routine { name: string; when: RoutineWhen; then: RoutineThen }
+/** `days` keeps it to some days of the week, 0 for Monday; every day without it. */
+export interface Routine { name: string; when: RoutineWhen; then: RoutineThen; days?: number[] }
+const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 /** A routine as the Home Assistant automation it becomes: plain triggers and actions anyone can open later in Home Assistant. */
 export function automationOf(routine: Routine) {
@@ -22,7 +24,7 @@ export function automationOf(routine: Routine) {
       : then.kind === 'covers-close' ? [{ action: 'cover.close_cover', target: { entity_id: then.entities } }]
         : then.kind === 'notify' ? [{ action: 'persistent_notification.create', data: { title: routine.name, message: then.message } }]
           : [{ action: 'scene.turn_on', target: { entity_id: then.scene } }];
-  return { alias: routine.name, description: 'Créée avec MP Nexus', triggers, conditions: [], actions, mode: 'single' };
+  return { alias: routine.name, description: 'Créée avec MP Nexus', triggers, conditions: routine.days?.length ? [{ condition: 'time', weekday: routine.days.map(day => WEEKDAYS[day]) }] : [], actions, mode: 'single' };
 }
 /** Whether a routine has what it needs to run. */
 export function routineReady(routine: Routine) {

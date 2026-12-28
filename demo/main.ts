@@ -15,6 +15,7 @@ import { exampleForecast } from './forecast';
 import { officeDemoPlan, officeShadeFixtures, yachtDemoPlan } from './scenarios';
 import officeBackground from './assets/backgrounds/office.webp';
 import yachtBackground from './assets/backgrounds/yacht.webp';
+import { installHabitsDemo } from './habits';
 import { installScenesDemo } from './scenes';
 const snapshot = home();
 // The first light of the fixture also tunes its white and its colour, so the detail window shows what such a light offers.
@@ -442,5 +443,7 @@ if(spatial&&params.has('studio')){
   view.cards=cards;
   view.hass=hass;
 }
+// Before the scenes, which hand the page its own copy of what answers.
+const habitRequests = params.has('habits') ? installHabitsDemo(hass, () => { view.hass = { ...hass }; }) : [];
 const sceneRequests = params.has('v2') ? installScenesDemo(hass, () => { view.hass = { ...hass }; for (const card of cards) card.hass = { ...hass }; }, params.has('scenes'), params.has('readonly')) : [];
-Object.assign(window,{demo:{hass,cards,calls,history:historyCalls,sceneRequests}});
+Object.assign(window,{demo:{hass,cards,calls,history:historyCalls,sceneRequests,habitRequests}});

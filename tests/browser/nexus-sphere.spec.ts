@@ -42,7 +42,9 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   test(`the scenes stand on an arc, one is seen before it runs and undone after, at ${width} × ${height}`, async ({ page }) => {
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
     await page.setViewportSize({ width, height }); await open(page); await scenesOut(page);
-    const signs = fan(page).getByRole('button'); await expect(signs).toHaveCount(5); await page.waitForTimeout(800);
+    const signs = fan(page).getByRole('button'); await expect(signs).toHaveCount(5);
+    // On a busy computer the signs may still be on their way out of the sphere.
+    await expect.poll(() => signs.evaluateAll(all => all.flatMap(e => e.getAnimations()).filter(a => a.playState !== 'finished').length)).toBe(0);
     const at = await signs.evaluateAll(all => all.map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label'), l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
     // The one for the night stands in the middle, above the others; none is cut or covers another.
     expect(at[2]!.name).toBe('Nuit'); expect(Math.min(...at.map(a => a.t))).toBe(at[2]!.t); await expect(fan(page)).toContainText('Conseillée ce soir');

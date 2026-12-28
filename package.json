@@ -1,12 +1,12 @@
 {
   "name": "mp-glass",
-  "version": "0.101.0",
+  "version": "0.102.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build:demo": "vite build --config vite.demo.config.ts",
-    "build": "tsc --noEmit && vite build && node scripts/sync-schema.mjs",
+    "build": "node scripts/sync-schema.mjs && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",

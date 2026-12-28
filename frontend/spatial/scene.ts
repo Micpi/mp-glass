@@ -1513,7 +1513,7 @@ export class SpatialScene {
       // Scrolled out of sight, the house waits.
       if(now-checked>500){checked=now;const box=this.host.getBoundingClientRect();seen=box.width>0&&box.bottom>0&&box.top<innerHeight;}
       // At rest thirty pictures a second are enough, and fewer on a screen that takes long to draw one.
-      if(seen&&!document.hidden&&(t<1.1||busy||now-drawn>=Math.max(30,Math.min(120,cost*2.5)))){const from=performance.now();this.render();cost+=(performance.now()-from-cost)*.1;drawn=now;}
+      if(seen&&!document.hidden&&(t<1.1||busy||now-drawn>=Math.max(30,Math.min(120,cost*2.5)))){const from=performance.now();if(t<1.1)this.render();else this.breatheDraw(now);cost+=(performance.now()-from-cost)*.1;drawn=now;}
       if(!this.still||t<1)this.formFrame=requestAnimationFrame(step);
     };
     this.formFrame=requestAnimationFrame(step);
@@ -1871,8 +1871,20 @@ export class SpatialScene {
     this.camera.position.copy(this.controls.target).add(new T.Vector3(...view.offset).multiplyScalar(this.radius).clampLength(this.controls.minDistance,this.controls.maxDistance));
     this.controls.update();this.render();
   }
+  private held=0;private asked=false;
+  /** Several changes at once make one picture, drawn when the last of them is in place. */
+  batch(work:()=>void){this.held++;try{work();}finally{this.held--;if(!this.held&&this.asked){this.asked=false;this.render();}}}
+  private seenFrom='';private seenAt=0;
+  /** The house at rest breathes while nothing moves around it: the names stay where they are, only its picture is drawn again. */
+  private breatheDraw(now:number){if(now-this.seenAt<1000&&this.seenFrom===this.eye())this.renderer.render(this.scene,this.camera);else this.render();}
+  /** The page changed something: the names are placed again with the next picture, at once when the house draws none on its own. */
+  refresh(){if(this.formFrame&&!this.still)this.seenFrom='';else this.render();}
+  /** The names may have changed size or number: the next picture places them again. */
+  stale(){this.seenFrom='';}
+  private eye(){return `${this.host.clientWidth} ${this.host.clientHeight} ${this.camera.matrixWorldInverse.elements.join()} ${this.camera.projectionMatrix.elements.join()}`;}
   render=()=>{
-    this.renderer.render(this.scene,this.camera);
+    if(this.held){this.asked=true;return;}
+    this.renderer.render(this.scene,this.camera);this.seenFrom=this.eye();this.seenAt=performance.now();
     const positions:Projection=new Map(),levels:LevelProjection=new Map();const {clientWidth:w,clientHeight:h}=this.host;
     if(this.levels.size)for(const [id,{center,corners}] of this.levels){
       const p=center.clone().project(this.camera),xs=corners.map(c=>(c.clone().project(this.camera).x+1)*w/2);

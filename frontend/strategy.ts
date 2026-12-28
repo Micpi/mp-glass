@@ -1,7 +1,8 @@
 import { MPDiscoveryEngine } from '../shared/discovery';
 import { MPDashboardComposer } from '../shared/presentation';
 import { HARegistryReader, readProject, type Hass, type ProjectResponse } from './ha/client';
-import { followHass, tr } from './i18n';
+import { loadScene } from './spatial/viewer';
+import { followHass, languageReady, tr } from './i18n';
 import type { Snapshot } from '../shared/models';
 
 export function composeDashboard(snapshot: Snapshot, { project, version }: ProjectResponse, debug: boolean) {
@@ -36,7 +37,9 @@ export class MPGlassStrategy extends HTMLElement {
   static async generate(config: { debug?: boolean }, hass: Hass) {
     generated = true;
     followHass(hass);
-    const [snapshot, record] = await Promise.all([HARegistryReader.read(hass), readProjectWhenReady(hass)]);
+    // The house is made ready while Home Assistant answers. Without WebGL or offline, the page says so itself.
+    void loadScene().catch(() => undefined);
+    const [snapshot, record] = await Promise.all([HARegistryReader.read(hass), readProjectWhenReady(hass), languageReady()]);
     const { project, deployed, revision } = record;
     const debug = !!config.debug && !!hass.user?.is_admin;
     const draft = deployed === false && !hass.user?.is_admin;

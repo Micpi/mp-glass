@@ -264,10 +264,13 @@ export class Daylight {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   }
-  load(image: HTMLImageElement | ImageBitmap, hint?: Guide, near?: number, also?: Guide) {
+  /** `read` may do its part elsewhere than on the page. Nothing when the canvas was given back meanwhile. */
+  async load(image: HTMLImageElement | ImageBitmap, hint?: Guide, near?: number, also?: Guide, read: (...from: Parameters<typeof readPhoto>) => Reading | Promise<Reading> = readPhoto) {
     const gl = this.gl, iw = image instanceof HTMLImageElement ? image.naturalWidth : image.width, ih = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
     const draw = (max: number) => { const k = Math.min(1, max / Math.max(iw, ih)), c = document.createElement('canvas'); c.width = Math.round(iw * k); c.height = Math.round(ih * k); const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(image, 0, 0, c.width, c.height); return { c, x }; };
-    const small = draw(480), r = this.reading = readPhoto(small.x.getImageData(0, 0, small.c.width, small.c.height).data, small.c.width, small.c.height, hint, near, also);
+    const small = draw(480), r = await read(small.x.getImageData(0, 0, small.c.width, small.c.height).data, small.c.width, small.c.height, hint, near, also);
+    if (gl.isContextLost()) return undefined;
+    this.reading = r;
     this.image = [iw, ih]; this.tex.forEach(t => gl.deleteTexture(t));
     const texture = (unit: number, put: () => void) => { const t = gl.createTexture()!; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); put(); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); return t; };
     const full = draw(2048).c;

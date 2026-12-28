@@ -1,5 +1,4 @@
-import Ajv from 'ajv';
-import schema from './spatial.schema.json';
+import { validSpatial as validate } from './validators.generated.js';
 import type { HAArea, HAFloor } from './models';
 
 export type Point = [number, number];
@@ -97,7 +96,6 @@ export function sitePoints(site: SpatialSite): number {
   }
   return count;
 }
-const validate = new Ajv({ strict: true }).compile<SpatialPlan>(schema);
 /** Positive when the corners turn from x towards y: the inside of the ring is then on the left of each side. */
 function signedArea(points: Point[]): number {
   return points.reduce((area, p, i) => { const q = points[(i + 1) % points.length]!; return area + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;

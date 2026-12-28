@@ -2,7 +2,8 @@ import { LitElement, css, html } from 'lit';
 import { defineElement } from '../registry';
 import type { Air } from './sky';
 import type { Sun } from './sun';
-import { Daylight, type Guide } from './relight';
+import { Daylight, readPhoto, type Guide, type Reading } from './relight';
+import PhotoWorker from './photo-worker?worker';
 
 /** Where the sky of a library photo ends, for those where it is not found on its own. */
 const GUIDES: Record<string, { near?: number; guide: Guide; also?: Guide }> = {
@@ -11,6 +12,18 @@ const GUIDES: Record<string, { near?: number; guide: Guide; also?: Guide }> = {
   foret: { guide: [[0, .407], [.2, .367], [.38, .41], [.6, .37], [.8, .367], [1, .383]] },
   aurore: { guide: [[0, .767], [.35, .773], [.77, .81], [1, .78]] },
 };
+/** The last photo read: coming back to the page does not read it again. */
+let last: { src: string; reading: Promise<Reading> } | undefined;
+/** Reads a photo beside the page; on the page itself where a browser refuses that. */
+const readAside = (...[data, w, h, hint, near, also]: Parameters<typeof readPhoto>) => new Promise<Reading>(resolve => {
+  const here = () => resolve(readPhoto(data, w, h, hint, near, also));
+  try {
+    const worker = new PhotoWorker(), late = setTimeout(() => { worker.terminate(); here(); }, 8000);
+    worker.onmessage = (e: MessageEvent<Reading>) => { clearTimeout(late); worker.terminate(); resolve(e.data); };
+    worker.onerror = e => { e.preventDefault(); clearTimeout(late); worker.terminate(); here(); };
+    worker.postMessage({ data, w, h, hint, near, also });
+  } catch { here(); }
+});
 /** Only what the light of the hour changes on the photo: a quarter of a degree of sun is not seen. */
 const near = (a: number, b: number) => Math.abs(a - b) < .25;
 
@@ -38,7 +51,9 @@ export class MPNexusDaylight extends LitElement {
       let canvas = this.renderRoot.querySelector('canvas')!;
       // A canvas whose context was given back draws no more: a new one takes its place.
       if (!this.light) { const fresh = document.createElement('canvas'); fresh.setAttribute('aria-hidden', 'true'); canvas.replaceWith(fresh); canvas = fresh; this.light = new Daylight(canvas); }
-      const known = GUIDES[this.name]; this.light.load(image, known?.guide, known?.near, known?.also);
+      const known = GUIDES[this.name], light = this.light;
+      if (!await light.load(image, known?.guide, known?.near, known?.also, (...from) => { if (last?.src !== src) last = { src, reading: readAside(...from) }; return last.reading; })) return;
+      if (this.light !== light || this.src !== src) return;
       this.drawn = ''; this.paint(); canvas.classList.add('on'); this.tell(true);
     } catch { this.failed = true; this.renderRoot.querySelector('canvas')?.classList.remove('on'); this.tell(false); }
   }

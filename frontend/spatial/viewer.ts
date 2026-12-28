@@ -69,6 +69,8 @@ const COVER_SCOPES={
 const MASKED_TONE='#a9c9df';
 export const NEARBY_ICONS:Record<NearbyKind,MPIconName>={tel:'phone',montre:'watch',pc:'laptop',cle:'key',chat:'paw',sac:'bag',balise:'tag'};
 const motion=():ScrollBehavior=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
+/** What draws the house, asked for before the page is there to hold it. */
+export const loadScene=()=>import('./scene');
 /** Width of the fade at each end of the room list, where its arrows sit. */
 const EDGE=40;
 /** The view Recentrer brings back, per floor, kept in this browser. */
@@ -697,19 +699,24 @@ export class MPSpatialViewer extends LitElement {
     if (!this.scene && !this.loading && !this.error) {
       this.loading=true;
       try {
-        const {SpatialScene}=await import('./scene');
+        const {SpatialScene}=await loadScene();
         const host=this.renderRoot.querySelector<HTMLElement>('.canvas');
         if (!this.isConnected || !host || !this.currentFloor) return;
         this.scene=new SpatialScene(host, (room,floor)=>this.touch(room,floor), (rooms,levels,_fixture,beacons)=>{this.place(rooms,levels);this.placeBeacons(beacons??new Map(),rooms);}, ()=>{this.engaged=true;}, floor=>{this.pointed=floor;},this.bare);
-        this.scene.setHand(this.hand);this.scene.steady=this.workshop;this.scene.filling=!!this.stage;this.scene.setAir(this.air);this.scene.setSun(this.sun);this.scene.setPeople(this.people);this.scene.setAsleep(this.asleep);
-        if(this.stage)this.scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
-        this.scene.arrival=this.arrival;this.draw();this.arrive();
+        this.scene.batch(()=>{const scene=this.scene!;
+        scene.setHand(this.hand);scene.steady=this.workshop;scene.filling=!!this.stage;scene.setAir(this.air);scene.setSun(this.sun);scene.setPeople(this.people);scene.setAsleep(this.asleep);
+        if(this.stage)scene.reserve(this.stage.left,this.stage.right,this.stage.top,this.stage.bottom);
+        scene.arrival=this.arrival;this.draw();this.arrive();});
       } catch { this.error=tr('La 3D nécessite WebGL 2. Les pièces et leurs équipements restent accessibles dans la liste.'); }
       finally { this.loading=false; }
     } else if (this.scene && (changed.has('plan') || changed.has('floor') || changed.has('walls') || changed.has('hologram') || this.geometry()!==this.drawnGeometry || this.content()!==this.drawnContent)) {
       // An edit that leaves the outlines as they were (a name, a link, a window placed) keeps the camera where it is.
-      this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry&&!(this.workshop&&this.drawnRooms===this.roomNames())), changed.get('floor') as string|undefined);
+      this.scene.batch(()=>this.draw(!changed.has('walls')&&(changed.has('floor')||this.geometry()!==this.drawnGeometry&&!(this.workshop&&this.drawnRooms===this.roomNames())), changed.get('floor') as string|undefined));
     }
+    if(this.scene){this.scene.stale();this.scene.batch(()=>this.follow(changed));}else this.follow(changed);
+  }
+  /** What changed on the page, told to the house in one go. */
+  private follow(changed: PropertyValues) {
     if(this.scene){
       const before=this.scene.arrival;this.scene.arrival=this.arrival;
       if(changed.has('birth')&&!this.loading)this.arrive();
@@ -740,7 +747,8 @@ export class MPSpatialViewer extends LitElement {
       // Labels change size when sensor values or the mode changes, even if the camera stays still.
       const previous=changed.get('hass') as Hass|undefined;
       const readings=changed.has('hass')&&rooms.some(([,r])=>r.entityIds?.some(id=>previous?.states[id]!==this.hass?.states[id]));
-      if(recoloured||styled||fixtures||beacons||readings||changed.has('nearby')||changed.has('mode')||changed.has('plan')||changed.has('floor')||changed.has('equipment')||changed.has('equipmentFilter')||changed.has('hass'))this.scene.render();
+      if(recoloured||styled||fixtures||beacons||readings||changed.has('nearby')||changed.has('mode')||changed.has('plan')||changed.has('floor')||changed.has('equipment')||changed.has('equipmentFilter'))this.scene.render();
+      else if(changed.has('hass'))this.scene.refresh();
     }
   }
   /** The Studio brings a room into view, as if it had been touched on the plan. */

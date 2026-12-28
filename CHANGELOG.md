@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.102.0 — Nexus s’ouvre deux fois plus vite
+
+- **Une ouverture plus rapide.** L’interface et la maison 3D se chargent ensemble, au lieu de s’attendre. Sur nos mesures, avec un appareil volontairement ralenti, l’interface apparaît en 2,6 s au lieu de 6,7 s à la première visite, et la maison en 4,7 s au lieu de 9,1 s aux visites suivantes.
+- **Nexus se prépare d’avance.** Si Home Assistant s’ouvre sur une autre page, un appareil qui a déjà affiché Nexus en charge les fichiers sans bruit, une fois la page tranquille. Rien n’est préparé quand l’économie de données est active, ni sur un appareil qui n’a jamais ouvert Nexus.
+- **Moins à télécharger.** Le Studio, les autres langues et les photos ne se chargent que s’ils servent : 630 Ko au lieu de 820 pour ouvrir la maison.
+- **Un écran plus disponible.** Quand un capteur change dans la maison, la mise à jour de l’écran demande 6 ms au lieu de 45 : les alertes et la place de chaque appareil ne sont plus recalculées pour rien, et plusieurs changements ne font plus qu’un seul dessin.
+- **La photo ne fait plus attendre la maison.** Son analyse, qui règle la lumière du jour, se fait à côté de l’affichage. Un navigateur qui ne le permet pas garde l’ancienne méthode.
+- **Rien ne change à l’écran** : mêmes images, mêmes gestes, mêmes réglages.
+- **Validation.** Mesuré avant et après sur la même maison de démonstration (trois étages, plus de 900 capteurs), sans carte graphique ; les temps réels dépendent de l’appareil. Ouverture vérifiée en français, anglais, russe et allemand.
+
 ## 0.101.0 — Les mots du bas règlent la maison
 
 - **Un mot, un réglage.** Toucher Lumières, Climat, Volets ou Musique en bas de l’écran montre toujours cette ambiance sur la maison, et ouvre maintenant son réglage dans la sphère : on touche une pièce pour ne régler qu’elle, ou l’on règle tout l’étage affiché ou toute la maison.

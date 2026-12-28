@@ -3,7 +3,7 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.exceptions import HomeAssistantError
-from .const import BOOTSTRAP_URL, MODULE_URL
+from .const import BOOTSTRAP_URL, STUDIO_URL
 
 
 async def async_register_module(hass):
@@ -27,7 +27,7 @@ def async_unregister_module(hass):
 
 async def async_register_studio(hass, show_settings):
     if show_settings:
-        await panel_custom.async_register_panel(hass, frontend_url_path="mp-glass-settings", webcomponent_name="mp-glass-settings", sidebar_title="MP Nexus Studio", sidebar_icon="mdi:tune-variant", module_url=MODULE_URL, require_admin=True)
+        await panel_custom.async_register_panel(hass, frontend_url_path="mp-glass-settings", webcomponent_name="mp-glass-settings", sidebar_title="MP Nexus Studio", sidebar_icon="mdi:tune-variant", module_url=STUDIO_URL, require_admin=True)
 
 
 def async_unregister_studio(hass):

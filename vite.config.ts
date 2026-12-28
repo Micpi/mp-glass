@@ -42,21 +42,36 @@ const precompress: Plugin = {
     }
   },
 };
-export default defineConfig({
+/** Writes in the bootstrap the names of the files a dashboard needs, so that they are asked for together (frontend/bootstrap.ts). */
+const NAMES = '{"house":["@house"],"words":["@words"]}';
+const announceFiles: Plugin = {
+  name: 'mp-glass-files',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    const chunks = Object.values(bundle).filter(file => file.type === 'chunk');
+    const ending = (path: string) => { const found = chunks.find(chunk => chunk.facadeModuleId?.replaceAll('\\', '/').endsWith(path)); if (!found) throw new Error(`no chunk for ${path}`); return found; };
+    const withImports = (name: string, seen = new Set<string>()): Set<string> => { if (!seen.has(name)) { seen.add(name); const chunk = bundle[name]; if (chunk?.type === 'chunk') chunk.imports.forEach(next => withImports(next, seen)); } return seen; };
+    const engine = ending('/frontend/index.ts').fileName, house = [...withImports(engine), ...withImports(ending('/spatial/scene.ts').fileName)].map(name => name === 'mp-glass.js' ? `${name}?v=${version}` : name);
+    const start = ending('/frontend/bootstrap.ts'), code = start.code.replace(/\{\s*house:\s*\["@house"\],\s*words:\s*\["@words"\]\s*\}/, JSON.stringify({ house: [...new Set(house)], words: [ending('/locales/index.ts').fileName] }));
+    if (code === start.code) throw new Error('the bootstrap does not name the files of the dashboard');
+    start.code = code;
+  },
+};
+export default defineConfig(({ command }) => ({
   // Frontend build version: cache key of the bundle and compared with the installed integration.
-  define: { __MP_GLASS_VERSION__: JSON.stringify(version) },
+  define: { __MP_GLASS_VERSION__: JSON.stringify(version), __MP_GLASS_FILES__: command === 'build' ? NAMES : '{"house":[],"words":[]}' },
   // Relative URLs: the bundle is served under /mp_glass_static/, not at the root.
   base: './',
-  plugins: [bootstrapForOldBrowsers, precompress],
+  plugins: [bootstrapForOldBrowsers, announceFiles, precompress],
   // PDF.js worker (PDF import) as an ES module worker, emitted as a .js file.
   worker: { format: 'es' },
   build: {
     outDir: OUT, emptyOutDir: true,
     rollupOptions: {
       preserveEntrySignatures: 'strict',
-      input: { 'mp-glass': 'frontend/index.ts', 'mp-glass-bootstrap': 'frontend/bootstrap.ts' },
+      input: { 'mp-glass': 'frontend/index.ts', 'mp-glass-studio': 'frontend/studio.ts', 'mp-glass-bootstrap': 'frontend/bootstrap.ts' },
       output: { format: 'es', entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js' },
     },
     sourcemap: true,
   },
-});
+}));

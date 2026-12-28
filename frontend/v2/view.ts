@@ -138,6 +138,8 @@ interface ViewConfig {
   mp_media?: string[];
 }
 interface PlacedRoom { room: SpatialRoom; floor: SpatialFloor }
+/** Always the same empty list: what is worked out from it is kept too. */
+const NO_ROOMS: PlacedRoom[] = [];
 /** The four faces of the Multimédia page. */
 type MediaTab = 'play'|'foryou'|'rooms'|'remote';
 /** A panel opened over the page: a thermostat (or the list of them), or the covers of the house or of one room. */
@@ -787,7 +789,14 @@ export class MPNexusView extends LitElement {
   private get tabs(): Tab[] { return ['home', ...this.bar, 'plus']; }
   private setDaily(change: Partial<DailyPrefs>) { this.daily = { ...this.daily, ...change }; writeDaily(this.daily); this.requestUpdate(); }
   private houseCovers() { return [...new Set([...this.entities, ...this.placedAll.flatMap(p => roomEntityIds(p.room))])].filter(id => id.startsWith('cover.')); }
-  private get entrances() { return accessSummary(this.hass?.states ?? {}, this.setAside); }
+  /** What is read from the whole house is worked out once for a given set of states, however many parts of the page ask for it. */
+  private known: { states?: object; aside?: object; placed?: object; entrances?: ReturnType<typeof accessSummary>; saunas?: Sauna[]; alerts?: Alert[] } = {};
+  private get read() {
+    const states = this.hass?.states, aside = this.setAside, placed = this.placedAll;
+    if (this.known.states !== states || this.known.aside !== aside || this.known.placed !== placed) this.known = { states, aside, placed };
+    return this.known;
+  }
+  private get entrances() { return this.read.entrances ??= accessSummary(this.hass?.states ?? {}, this.setAside); }
   private securityCount() { return this.ofDomain('camera').length + this.ofDomain('alarm_control_panel').length + this.entrances.total; }
   private openPanel(tab: Tab) {
     const type = PANEL_TABS[tab];
@@ -1569,10 +1578,18 @@ export class MPNexusView extends LitElement {
   /** Every room of the plan, all houses together: a light belongs to its room whatever house the plan shows. */
   private get placedAll(): PlacedRoom[] {
     const spatial = this.spatial;
-    if (!spatial) return [];
-    const plan = withoutHidden(this.spatialOrigin === 'project' ? spatial : trPlan(spatial, this.spatialOrigin === 'example'), this.setAside);
-    return plan.floors.flatMap(floor => floor.rooms.map(room => ({ room, floor })));
+    if (!spatial) return NO_ROOMS;
+    const aside = this.setAside, tongue = language(), kept = this.placedKept;
+    if (kept?.spatial === spatial && kept.origin === this.spatialOrigin && kept.aside === aside && kept.tongue === tongue) return kept.placed;
+    const plan = withoutHidden(this.spatialOrigin === 'project' ? spatial : trPlan(spatial, this.spatialOrigin === 'example'), aside);
+    const placed = plan.floors.flatMap(floor => floor.rooms.map(room => ({ room, floor }))), rooms = new Map<string, PlacedRoom>();
+    for (const p of placed) for (const id of roomEntityIds(p.room)) if (!rooms.has(id)) rooms.set(id, p);
+    this.placedKept = { spatial, origin: this.spatialOrigin, aside, tongue, placed, rooms };
+    return placed;
   }
+  /** The rooms of the plan and where each device stands, kept until the plan, the language or what is set aside changes. */
+  private placedKept?: { spatial: SpatialPlan; origin?: string; aside: ReadonlySet<string>; tongue: Language; placed: PlacedRoom[]; rooms: Map<string, PlacedRoom> };
+  private placeOf(id: string) { return this.placedAll.length ? this.placedKept?.rooms.get(id) : undefined; }
 
   // ——— Rooms ———
   private roomBadges(room: SpatialRoom) {
@@ -1707,7 +1724,7 @@ export class MPNexusView extends LitElement {
     return this.players.filter(p => this.roomOf(p) === room).length > 1 ? `${room} · ${this.name(id, room)}` : room;
   }
   /** The room of the plan a device sits in, by its name. */
-  private roomOf(id: string) { return this.placedAll.find(p => roomEntityIds(p.room).includes(id))?.room.name; }
+  private roomOf(id: string) { return this.placeOf(id)?.room.name; }
   private mediaTabs(id: string): MediaTab[] {
     const state = this.state(id), tv = mediaIsTv(state) || Object.keys(remoteRoutes(this.hass, id)).length > 0;
     return ['play', 'foryou', ...(this.players.length > 1 ? ['rooms' as const] : []), ...(tv ? ['remote' as const] : [])];
@@ -2305,7 +2322,7 @@ export class MPNexusView extends LitElement {
   }
 
   // ——— Climate and covers, opened over the page ———
-  private saunaList(): Sauna[] { return saunas(this.placedAll.map(p => p.room), this.hass?.states ?? {}).filter(s => !s.ids.every(id => this.setAside.has(id))); }
+  private saunaList(): Sauna[] { return this.read.saunas ??= saunas(this.placedAll.map(p => p.room), this.hass?.states ?? {}).filter(s => !s.ids.every(id => this.setAside.has(id))); }
   private saunaOwned(): Set<string> { return new Set(this.saunaList().flatMap(s => [s.power, s.thermometer, s.setpoint].filter((id): id is string => !!id))); }
   private climateIds(includeUnknown = false) {
     const owned = this.saunaOwned(), states = this.hass?.states ?? {};
@@ -2443,7 +2460,7 @@ export class MPNexusView extends LitElement {
     if (!all.length) return nothing;
     return html`<div class="rlab">${tr('À la maison')}</div><div class="who row">${all.map((p, i) => html`<button class=${`p ${p.home ? '' : 'away'}`} @click=${() => { this.detail = p.id; }}>${this.avatar(p, 44, i)}<i class="d"></i><small>${p.name.split(/\s+/)[0]}</small></button>`)}</div>`;
   }
-  private roomOfEntity = (id: string) => this.placedAll.find(p => roomEntityIds(p.room).includes(id))?.room.name;
+  private roomOfEntity = (id: string) => this.placeOf(id)?.room.name;
   /** The most serious thing to look at on each floor, for the lift of the plan. */
   private get floorNotes(): Record<string, string> {
     const notes: Record<string, string> = {}, plan = this.plan;
@@ -2455,7 +2472,8 @@ export class MPNexusView extends LitElement {
     }
     return notes;
   }
-  private get alerts(): Alert[] {
+  private get alerts(): Alert[] { return this.read.alerts ??= this.readAlerts(); }
+  private readAlerts(): Alert[] {
     const states = this.hass?.states ?? {};
     const ready = this.saunaList().filter(s => s.status === 'ready' && s.power).map((s): Alert => ({ key: `sauna|${s.power}|${states[s.power!]?.last_changed ?? ''}`, level: 'house', kind: 'sauna', entity: s.power!, room: s.room.name }));
     return [...houseAlerts(states, this.roomOfEntity, this.entrances), ...ready];
@@ -4791,6 +4809,6 @@ export class MPNexusView extends LitElement {
       ${this.saving ? this.screensaver(background, scenery, weather) : nothing}
       ${this.saving && this.overlay === 'voice' ? html`<section class="svoice panel glass" role="dialog" aria-label="Nexus" @pointerdown=${(e: Event) => e.stopPropagation()}>${this.voicePanel()}</section>` : nothing}
       ${this.commands.render()}
-      ${this.detail && this.hass ? html`<mp-glass-detail .room=${this.placedAll.find(p => roomEntityIds(p.room).includes(this.detail))?.room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>` : nothing}`;
+      ${this.detail && this.hass ? html`<mp-glass-detail .room=${this.placeOf(this.detail)?.room} .palette=${this.palette} .hass=${this.hass} .entity=${this.detail} @mp-glass-detail-close=${() => { this.detail = ''; }}></mp-glass-detail>` : nothing}`;
   }
 }

@@ -36,6 +36,29 @@ const UNREACHABLE: Record<Language, (error: string) => string> = {
   it: error => `MP Nexus non è riuscito a caricare l’interfaccia (${error}). Controlla la connessione a Home Assistant e ricarica la pagina.`,
   ru: error => `MP Nexus не удалось загрузить интерфейс (${error}). Проверьте подключение к Home Assistant, затем перезагрузите страницу.`,
 };
+/** The files that make the dashboard, in the order they are needed: written here by the build (vite.config.ts). */
+const FILES = __MP_GLASS_FILES__;
+const OPENED = 'mp-nexus.opened';
+let fetched = false;
+/** Asks for every file of the dashboard at once, where the browser would discover them one after the other. */
+function fetchAhead(lang: Language, quiet = false) {
+  if (fetched) return;
+  fetched = true;
+  for (const file of lang === 'fr' ? FILES.house : FILES.house.concat(FILES.words)) {
+    const link = document.createElement('link');
+    link.rel = 'modulepreload';
+    if (quiet) link.setAttribute('fetchpriority', 'low');
+    link.href = new URL(/* @vite-ignore */ `./${file}`, import.meta.url).href;
+    document.head.append(link);
+  }
+}
+/** Home Assistant opened on another page, on a screen where Nexus has been opened before: it is made ready once all is quiet. */
+function getReady() {
+  let known = false;
+  try { known = !!localStorage.getItem(OPENED); } catch { /* Storage blocked: Nexus loads when it is opened. */ }
+  if (!known || requested || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  setTimeout(() => { if (!requested) fetchAhead(language({ language: document.documentElement.lang } as Hass), true); }, 2500);
+}
 /** Waits before each new attempt at loading the engine. */
 const RETRIES = [1000, 2000, 4000, 8000];
 /** Registries whose change regenerates a strategy dashboard, as Home Assistant does by default. */
@@ -81,6 +104,8 @@ class MPGlassDashboardBootstrap extends HTMLElement {
   }
   static async generate(config: { debug?: boolean }, hass: Hass) {
     requested = true;
+    fetchAhead(language(hass));
+    try { localStorage.setItem(OPENED, '1'); } catch { /* Storage blocked: Nexus is not made ready ahead. */ }
     log('dashboard demandé par Home Assistant');
     return (await loadEngine(language(hass))).generateMPGlassDashboard(config, hass);
   }
@@ -113,3 +138,4 @@ if (!strategies.some(strategy => strategy.type === 'mp-glass')) {
 }
 
 startKiosk(log);
+getReady();

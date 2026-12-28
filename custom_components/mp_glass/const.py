@@ -1,6 +1,6 @@
 """MP Nexus constants."""
 
 DOMAIN = "mp_glass"
-VERSION = "0.101.0"
-MODULE_URL = f"/mp_glass_static/mp-glass.js?v={VERSION}"
+VERSION = "0.102.0"
+STUDIO_URL = f"/mp_glass_static/mp-glass-studio.js?v={VERSION}"
 BOOTSTRAP_URL = f"/mp_glass_static/mp-glass-bootstrap.js?v={VERSION}"

@@ -1,5 +1,5 @@
 import { examplePlan, parseSpatial, type FurnitureKind } from '../shared/spatial';
-import '../frontend/index';
+import '../frontend/studio';
 import { home } from '../tests/fixtures';
 import { MPDiscoveryEngine } from '../shared/discovery';
 import { MPDashboardComposer } from '../shared/presentation';

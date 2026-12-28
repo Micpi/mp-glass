@@ -60,9 +60,10 @@ export function houseAlerts(states: Record<string, HAState>, roomOf: (entityId: 
       if (value !== undefined && value <= 15) alerts.push({ key: `battery|${s.entity_id}`, level: 'house', kind: 'battery', entity: s.entity_id, value, room: roomOf(s.entity_id) });
     } else if (domain === 'update' && s.state === 'on') alerts.push({ key: key(s, 'update'), level: 'info', kind: 'update', entity: s.entity_id });
   }
-  for (const s of Object.values(states)) {
+  if (openRooms.size) for (const s of Object.values(states)) {
+    if (!s.entity_id.startsWith('climate.')) continue;
     const room = roomOf(s.entity_id);
-    if (s.entity_id.startsWith('climate.') && available(s) && s.state !== 'off' && room && openRooms.has(room)) alerts.push({ key: key(s, 'heating-open'), level: 'house', kind: 'heating-open', entity: s.entity_id, room });
+    if (available(s) && s.state !== 'off' && room && openRooms.has(room)) alerts.push({ key: key(s, 'heating-open'), level: 'house', kind: 'heating-open', entity: s.entity_id, room });
   }
   const order: AlertLevel[] = ['alarm', 'security', 'house', 'info'];
   return alerts.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));

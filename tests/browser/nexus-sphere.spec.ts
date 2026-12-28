@@ -30,7 +30,10 @@ const word = (page: Page, name: string) => words(page).getByRole('button', { nam
 /** A place shown as a point on the house, and the one at its middle. */
 const point = (page: Page, name: string) => compass(page).locator('.spot').and(page.getByRole('button', { name, exact: true }));
 /** The house has come to its place, and its points with it. */
-const settled = async (page: Page, name: string, what = point(page, name)) => { let last = ''; await expect.poll(async () => { const now = JSON.stringify(await what.boundingBox()), still = now === last; last = now; return still; }, { intervals: [250] }).toBe(true); };
+const settled = async (page: Page, name: string, what = point(page, name)) => {
+  // A sign waits on the sphere before it leaves: not moving yet is not being there.
+  await expect.poll(() => what.evaluate(e => { const sign = e.closest('button') ?? e; return sign.getAnimations().filter(a => a.playState !== 'finished').length; })).toBe(0);
+  let last = ''; await expect.poll(async () => { const now = JSON.stringify(await what.boundingBox()), still = now === last; last = now; return still; }, { intervals: [250] }).toBe(true); };
 const scenesOut = async (page: Page) => { await sphere(page).click(); await word(page, 'Scènes').click(); };
 const middle = async (page: Page, what = sphere(page)) => { const b = (await what.boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width }; };
 const shown = (page: Page, id: string) => nexus(page).locator('.stage-plan mp-spatial-viewer').evaluate((el, id) => (el as View).hass.states[id]!.state, id);

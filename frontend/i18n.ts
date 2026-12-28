@@ -1,5 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
-import { CATALOG, EXTRA_CATALOGS, type MessageKey } from './locales';
+import type { MessageKey } from './locales';
 
 /**
  * Languages of the MP Nexus interface. The French text is the key of every message: the code reads as the interface
@@ -33,6 +33,17 @@ function storedChoice(): LanguageChoice {
   catch { return 'auto'; }
 }
 
+/** The translations, a third of the text of the whole interface: fetched only by a screen that speaks another language than French. */
+type Words = Pick<typeof import('./locales'), 'CATALOG' | 'EXTRA_CATALOGS'>;
+let words: Words | undefined;
+let fetching: Promise<void> | undefined;
+export function useWords(value: Words) { words = value; }
+/** Settled once the texts of the language spoken are there. */
+export function languageReady(): Promise<void> {
+  if (current === 'fr' || words) return Promise.resolve();
+  return fetching ??= import('./locales').then(value => { useWords(value); announce(); }, () => { /* French meanwhile; the next change of language or page tries again. */ }).finally(() => { fetching = undefined; });
+}
+
 let choice: LanguageChoice = storedChoice();
 /** Language tag of the Home Assistant profile, `fr` or `en-GB` for instance. */
 let haTag: string | undefined;
@@ -40,6 +51,8 @@ let current: Language = resolve();
 /** Connection whose saved choice has been read. */
 let synced: object | undefined;
 
+/** What the page says before Home Assistant hands its profile over: its own language is already on the document. */
+export function followPage() { if (haTag === undefined && typeof document !== 'undefined' && document.documentElement.lang) { haTag = document.documentElement.lang; refresh(); } return languageReady(); }
 /** The language MP Nexus speaks for a Home Assistant language. */
 export function interfaceLanguage(tag?: string): Language {
   const value = (tag ?? '').toLowerCase();
@@ -57,6 +70,7 @@ function refresh(force = false) {
   const next = resolve();
   if (next === current && !force) return;
   current = next;
+  void languageReady();
   announce();
 }
 function keep(value: LanguageChoice) {
@@ -96,6 +110,8 @@ export class LanguageController implements ReactiveController {
 
 type Params = Record<string, string | number>;
 const CONTEXT = /#[a-z-]+$/;
+/** The contexts of the catalog, told from a « # » somebody typed in a name. */
+const OWN_CONTEXT = /#(undo|white|cover|lamps)$/;
 const rules = new Map<Language, Intl.PluralRules>();
 /** Index of the form of `a|b|c` for `n`: one, then other (French, English), or one, few, many (Russian). */
 function form(n: number, forms: number) {
@@ -112,16 +128,16 @@ function format(text: string, params?: Params) {
 }
 /** The message in the interface language, its `{name}` parameters filled in. */
 export function tr(key: MessageKey, params?: Params): string {
-  const translated = current === 'fr' ? key.replace(CONTEXT, '')
-    : current === 'en' ? CATALOG[key][0]
-      : current === 'ru' ? CATALOG[key][1]
-        : current === 'de' ? EXTRA_CATALOGS.de[key] ?? CATALOG[key][0]
-          : EXTRA_CATALOGS.it[key] ?? CATALOG[key][0];
+  const own = words?.CATALOG[key];
+  const translated = current === 'fr' || !own ? key.replace(CONTEXT, '')
+    : current === 'en' ? own[0]
+      : current === 'ru' ? own[1]
+        : words!.EXTRA_CATALOGS[current][key] ?? own[0];
   return format(translated, params);
 }
 /** A text that may be a message (a name MP Nexus gave, a note of Home Assistant); any other text stays as it is. */
 export function trText(text: string, params?: Params): string {
-  return text in CATALOG ? tr(text as MessageKey, params) : format(text, params);
+  return words && text in words.CATALOG ? tr(text as MessageKey, params) : format(text.replace(OWN_CONTEXT, ''), params);
 }
 interface PlanNames { floors: { name: string; rooms: { name: string }[] }[] }
 /**

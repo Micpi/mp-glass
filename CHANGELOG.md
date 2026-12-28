@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.99.0 — Les gestes, directement sur la maison
+
+- **Montrer la pièce.** Avec Lumières, Volets, Musique ou Climat, les pièces ne sont plus des signes au-dessus de la sphère : chacune porte un point sur la maison, à sa place, avec son nom et son état. Le point le plus proche du doigt répond.
+- **La sphère se remplit.** Elle affiche la valeur et se remplit jusqu’à elle, dans la couleur de ce qu’on règle. Une fois une pièce choisie, on glisse sur la sphère elle-même pour monter ou descendre, sans quitter le menu. Au clavier, les flèches font de même.
+- **Dans les deux sens.** Pendant un réglage, le doigt va aussi de côté : du blanc chaud au blanc froid, morceau précédent ou suivant, chauffer, auto ou rafraîchir. Seulement ce que les appareils savent faire. Un climatiseur arrêté n’est jamais rallumé par ce geste.
+- **Plusieurs pièces à la fois.** On touche plusieurs pièces, ou on passe dessus en glissant : elles se règlent ensemble et gardent leurs écarts.
+- **Entourer.** On dessine un trait autour de plusieurs pièces, et elles sont choisies ensemble.
+- **Lampe par lampe.** On touche une pièce une deuxième fois, ou on reste dessus en glissant : ses lampes s’ouvrent autour d’elle, chacune avec son nom. De même pour ses volets, ses enceintes et ses climatiseurs.
+- **Emporter.** On tire une pièce vers une autre. L’éclairage et sa teinte, l’ouverture des volets ou la température y sont copiés. La musique continue dans l’autre pièce avec Music Assistant ou Sonos ; ailleurs, les enceintes d’un même système jouent ensemble, et Nexus dit quand aucune pièce ne peut la reprendre.
+- **Et aussi.** Après un geste, Nexus propose la suite dans les mêmes pièces : fermer les volets, tamiser ou éteindre la lumière, couper la musique, baisser à 18°. Annuler remet tout comme avant, sauf la musique déplacée d’une pièce à l’autre.
+- **Tout reste à portée.** Quand la sphère est basse sur l’écran, la course du doigt se raccourcit pour atteindre zéro.
+- **Trois blancs** (Chaud, Neutre, Froid) sous la sphère, les mêmes que dans les pièces, pour les lampes qui le permettent.
+- **Ce qui change.** Depuis toute la maison, on va droit aux pièces de tous les étages, sans passer par le choix de l’étage. Dans une pièce, l’arc garde ses appareils.
+- **Validation.** Essayé au doigt simulé et à la souris de 320 × 568 à 3440 × 1440, sur une maison de démonstration à un étage et à trois.
+
 ## 0.98.0 — La sphère règle toute la maison
 
 - **Quoi, où, combien.** La sphère n’ouvre plus seulement les scènes : cinq mots en sortent, Lumières, Volets, Scènes, Musique et Climat. Un mot sans appareil dans la maison n’apparaît pas.

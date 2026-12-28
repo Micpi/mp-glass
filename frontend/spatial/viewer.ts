@@ -1187,10 +1187,11 @@ export class MPSpatialViewer extends LitElement {
     for(const floor of this.shownFloors)for(const r of floor.rooms)if(r.id===room)for(const item of r.media??[]){const p=item.entityId&&this.scene?.mediaAt(this.mediaKey(floor,r,item.id));if(p)at.things[item.entityId!]=p;}
     return at;
   }
-  /** Where each room stands in the window, by floor and room; on one floor just above its name, so that both can be read. */
-  anchors(){
-    const out=new Map<string,{x:number;y:number}>(),box=this.renderRoot.querySelector('.canvas')?.getBoundingClientRect(),at=box&&this.scene?.anchors();if(!box||!at)return out;
-    for(const floor of this.shownFloors)for(const room of floor.rooms){const p=at.get(this.roomKey(floor,room));if(p)out.set(`${floor.id}/${room.id}`,{x:box.left+p.x,y:box.top+p.y-(this.stacked?0:42)});}
+  /** Where each room stands in the window, by floor and room; on one floor just above its name, so that both can be read. The page may show the house smaller than it is drawn. */
+  anchors(above=42){
+    const out=new Map<string,{x:number;y:number}>(),canvas=this.renderRoot.querySelector<HTMLElement>('.canvas'),box=canvas?.getBoundingClientRect(),at=box&&this.scene?.anchors();if(!box||!at)return out;
+    const scale=box.width/(canvas!.clientWidth||box.width||1);
+    for(const floor of this.shownFloors)for(const room of floor.rooms){const p=at.get(this.roomKey(floor,room));if(p)out.set(`${floor.id}/${room.id}`,{x:box.left+p.x*scale,y:box.top+p.y*scale-(this.stacked?0:above)});}
     return out;
   }
   /** Who the tracked devices place in a room, by name; nothing while names are hidden on this screen. */

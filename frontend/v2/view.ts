@@ -54,12 +54,13 @@ import type { FanItem } from './fan';
 import { asBefore, centred, changes, DIAL_ARC, dimmed, foreseen, lampsOn, levelOf, sceneGlow, SphereGesture, suitedScene, wound, type Lamp, type Moment } from './sphere';
 import { devicesOf, REACH_KINDS, type Standing } from './reach';
 import './compass';
-import type { CompassDone, MPNexusCompass } from './compass';
+import type { CompassDone, CompassLook, CompassMusic, MPNexusCompass } from './compass';
+import { nextSteps, type NextStep } from './gestures';
 import './daylight';
 import './room-view';
 import './star-clock';
 import './carry';
-import type { CarryRoom, CarryWay, MPNexusCarry } from './carry';
+import { carryWay, type CarryRoom, type CarryWay, type MPNexusCarry } from './carry';
 import { fillRanges, followRange } from '../range-fill';
 import type { HousePerson } from '../spatial/scene';
 import './arc';
@@ -845,7 +846,7 @@ export class MPNexusView extends LitElement {
     if (!plan) return nothing;
     return keyed(`${opts.key}|${this.building}`, html`<mp-spatial-viewer bare ?gathered=${!opts.stage} ?quiet=${opts.quiet ?? false} ?expandable=${opts.expandable ?? false} .plan=${plan} .scope=${this.building} data-aside=${opts.aside ?? nothing} .hass=${opts.hass ?? opts.peek ?? this.hass} .areaHref=${this.areaHref}
       .layer=${opts.layer ?? this.layer} .spin=${opts.spin ?? 0} .palette=${this.palette} .hologram=${this.appearance.planStyle === 'hologram'} .stage=${opts.stage} .floorNotes=${opts.stage && !opts.hass ? this.floorNotes : {}} .sun=${opts.sun} .air=${opts.air} .dream=${opts.dream} .birth=${opts.birth ?? ''} .arrival=${this.appearance.houseArrival ?? 'stars'} @plan-birth=${this.houseDrawn} .sunHour=${opts.sunHour} .art=${opts.hass ? undefined : this.artOf} .artwork=${this.artwork} @sun-hour=${this.moveSun} .calm=${this.appearance.motion === false} .hiddenLayers=${this.appearance.hiddenLayers ?? []} .hiddenEntities=${this.setAside} .presence=${opts.hass ? undefined : this.presence} .screenPresence=${this.profiles[this.homeScreen.choice.profile ?? '']?.presence} .focusRoom=${opts.focus ?? this.room} @plan-ambiance=${opts.ambiance ?? this.planAmbiance} @room-select=${this.planRoom} @room-deselect=${this.planDeselect}
-      @plan-expand=${() => { this.full = true; }} .people=${this.inHouse(opts.hass)} ?asleep=${this.houseAsleep(opts.hass)}></mp-spatial-viewer>`);
+      @plan-expand=${() => { this.full = true; }} .people=${opts.key === 'stage' && this.stageMenu === 'scenes' && this.looked?.alone ? [] : this.inHouse(opts.hass)} ?asleep=${this.houseAsleep(opts.hass)}></mp-spatial-viewer>`);
   }
   /** The people shown above the house, always in the same order: those of the hour shown, when the past is played. */
   private inHouse(hass?: Hass): HousePerson[] {
@@ -4245,7 +4246,7 @@ export class MPNexusView extends LitElement {
   };
   private releaseSun = () => { clearTimeout(this.sunBack); this.sunAsked = undefined; this.requestUpdate(); };
   private openStage(which: '' | 'menu' | 'scenes') {
-    this.stageMenu = this.stageMenu === which ? '' : which; this.peeked = ''; this.poured = undefined; this.scenic = false; this.endDial(); this.reply = undefined;
+    this.stageMenu = this.stageMenu === which ? '' : which; this.peeked = ''; this.poured = undefined; this.scenic = false; this.looked = undefined; this.endDial(); this.reply = undefined;
     if (this.stageMenu === 'scenes') { this.compassSeen++; try { localStorage.setItem('mp-nexus.compass-seen', String(this.compassSeen)); } catch { /* For this page only. */ } void this.readScenes(); }
     this.requestUpdate();
   }
@@ -4254,6 +4255,8 @@ export class MPNexusView extends LitElement {
   private compassSeen = (() => { try { return Number(localStorage.getItem('mp-nexus.compass-seen')) || 0; } catch { return 9; } })();
   /** Whether the scenes took the arc. */
   private scenic = false;
+  /** How the house and the sphere follow the menu. */
+  private looked?: CompassLook;
   /** What a value being set would leave, shown on the house before it is asked. */
   private poured?: SceneTarget[];
   private get compass() { return this.renderRoot.querySelector<MPNexusCompass>('mp-nexus-compass'); }
@@ -4275,6 +4278,31 @@ export class MPNexusView extends LitElement {
   private compassDone = (e: CustomEvent<CompassDone>) => {
     const { name, words, hue, before, ids } = e.detail; this.stageMenu = ''; this.poured = undefined;
     this.reply = { id: COMPASS, name, words, night: false, hue, before, ids, confirmed: false }; this.closeReply(10_500); this.requestUpdate();
+  };
+  /** What usually goes along with what was just set, in the same rooms; one touch does it, and « Undo » takes everything back. */
+  private get nextOnes(): NextStep[] {
+    const reply = this.reply; if (reply?.id !== COMPASS || reply.undone || !reply.ids.length) return [];
+    return nextSteps(reply.ids, this.placed.map(p => p.room), this.hass?.states ?? {}, { sound: !this.mediaReadOnlyGuest, celsius: this.hass?.config?.unit_system?.temperature !== '°F' }).slice(0, this.clientWidth < 360 ? 1 : 2);
+  }
+  private nextWords({ kind, ids, soft }: NextStep): [ask: string, done: string] {
+    const n = ids.length, v = '18°'; return kind === 'cover' ? [tr('Fermer le volet|Fermer les volets', { n }), tr('Volets fermés')] : kind === 'light' ? soft ? [tr('Tamiser la lumière|Tamiser les lumières', { n }), tr('Lumière à {v}', { v: tr('{n} %', { n: 25 }) })] : [tr('Éteindre la lumière|Éteindre les lumières', { n }), tr('Lumière éteinte')] : kind === 'sound' ? [tr('Couper la musique'), tr('Musique en pause')] : [tr('Baisser à {v}', { v }), tr('{v} demandés', { v })];
+  }
+  private takeNext(step: NextStep) {
+    const reply = this.reply, states = this.hass?.states ?? {}; if (!reply || !this.online) return;
+    const before = { ...reply.before }; for (const id of step.ids) if (states[id]) before[id] ??= states[id]!;
+    const words = [reply.words || this.replyWords(), this.nextWords(step)[1]].filter(Boolean).join(' · ');
+    for (const { domain, service, data } of step.orders) this.call(domain, service, data);
+    this.reply = { ...reply, before, words, ids: [...new Set([...reply.ids, ...step.ids])] }; this.closeReply(10_500); this.requestUpdate();
+  }
+  /** Music brought to another room from the sphere: told once Home Assistant accepted it. */
+  private compassMusic = async (e: CustomEvent<CompassMusic>) => {
+    const { names: [here, there], move } = e.detail; this.stageMenu = ''; this.poured = undefined; this.requestUpdate(); if (!this.online || !this.hass || this.mediaReadOnlyGuest) return;
+    try { await this.passMusic(e.detail); this.reply = { id: COMPASS, name: there, words: this.passed(move, here, there), night: false, hue: 260, before: {}, ids: [], confirmed: true }; this.closeReply(); this.requestUpdate(); }
+    catch { this.noteDial(tr('La commande multimédia a échoué. Vérifiez les droits et la disponibilité du lecteur.')); }
+  };
+  private musicPass = (from: string, to: string) => {
+    const states = this.hass?.states ?? {}; if (mediaIsTv(states[from]) || mediaIsTv(states[to])) return undefined;
+    const way = carryWay(states, this.playerSystem, from, to); return way && { from, to, move: way.move };
   };
   /** What the scenes of Nexus hold, read each time the arc opens: they may have been changed meanwhile. */
   private sceneTargets = new Map<string, SceneTarget[]>();
@@ -4453,15 +4481,18 @@ export class MPNexusView extends LitElement {
   private playerSystem = (id: string) => this.isMusicAssistantPlayer(id) ? 'music_assistant' : this.hass?.entities?.[id]?.platform;
   /** Music carried from a room to another on the plan: what is said is what Home Assistant accepted. */
   private carryMusic = async (e: CustomEvent<{ from: string; to: string; move?: CarryWay['move']; names: [string, string] }>) => {
-    const { from, to, move, names: [here, there] } = e.detail, carry = e.currentTarget as MPNexusCarry, service = (domain: string, name: string, data: Record<string, unknown>) => this.hass!.callService(domain, name, data);
+    const { move, names: [here, there] } = e.detail, carry = e.currentTarget as MPNexusCarry;
     if (!this.online || !this.hass || this.mediaReadOnlyGuest) return;
-    try {
-      if (move === 'transfer') await service('music_assistant', 'transfer_queue', { entity_id: to, source_player: from, auto_play: true });
-      else if (move !== 'leave') await service('media_player', 'join', { entity_id: from, group_members: [to] });
-      if (move === 'handoff' || move === 'leave') await service('media_player', 'unjoin', { entity_id: from });
-      carry.say(!move ? tr('{here} et {there} jouent ensemble.', { here, there }) : move === 'leave' ? tr('{here} s’arrête, {there} continue.', { here, there }) : tr('La musique continue : {room}.', { room: there }));
-    } catch { carry.say(tr('La commande multimédia a échoué. Vérifiez les droits et la disponibilité du lecteur.')); }
+    try { await this.passMusic(e.detail); carry.say(this.passed(move, here, there)); }
+    catch { carry.say(tr('La commande multimédia a échoué. Vérifiez les droits et la disponibilité du lecteur.')); }
   };
+  private passed(move: CarryWay['move'], here: string, there: string) { return !move ? tr('{here} et {there} jouent ensemble.', { here, there }) : move === 'leave' ? tr('{here} s’arrête, {there} continue.', { here, there }) : tr('La musique continue : {room}.', { room: there }); }
+  private async passMusic({ from, to, move }: { from: string; to: string; move?: CarryWay['move'] }) {
+    const service = (domain: string, name: string, data: Record<string, unknown>) => this.hass!.callService(domain, name, data);
+    if (move === 'transfer') await service('music_assistant', 'transfer_queue', { entity_id: to, source_player: from, auto_play: true });
+    else if (move !== 'leave') await service('media_player', 'join', { entity_id: from, group_members: [to] });
+    if (move === 'handoff' || move === 'leave') await service('media_player', 'unjoin', { entity_id: from });
+  }
   /** Music opens on any player of a room, for whoever may see it. */
   private playersOf(room: SpatialRoom) { return this.visible(roomEntityIds(room).filter(id => id.startsWith('media_player.'))); }
   private stageHome(weather?: HAState) {
@@ -4483,13 +4514,14 @@ export class MPNexusView extends LitElement {
     const reach = phone ? 190 : Math.max(first + (right.length + beside.length) * step, first + left.length * step) + 60, y = (x: number) => -(x * x * curve), ticks = Array.from({ length: Math.floor(reach / 12) * 2 + 1 }, (_, i) => (i - Math.floor(reach / 12)) * 12).map(x => `M${x} ${(y(x) + 3).toFixed(1)}v${x % 60 ? 4 : 8}`).join('');
     const ring = html`<svg class="sring" aria-hidden="true" width=${reach * 2} height="80" viewBox=${`${-reach} -70 ${reach * 2} 80`}><path d=${`M${-reach} ${y(reach)}Q0 ${-y(reach)} ${reach} ${y(reach)}`}/><path class="tick" d=${ticks}/></svg>`;
     const voiced = this.stageVoiced, fan = this.stageMenu === 'scenes' && !voiced ? this.fanItems() : undefined, reply = !voiced && !fan ? this.reply : undefined, glow = this.peeked ? sceneGlow(this.peeked === LIGHTS_OUT ? 'power' : sceneIcon(this.hass?.states[this.peeked])).hue : reply?.confirmed ? reply.hue : this.dial ? 36 : undefined;
-    const orb = (slot = '') => html`<button class="sorb" slot=${slot || nothing} aria-label=${voiced ? this.voiceState === 'listening' ? tr('Envoyer') : tr('Parler à Nexus') : !this.reaches ? tr('Parler à Nexus') : tr('Nexus : parler ou régler la maison')} title=${tr('Toucher ou glisser : régler · Rester appuyé : parler')} aria-expanded=${this.stageMenu === 'scenes'} @pointerdown=${this.sphere.down} @pointermove=${this.sphere.move} @pointerup=${this.sphere.up} @pointercancel=${this.sphere.up} @click=${this.sphere.click} @contextmenu=${(e: Event) => e.preventDefault()} @keydown=${this.dialKeys} @wheel=${this.dialWheel}><mp-nexus-orb .mood=${mood} .tint=${glow} .still=${still}></mp-nexus-orb></button>`;
+    const orb = (slot = '') => html`<button class="sorb" slot=${slot || nothing} aria-label=${voiced ? this.voiceState === 'listening' ? tr('Envoyer') : tr('Parler à Nexus') : !this.reaches ? tr('Parler à Nexus') : tr('Nexus : parler ou régler la maison')} title=${tr('Toucher ou glisser : régler · Rester appuyé : parler')} aria-expanded=${this.stageMenu === 'scenes'} @pointerdown=${this.sphere.down} @pointermove=${this.sphere.move} @pointerup=${this.sphere.up} @pointercancel=${this.sphere.up} @click=${this.sphere.click} @contextmenu=${(e: Event) => e.preventDefault()} @keydown=${this.dialKeys} @wheel=${this.dialWheel}><mp-nexus-orb .mood=${mood} .tint=${glow} .fill=${fan ? this.looked?.fill : undefined} .still=${still}></mp-nexus-orb></button>`;
+    const next = reply?.confirmed ? this.nextOnes : [];
     const aside = fan ? 'scenes' : voiced ? 'voice' : reply?.name ? 'reply' : this.dial || this.dialNote ? 'dial' : undefined;
     const walk = inside ? this.tour : [], step0 = walk.findIndex(room => room.id === this.room);
     const insider = () => this.renderRoot.querySelector<MPNexusRoom>('mp-nexus-room');
     const flat = phone && this.clientWidth > this.clientHeight, reachX = Math.round(flat ? Math.min(300, this.clientWidth * .35) : phone ? Math.min(150, this.clientWidth / 2 - 48) : Math.min(Math.max(370, this.clientWidth * .15), this.clientWidth * .3)), rise = Math.round(flat ? this.clientHeight * .4 : phone ? Math.min(205, this.clientHeight * .3) : Math.min(Math.max(240, this.clientHeight * .24), this.clientHeight * .3));
     const shortcuts = this.visible(this.daily.shortcuts).filter(id => this.state(id));
-    return html`<main class="shome" data-sphere=${aside ?? nothing} ?data-scenic=${this.scenic} ?data-peek=${!!this.peeked || !!this.poured?.length} ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
+    return html`<main class="shome" data-sphere=${aside ?? nothing} ?data-aim=${!!fan && !!this.looked?.aim} ?data-scenic=${this.scenic} ?data-peek=${!!this.peeked || !!this.poured?.length} ?data-resting=${this.resting} ?inert=${this.resting} ?data-history=${!!replay} data-inside=${inside ? this.roomPlace : nothing}>
       <div class="plan3d hero stage-plan" ?inert=${!!replay} @pointerdown=${{ handleEvent: this.flickRoom, capture: true }} @pointerup=${{ handleEvent: this.flickRoom, capture: true }} @pointercancel=${{ handleEvent: this.flickRoom, capture: true }} @plan-drawn=${() => insider()?.follow()}>${this.resting ? this.dreamer('stage', weather) : this.viewer({ key: 'stage', hass, peek: this.peekHass, aside: inside ? undefined : aside === 'dial' || aside === 'reply' || this.peeked ? 'shown' : aside, birth: this.birth, stage: this.stageRoom(!!replay, !!side, inside), sun: this.planSun(at.getTime(), weather), air: this.appearance.planStyle === 'hologram' && this.appearance.photoWeather !== false ? skyAir(weather) : undefined, sunHour: replay ? undefined : { hour: at.getHours() + at.getMinutes() / 60 + at.getSeconds() / 3600, text: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at), hint: !this.sunKnown } })}</div>
       ${this.shownLayer === 'media' && !replay && !inside && !side && !aside && !this.stageMenu && !this.resting && !this.saving && !this.full && !this.overlay && !this.nowOpen && !this.sub && !this.musicFor && !this.detail && !this.scenesOpen ? html`<mp-nexus-carry .rooms=${this.carryRooms} .states=${this.hass?.states ?? {}} .platform=${this.playerSystem} .art=${this.artOf} .artwork=${this.artwork} .spots=${() => plan()?.anchors() ?? new Map()} ?still=${still} ?locked=${this.mediaReadOnlyGuest} @carrying=${(e: CustomEvent<boolean>) => { const viewer = plan(); if (viewer) viewer.carrying = e.detail; }} @carry=${this.carryMusic} @open=${(e: CustomEvent<CarryRoom | undefined>) => { if (e.detail) this.room = e.detail.id; }}></mp-nexus-carry>` : nothing}
       ${inside ? html`<mp-nexus-room .room=${placed.room} .states=${this.hass?.states ?? {}} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .place=${this.roomPlace} .still=${still} .touch=${this.appearance.roomTouch === true} .who=${this.whoIn(placed.room, plan())}
@@ -4519,12 +4551,12 @@ export class MPNexusView extends LitElement {
       ${voiced ? html`<div class="sveil" @click=${this.closeOverlay}></div>${this.stageVoice()}` : nothing}
       ${fan ? html`<div class="sscenes" role="group" aria-label=${tr('Autour de la sphère')}>
         <mp-nexus-compass .states=${this.hass?.states ?? {}} .standing=${this.standing} .scenes=${this.appearance.showScenes === false ? undefined : fan} .peeking=${this.peeked} .label=${(id: string, room?: string) => this.name(id, room)} .send=${(domain: string, service: string, data: Record<string, unknown>) => this.call(domain, service, data)}
-          .wide=${this.clientWidth} .high=${this.clientHeight} .phone=${phone} .still=${still} .muted=${this.mediaReadOnlyGuest} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .hint=${this.compassSeen <= 3 ? tr('Touchez, ou glissez depuis la sphère') : ''} @compass-close=${close} @compass-done=${this.compassDone} @fan-run=${this.runScene}
+          .wide=${this.clientWidth} .high=${this.clientHeight} .phone=${phone} .still=${still} .muted=${this.mediaReadOnlyGuest} .unit=${this.hass?.config?.unit_system?.temperature ?? '°C'} .hint=${this.compassSeen <= 3 ? tr('Touchez, ou glissez depuis la sphère') : ''} .anchors=${() => plan()?.anchors(0) ?? new Map()} .pass=${this.musicPass} .head=${this.headRoom} @compass-close=${close} @compass-done=${this.compassDone} @compass-music=${this.compassMusic} @compass-look=${(e: CustomEvent<CompassLook>) => { this.looked = e.detail; this.requestUpdate(); }} @fan-run=${this.runScene}
           @compass-scenes=${(e: CustomEvent<boolean>) => { if (this.scenic !== e.detail) { this.scenic = e.detail; this.requestUpdate(); } }} @compass-foresee=${(e: CustomEvent<SceneTarget[] | undefined>) => { this.poured = e.detail; this.requestUpdate(); }} @compass-glow=${(e: CustomEvent<{ ids: string[]; rgb: string }>) => plan()?.playScene(e.detail.ids, `rgb(${e.detail.rgb})`)}></mp-nexus-compass>
         ${!this.scenic ? nothing : fan.items.length ? html`<mp-nexus-fan .items=${fan.items} .chosen=${fan.chosen} .tag=${phone && this.clientHeight < 620 ? '' : fan.tag} .peeking=${this.peeked} .reach=${reachX} .rise=${rise} .phone=${phone} .still=${still} @fan-run=${this.runScene} @fan-void=${close} @fan-peek=${this.peekScene}></mp-nexus-fan><p class="tip" role="status">${this.peeked ? this.foresight(this.peeked) ? tr('Aperçu : rien n’est encore commandé') : tr('Les pièces concernées') : tr('Restez appuyé sur une scène pour la voir')}</p>` : html`<button class="first" @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sparkle', 24)}${tr('Créer une scène')}</button>`}
         <button class="talk" aria-label=${tr('Parler à Nexus')} @click=${() => { close(); this.openVoice(); }}>${mpIcon('mic', 20)}<span>${tr('Parler')}</span></button>${this.scenic ? html`<button class="set" aria-label=${tr('Gérer les scènes')} @click=${() => { close(); this.scenesOpen = true; }}>${mpIcon('sliders', 20)}<span>${tr('Régler')}</span></button>` : html`<button class="set" aria-label=${tr('Rechercher')} @click=${() => { close(); this.openOverlay('search'); }}>${mpIcon('search', 20)}<span>${tr('Écrire')}</span></button>`}</div>` : nothing}
       ${reply?.name && reply.confirmed ? html`<div class="swaves" aria-hidden="true" style=${`--hue:${reply.hue}`}>${[0, 1, 2, 3].map(i => html`<i style=${`--i:${i}`}></i>`)}</div>` : nothing}
-      ${reply?.name && reply.confirmed ? html`<div class="sreply" role="status"><b class="serif">${reply.undone ? tr('Comme avant') : reply.night ? tr('Bonne nuit') : reply.name}</b><small>${reply.undone ? nothing : html`<span>${reply.words || this.replyWords() || tr('C’est fait')}</span>${Object.keys(asBefore(reply.before, reply.ids)).length ? html`<button @click=${this.undoReply}>${tr('Annuler#undo')}</button>` : nothing}`}</small></div>` : nothing}
+      ${reply?.name && reply.confirmed ? html`<div class="sreply" role="status"><b class="serif">${reply.undone ? tr('Comme avant') : reply.night ? tr('Bonne nuit') : reply.name}</b><small>${reply.undone ? nothing : html`<span>${reply.words || this.replyWords() || tr('C’est fait')}</span>${Object.keys(asBefore(reply.before, reply.ids)).length ? html`<button @click=${this.undoReply}>${tr('Annuler#undo')}</button>` : nothing}`}</small>${next.length ? html`<div class="after"><span>${tr('Et aussi :')}</span>${next.map(step => html`<button @click=${() => this.takeNext(step)}>${this.nextWords(step)[0]}</button>`)}</div>` : nothing}</div>` : nothing}
       ${this.dial ? html`<div class="sreply dial" role="status"><b class="serif">${Math.round(this.dial.level)} %</b><small>${this.dial.room || tr('Toutes les lumières allumées')}</small></div>` : this.dialNote ? html`<div class="sreply dial" role="status"><small>${this.dialNote}</small></div>` : nothing}
       <div class="sbar" role="group" aria-label=${tr('Ambiance du plan')}>${this.sphereRing(phone)}${this.layout === 'desk' ? html`${ring}<div>${left.map((m, i) => mode(m, left.length - 1 - i))}</div>
         ${orb()}

@@ -95,7 +95,7 @@ export function coverOrders(service: 'open_cover' | 'close_cover' | 'stop_cover'
 /** What the orders would leave, for the house to show it before anything is asked. */
 export function foretold(orders: readonly Order[]): SceneTarget[] {
   return orders.flatMap(({ domain, service, data }) => (Array.isArray(data.entity_id) ? data.entity_id as string[] : [String(data.entity_id)]).flatMap((entity_id): SceneTarget[] => {
-    if (domain === 'light') return [{ entity_id, state: service === 'turn_off' ? 'off' : 'on', attributes: typeof data.brightness_pct === 'number' ? { brightness: Math.round(data.brightness_pct * 2.55) } : {} }];
+    if (domain === 'light') return [{ entity_id, state: service === 'turn_off' ? 'off' : 'on', attributes: { ...(typeof data.brightness_pct === 'number' ? { brightness: Math.round(data.brightness_pct * 2.55) } : {}), ...(data.rgb_color ? { rgb_color: data.rgb_color } : {}), ...(data.color_temp_kelvin ? { color_temp_kelvin: data.color_temp_kelvin } : {}) } }];
     if (domain === 'cover' && service !== 'stop_cover') { const to = service === 'open_cover' ? 100 : service === 'close_cover' ? 0 : Number(data.position); return [{ entity_id, state: to ? 'open' : 'closed', attributes: { current_position: to } }]; }
     return [];
   }));

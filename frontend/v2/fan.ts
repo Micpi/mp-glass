@@ -12,7 +12,7 @@ const PEEK_MS = 340;
  * all fit, the arc turns under the finger. Kept under the finger, a scene is shown on the house before it runs.
  */
 export class MPNexusFan extends LitElement {
-  static properties = { items: { attribute: false }, chosen: {}, peeking: {}, tag: {}, reach: { type: Number }, rise: { type: Number }, phone: { type: Boolean }, still: { type: Boolean }, plain: { type: Boolean }, turn: { type: Number }, side: { type: Number }, wide: { type: Number }, axis: {}, at: { state: true } };
+  static properties = { items: { attribute: false }, chosen: {}, also: { attribute: false }, peeking: {}, tag: {}, reach: { type: Number }, rise: { type: Number }, phone: { type: Boolean }, still: { type: Boolean }, plain: { type: Boolean }, turn: { type: Number }, side: { type: Number }, wide: { type: Number }, axis: {}, at: { state: true } };
   static styles = css`
     :host{position:absolute;left:50%;width:0;height:0;color:#eef6ff;text-shadow:0 1px 8px rgba(0,8,20,.95),0 0 2px rgba(0,8,20,.85);font-family:inherit}
     svg.way{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;transition:opacity .3s}
@@ -41,6 +41,8 @@ export class MPNexusFan extends LitElement {
   items: FanItem[] = [];
   /** The scene put forward, and why. */
   chosen = '';
+  /** The others taken along with it. */
+  also: readonly string[] = [];
   tag = '';
   peeking = '';
   reach = 340;
@@ -121,7 +123,7 @@ export class MPNexusFan extends LitElement {
       ${this.items.map((item, i) => { const o = seen(i); if (o < .05) return nothing; const { x, y } = this.spot(i - this.at), d = Math.hypot(x, y) || 1;
         // The grains of light each scene left on its way out.
         return svg`<g fill=${`rgb(${item.rgb})`} opacity=${o}>${Array.from({ length: 13 }, (_, k) => { const t = .36 + k * .034, off = Math.sin(k * 9.7 + i * 3) * (5.5 * (1 - t) + 1.2); return svg`<circle cx=${(x * t - y / d * off).toFixed(1)} cy=${(y * t + x / d * off).toFixed(1)} r=${(.6 + t * 1.1).toFixed(2)} opacity=${((t - .3) * .95).toFixed(2)}/>`; })}</g>`; })}</svg>
-      ${repeat(this.items, item => item.id, (item, i) => { const { x, y } = this.spot(i - this.at), o = seen(i), hot = item.id === this.chosen, peek = item.id === this.peeking, note = peek ? this.hold ? tr('Relâchez pour lancer') : tr('Touchez pour lancer') : hot && this.tag ? this.tag : item.note;
+      ${repeat(this.items, item => item.id, (item, i) => { const { x, y } = this.spot(i - this.at), o = seen(i), hot = item.id === this.chosen || this.also.includes(item.id), peek = item.id === this.peeking, note = peek ? this.hold ? tr('Relâchez pour lancer') : tr('Touchez pour lancer') : hot && this.tag ? this.tag : item.note;
         return html`<button class=${`out ${hot ? 'hot' : ''} ${peek ? 'peek' : ''}`} data-id=${item.id} style=${`--wide:${wide}px;--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px;--o:${o.toFixed(2)};--rgb:${item.rgb};--i:${i};${o < .3 ? 'pointer-events:none' : ''}`}
           @pointerdown=${this.down} @pointermove=${this.move} @pointerup=${this.up} @pointercancel=${this.up} @pointerenter=${this.enter} @pointerleave=${this.leave} @click=${this.chosenBy} @contextmenu=${(e: Event) => e.preventDefault()} @focus=${(e: FocusEvent) => this.focused(i, e)} @keydown=${(e: KeyboardEvent) => this.key(i, e)}
           aria-label=${item.name} aria-pressed=${this.plain ? hot : nothing}><span class="sign">${mpIcon(item.icon, 24)}</span><b>${item.name}${item.deep && hot ? html`<i>${mpIcon('down', 13)}</i>` : nothing}</b>${note ? html`<small>${note}</small>` : nothing}</button>`; })}`;

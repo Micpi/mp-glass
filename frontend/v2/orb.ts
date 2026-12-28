@@ -14,21 +14,23 @@ const POINTS = Array.from({ length: 620 }, (_, i) => { const y = 1 - 2 * (i + .5
 
 /** The Nexus: a sphere of light points. Some twenty-five pictures a second while it is in sight, a single one with effects off. */
 export class MPNexusOrb extends LitElement {
-  static properties = { mood: {}, tint: { attribute: false }, still: { type: Boolean } };
+  static properties = { mood: {}, tint: { attribute: false }, fill: { attribute: false }, still: { type: Boolean } };
   static styles = css`:host{display:block;position:relative;pointer-events:none}canvas{position:absolute;inset:0;width:100%;height:100%}`;
   mood: OrbMood = 'calm';
   /** The colour of the scene shown or just run, whatever the mood; an alarm keeps its red. */
   tint?: number;
+  /** Set to a value, the sphere fills up to it, from 0 to 1, in the colour of what is set. */
+  fill?: { level: number; hue: number };
   still = false;
   private now = { ...MOODS.calm };
-  private turn = 0; private frame = 0; private last = 0;
+  private turn = 0; private level = 1; private frame = 0; private last = 0;
   private quiet = matchMedia('(prefers-reduced-motion: reduce)');
   private watch = () => this.requestUpdate();
   connectedCallback() { super.connectedCallback(); document.addEventListener('visibilitychange', this.watch); this.quiet.addEventListener('change', this.watch); this.requestUpdate(); }
   disconnectedCallback() { super.disconnectedCallback(); document.removeEventListener('visibilitychange', this.watch); this.quiet.removeEventListener('change', this.watch); cancelAnimationFrame(this.frame); this.frame = 0; }
   private get moving() { return this.isConnected && !this.still && !this.quiet.matches && !document.hidden; }
   protected render() { return html`<canvas aria-hidden="true"></canvas>`; }
-  private get goal() { return { ...MOODS[this.mood], ...this.tint !== undefined && this.mood !== 'alert' ? { hue: this.tint, tint: 95 } : undefined }; }
+  private get goal() { return this.fill ? { ...MOODS[this.mood], hue: this.fill.hue, tint: 95 } : { ...MOODS[this.mood], ...this.tint !== undefined && this.mood !== 'alert' ? { hue: this.tint, tint: 95 } : undefined }; }
   protected updated() {
     if (!this.moving) { cancelAnimationFrame(this.frame); this.frame = requestAnimationFrame(() => { this.frame = 0; this.now = this.goal; this.draw(0, 0); }); return; }
     if (!this.last || !this.frame) this.frame = requestAnimationFrame(this.step);
@@ -54,13 +56,13 @@ export class MPNexusOrb extends LitElement {
     const halo = g.createRadialGradient(c, c, 0, c, c, c); halo.addColorStop(0, `hsla(${m.hue},${m.tint}%,72%,.5)`); halo.addColorStop(.55, `hsla(${m.hue},${m.tint}%,62%,.14)`); halo.addColorStop(1, `hsla(${m.hue},${m.tint}%,60%,0)`); g.fillStyle = halo; g.fillRect(0, 0, w, w);
     // Each beat lets a ring go, which fades before the edge.
     if (this.mood === 'music' && dt) for (const age of [since, since + 1]) { const far = age / 2, force = (Math.floor(beat) - Math.floor(age)) % 2 ? .6 : 1; g.strokeStyle = `hsla(${m.hue},${m.tint}%,78%,${(.42 * (1 - far) ** 2 * force).toFixed(3)})`; g.lineWidth = 1.2; g.beginPath(); g.arc(c, c, w * (.3 + .19 * far), 0, 7); g.stroke(); }
-    const bins = Array.from({ length: 10 }, () => new Path2D());
+    const bins = Array.from({ length: 20 }, () => new Path2D()), fill = this.fill; this.level = dt ? this.level + ((fill?.level ?? 1) - this.level) * Math.min(1, dt * 9) : fill?.level ?? 1;
     for (const [x, y, z] of POINTS) {
       const n = Math.sin(x * 3.1 + t * 1.7) + Math.sin(y * 4.3 - t * 2.1) + Math.sin(z * 3.7 + t * 1.3), q = 1 + m.swell * voice * n * .55, a = this.turn + m.twist * y * 2;
       const X = (x * Math.cos(a) - z * Math.sin(a)) * q, Z = (x * Math.sin(a) + z * Math.cos(a)) * q, f = 1.5 / (1.55 - Z * .5), e = Math.min(1, Math.max(0, (Z + 1.2) / 2.4)), s = .7 + e * 1.7;
-      bins[(y > 0 ? 5 : 0) + Math.min(4, Math.floor(e * 5))]!.rect(c + X * R * f - s / 2, c + y * q * R * f - s / 2, s, s);
+      bins[(fill && (1 - y) / 2 > this.level ? 10 : 0) + (y > 0 ? 5 : 0) + Math.min(4, Math.floor(e * 5))]!.rect(c + X * R * f - s / 2, c + y * q * R * f - s / 2, s, s);
     }
-    bins.forEach((bin, i) => { const e = (i % 5 + .5) / 5; g.fillStyle = `hsla(${Math.round(m.hue + (i > 4 ? 13 : -13))},${Math.round(m.tint)}%,${Math.round(70 + e * 20)}%,${(.2 + e * .8).toFixed(2)})`; g.fill(bin); });
+    bins.forEach((bin, i) => { const e = (i % 5 + .5) / 5; g.fillStyle = `hsla(${Math.round(m.hue + (i % 10 > 4 ? 13 : -13))},${Math.round(m.tint)}%,${Math.round((i > 9 ? 60 : 70) + e * 20)}%,${((.2 + e * .8) * (i > 9 ? .2 : 1)).toFixed(2)})`; g.fill(bin); });
   }
 }
 defineElement('mp-nexus-orb', MPNexusOrb);

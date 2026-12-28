@@ -93,6 +93,9 @@ export const nexusStyles = css`
   :host([layout=phone]) .sorb{width:84px;height:84px}:host([layout=phone]) .sorb mp-nexus-orb{inset:-18px}:host([layout=phone]) .sscenes{bottom:calc(var(--foot) + var(--dock) + 44px)}
   :host([layout=phone]) .sday{left:10px;right:10px;padding:14px 14px 8px 10px}
   @media(prefers-reduced-motion:reduce){.sscenes>button{animation:none}}
+  /* While its rooms are pointed at, the house stays in full light. */
+  .shome[data-sphere=scenes][data-aim]:not([data-scenic]) .stage-plan{opacity:1!important;transform:translateY(-6%) scale(.86)}:host([layout=phone]) .shome[data-sphere=scenes][data-aim]:not([data-scenic]) .stage-plan{transform:translateY(-5%)}.shome[data-aim]::before{opacity:.5!important}
+  .sreply .after{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 6px;font-size:15px;color:#c9dbeb}.sreply .after button{font-size:16px;padding:0 9px}:host([layout=phone]) .sreply .after{font-size:14px;gap:0 2px}:host([layout=phone]) .sreply .after button{font-size:14px;padding:0 6px}
   @media(max-height:619px){.shome:not([data-peek]) .sscenes .tip{display:none}.shome[data-sphere=scenes]:not([data-scenic]) .stage-plan{opacity:.45}}
   mp-nexus-daylight.backdrop{background:none}
   mp-nexus-sky{z-index:-1}.full mp-nexus-sky{z-index:0}

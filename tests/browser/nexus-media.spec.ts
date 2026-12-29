@@ -64,7 +64,6 @@ test('v2 switches the TV remote to trackpad navigation and sends one directional
 });
 
 test('touch on the trackpad stays in the media page and sends one command', async ({ browser }) => {
-  test.setTimeout(45_000);
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   try {

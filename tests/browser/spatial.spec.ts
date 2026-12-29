@@ -670,7 +670,7 @@ test.describe('quota',()=>{
     await expect(dialog.getByRole('status')).toContainText('Limite par minute de Gemini 3.8 Flash atteinte (5 requêtes par minute) : réessayez dans 2 secondes.');
     await expect(dialog.getByRole('button',{name:/^Réessayer dans \d s$/})).toBeDisabled();
     await expect(dialog.getByRole('button',{name:/Réessayer avec/})).toHaveCount(0);
-    await expect(dialog.getByRole('button',{name:'Réessayer',exact:true})).toBeEnabled({timeout:5000});
+    await expect(dialog.getByRole('button',{name:'Réessayer',exact:true})).toBeEnabled();
   });
 });
 

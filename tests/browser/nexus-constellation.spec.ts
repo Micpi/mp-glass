@@ -28,13 +28,15 @@ for (const [name, size] of [['phone', { width: 390, height: 844 }], ['tablet', {
     await expect(cover).toBeVisible({ timeout: 15_000 });
     const from = (await cover.boundingBox())!, x = from.x + from.width / 2, y = from.y + from.height / 2, to = (await spot(page, 'ground/kitchen'))!;
     const touch = await page.context().newCDPSession(page), send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+    // What is said leaves by itself after a few seconds: it is noted as it comes.
+    await nexus(page).locator('mp-nexus-carry p').evaluate(el => { const said = (window as unknown as { said: string[] }).said = [] as string[]; new MutationObserver(() => said.push(el.textContent ?? '')).observe(el, { childList: true, characterData: true, subtree: true }); });
     await send('touchStart', { x, y });
     for (let i = 1; i <= 6; i++) await send('touchMove', { x: x + (to.x - x) * i / 6, y: y + (to.y - y) * i / 6 });
     await expect(nexus(page).locator('mp-nexus-carry .mark.hot')).toHaveAttribute('data-key', 'ground/kitchen');
     // Held over a room for a moment, both would play together: the finger comes back and lets go at once.
     await send('touchMove', { x, y }); await Promise.all([send('touchMove', to), send('touchEnd')]);
     await expect.poll(() => asked(page)).toEqual(expect.arrayContaining(['media_player.join', 'media_player.unjoin']));
-    await expect(nexus(page).locator('mp-nexus-carry p')).toContainText('La musique continue : Cuisine.');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said.join(' '))).toContain('La musique continue : Cuisine.');
     await expect(house(page)).not.toHaveAttribute('carrying');
     await speakers(page, 'sonos'); await expect(cover).toBeVisible(); await cover.tap();
     await expect(nexus(page).locator('mp-nexus-room')).toBeVisible();

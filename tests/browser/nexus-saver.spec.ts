@@ -120,10 +120,10 @@ test('the plan of the screensaver turns and shows its layers in turn', async ({ 
   const viewer = nexus.locator('.saver mp-spatial-viewer');
   await expect(viewer).toHaveJSProperty('spin', 12);
   const chip = nexus.locator('.saver .slayer');
-  await expect(chip).toBeVisible({ timeout: 10_000 });
+  await expect(chip).toBeVisible();
   const before = await chip.textContent();
   const camera = () => viewer.evaluate((v: HTMLElement & { scene?: { view(): { offset: number[] } } }) => v.scene?.view().offset);
-  await expect.poll(camera, { timeout: 10_000 }).toBeTruthy();
+  await expect.poll(camera).toBeTruthy();
   const start = await camera();
   await page.waitForTimeout(800);
   expect(await camera()).not.toEqual(start);

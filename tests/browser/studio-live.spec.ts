@@ -177,7 +177,7 @@ test('a silent reconnect catches up on missed Studio saves and keeps receiving c
     window.liveTest.change({ project: { name: 'Maison au retour' } });
     window.liveTest.reconnect();
   });
-  await expect(title).toHaveText('Maison au retour', { timeout: 10000 });
+  await expect(title).toHaveText('Maison au retour');
   await page.evaluate(() => window.liveTest.change({ project: { name: 'Dernier choix' } }));
   await expect(title).toHaveText('Dernier choix');
   await expect(live).toHaveAttribute('id', 'still-open');
@@ -212,7 +212,7 @@ test('presence saved in the Studio reaches two screens at once, each with its ow
     await expect(tv!.locator('.beacon')).toHaveCount(1);
     // A change missed while disconnected arrives with the subscription that follows.
     await page.evaluate(() => { window.liveTest.disconnect(); window.liveTest.change({ presence: { enabled: false } }); window.liveTest.reconnect(); });
-    await expect(wall!.locator('.beacon')).toHaveCount(0, { timeout: 8000 });
+    await expect(wall!.locator('.beacon')).toHaveCount(0);
     // The profile of the TV removed: the settings of the home apply.
     await other.evaluate(patch => window.liveTest.change(patch), { presence: { identities: false }, interface: { version: 2 as const, screens: {} } });
     await expect(tv!.locator('.beacon')).toHaveAttribute('title', /^Appareil suivi/);

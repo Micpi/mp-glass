@@ -70,7 +70,7 @@ test('a marker waits before changing room, and fades through a short loss', asyn
   await set(page, { zones: { [PHONE]: ['Chambre'] } });
   await expect(phone).toHaveAttribute('title', /Salon/);
   // Nothing else arrives from Home Assistant: the plan moves it by itself.
-  await expect(phone).toHaveAttribute('title', /Chambre/, { timeout: 6000 });
+  await expect(phone).toHaveAttribute('title', /Chambre/);
   await page.locator('mp-spatial-viewer').evaluate((element, id) => {
     const viewer = element as Viewer;
     viewer.hass = { ...viewer.hass, states: { ...viewer.hass.states, [id]: { ...viewer.hass.states[id]!, state: 'unavailable', attributes: {} } } };

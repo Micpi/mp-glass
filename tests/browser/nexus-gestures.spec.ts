@@ -18,8 +18,8 @@ const spot = (page: Page, key: string) => plan(page).evaluate((el, key) => { con
 const living = async (page: Page) => { await expect.poll(() => plan(page).evaluate(el => [...(el as unknown as { anchors(l: number): Map<string, unknown> }).anchors(0).keys()].find(k => k.endsWith('/living')) ?? '')).not.toBe(''); const key = await plan(page).evaluate(el => [...(el as unknown as { anchors(l: number): Map<string, unknown> }).anchors(0).keys()].find(k => k.endsWith('/living'))!); return spot(page, key); };
 const hold = (page: Page) => nexus(page).locator('mp-nexus-hold');
 const middle = async (page: Page, name: string) => { const box = (await hold(page).getByRole('button', { name, exact: true }).locator('.sign').boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
-/** The words have finished coming out around the finger. */
-const still = async (page: Page, name: string) => { let last = { x: 0, y: 0 }; await expect.poll(async () => { const now = await middle(page, name), far = Math.hypot(now.x - last.x, now.y - last.y); last = now; return far; }, { intervals: [150] }).toBeLessThan(.5); return last; };
+/** The words have finished coming out around the finger: not having left it yet is not being there. */
+const still = async (page: Page, name: string) => { await expect.poll(() => hold(page).getByRole('button', { name, exact: true }).evaluate(e => e.getAnimations().filter(a => a.playState !== 'finished').length)).toBe(0); let last = { x: 0, y: 0 }; await expect.poll(async () => { const now = await middle(page, name), far = Math.hypot(now.x - last.x, now.y - last.y); last = now; return far; }, { intervals: [150] }).toBeLessThan(.5); return last; };
 
 test('a room held down gives its settings, a word let go on sets it, and the gesture is taken back', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); const errors = await open(page), at = await living(page);
@@ -40,7 +40,7 @@ test('a room held then let go keeps its words out, and one of them opens the sph
   // Escape puts the words away without opening anything.
   await page.mouse.move(at.x, at.y); await page.mouse.down(); await expect(hold(page).getByRole('group')).toHaveCount(1); await page.mouse.up(); await page.keyboard.press('Escape'); await expect(hold(page).getByRole('group')).toHaveCount(0);
   // A finger that moves turns the house as before.
-  await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x + 60, at.y, { steps: 6 }); await page.waitForTimeout(700); await expect(hold(page).getByRole('group')).toHaveCount(0); await page.mouse.up();
+  await page.mouse.move(at.x, at.y); await Promise.all([page.mouse.down(), page.mouse.move(at.x + 60, at.y, { steps: 6 })]); await page.waitForTimeout(700); await expect(hold(page).getByRole('group')).toHaveCount(0); await page.mouse.up();
   expect(errors).toEqual([]);
 });
 

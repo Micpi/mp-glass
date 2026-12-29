@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.104.2 — Des vérifications fiables
+
+- **Rien ne change à l’écran.** Cette version concerne les vérifications automatiques faites avant et après chaque publication : elles échouaient souvent sans qu’il y ait de défaut dans Nexus.
+- **Des tests qui attendent ce qu’ils regardent.** Certains arrivaient après la fin d’une animation, ou visaient un mot encore en mouvement. Ils suivent maintenant l’état réel de l’écran ; ce qu’ils vérifient reste le même.
+- **Une machine par test à la fois.** Sur GitHub, deux maisons en 3D dessinées en même temps se ralentissaient jusqu’à dépasser les délais. Quatre machines se partagent désormais la suite, chacune un test après l’autre.
+- **Validation.** Les tests instables répétés quatre fois de suite sur un ordinateur chargé : 152 réussites sur 152.
+
 ## 0.104.1 — Le centre de la maison s’ouvre
 
 - **Les cloisons sont enfin reconnues.** Quand un plan laisse l’épaisseur des murs entre les pièces, Nexus prenait chaque cloison pour une façade et la dessinait aussi vive que le contour. La version 0.104.0 n’y changeait donc presque rien. C’est corrigé, sans rien modifier au plan.

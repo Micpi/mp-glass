@@ -3,6 +3,10 @@ const ci = !!process.env.CI;
 export default defineConfig({
   testDir: 'tests/browser',
   webServer: { command: 'npm run dev -- --port 5178', url: 'http://127.0.0.1:5178', reuseExistingServer: false },
+  // The house is drawn without a graphics card here: a picture can take seconds on a busy computer. These are limits, not waits:
+  // a test goes on as soon as what it expects is there.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   // On GitHub a failed test runs once more: a passing incident is reported as « flaky », a real defect fails twice.
   // The first attempt is the one recorded, since the second one has every chance to pass and would tell nothing.
   // Actions and console only: page snapshots doubled the length of the suite and made other tests time out.

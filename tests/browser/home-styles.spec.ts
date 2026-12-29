@@ -174,7 +174,6 @@ async function attachScreen(page: Page, profile: string, initial: ScreenUpdate) 
 }
 
 test('saving in Studio updates two open screens independently, without a navigation', async ({ page, browser }) => {
-  test.setTimeout(60000);
   const initial: ScreenUpdate = { revision: 0, screens: {
     screen_a: { name: 'Tablette', style: 'maison' },
     screen_b: { name: 'Ordinateur', style: 'immersion', roomId: 'living' },

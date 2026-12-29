@@ -2,7 +2,7 @@ import { test, expect, type Locator } from '@playwright/test';
 
 const material = (popup: Locator) => popup.evaluate(e => {
   const s = getComputedStyle(e);
-  return { background: s.backgroundImage, border: s.borderTopColor, radius: s.borderTopLeftRadius, blur: s.backdropFilter, width: e.getBoundingClientRect().width };
+  return { background: s.backgroundImage, border: s.borderTopColor, radius: s.borderTopLeftRadius, blur: s.backdropFilter, width: Math.round(e.getBoundingClientRect().width) };
 });
 
 for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['tablet', { width: 820, height: 1180 }], ['desktop', { width: 1440, height: 900 }]] as const) {

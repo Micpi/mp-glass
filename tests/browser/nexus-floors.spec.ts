@@ -16,7 +16,6 @@ const open = async (page: Page, query = '') => {
 for (const [width, height] of [[320, 568], [390, 844], [844, 390], [820, 1180]] as const) test.describe(`by touch, ${width} × ${height}`, () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width, height } });
   test('the lift answers a tap and a finger sliding along it', async ({ page }) => {
-    test.setTimeout(60_000);
     await open(page);
     await expect(shown(page)).toHaveText('Toute la maison');
     // Every stop on the page, reached by the finger itself: nothing lies over it.
@@ -53,8 +52,10 @@ test('on a wide screen every floor says its state beside its stop, and the ambia
   await expect(shown(page)).toHaveText('Sous-sol');
   await expect(nexus.locator('.smode', { hasText: 'Climat' })).toHaveAttribute('aria-pressed', 'true');
   // The names keep clear of the house and of the clock.
-  const tells = await viewer(page).locator('.lift .tell').evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(r => [r.left, r.top, r.right]));
-  for (const [left, top, right] of tells) { expect(left).toBeGreaterThan(40); expect(top).toBeGreaterThan(150); expect(right).toBeLessThan(270); }
+  await expect(async () => {
+    const tells = await viewer(page).locator('.lift .tell').evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(r => [r.left, r.top, r.right]));
+    for (const [left, top, right] of tells) { expect(left).toBeGreaterThan(40); expect(top).toBeGreaterThan(150); expect(right).toBeLessThan(270); }
+  }).toPass({ timeout: 15_000 });
   // Reached from the keyboard too; a room hides the lift, the house brings it back.
   await stops(page).nth(2).focus(); await page.keyboard.press('Enter'); await expect(shown(page)).toHaveText('Rez-de-chaussée');
   await viewer(page).locator('[data-room="living"] > button').first().evaluate(el => (el as HTMLElement).click());

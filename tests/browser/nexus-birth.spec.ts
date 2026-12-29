@@ -7,14 +7,17 @@ const fresh = (page: Page, look: object = {}) => page.addInitScript(look => {
   const w = window as unknown as { births: number }; w.births = 0;
   addEventListener('plan-birth', () => { w.births++; }, true);
 }, look);
+/** Keeps the drawing at its beginning until `release`: on a busy computer it may be over before the test looks at it. */
+const held = (page: Page) => page.addInitScript(() => addEventListener('plan-birth', e => { (e.composedPath()[0] as unknown as { scene: { born: { step(): void } } }).scene.born.step = () => undefined; }, true));
+const release = (page: Page) => stage(page).evaluate(el => { delete (el as unknown as { scene: { born?: { step?: unknown } } }).scene.born?.step; });
 const births = (page: Page) => page.evaluate(() => (window as unknown as { births: number }).births);
 const stage = (page: Page) => page.locator('mp-nexus-view-v2 .stage-plan mp-spatial-viewer');
 const drawing = (page: Page) => stage(page).evaluate(el => !!(el as Drawn).scene?.born);
-const settled = async (page: Page) => { await expect(stage(page).locator('canvas')).toBeVisible({ timeout: 20_000 }); await expect.poll(() => drawing(page), { timeout: 20_000 }).toBe(false); };
+const settled = async (page: Page) => { await expect(stage(page).locator('canvas')).toBeVisible({ timeout: 40_000 }); await expect.poll(() => drawing(page), { timeout: 40_000 }).toBe(false); };
 
 for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
   test(`the house draws itself each time Nexus is opened on a ${name}`, async ({ page }) => {
-    test.setTimeout(90_000);
+    test.slow(); // The house draws itself three times.
     await page.setViewportSize(size); await fresh(page);
     await page.goto('/?spatial&v2');
     await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
@@ -38,13 +41,13 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
 }
 
 test('a touch while the house draws itself hurries it', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 }); await fresh(page);
+  await page.setViewportSize({ width: 1440, height: 900 }); await fresh(page); await held(page);
   await page.goto('/?spatial&v2');
   await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
   // Held at its beginning, then touched: it still ends, and the house answers.
-  await stage(page).evaluate(el => { (el as Drawn).scene!.born!.age = .1; });
   await page.mouse.click(720, 430);
-  expect(await stage(page).evaluate(el => (el as unknown as { scene: { born?: { rush: boolean } } }).scene.born?.rush ?? true)).toBe(true);
+  expect(await stage(page).evaluate(el => (el as unknown as { scene: { born?: { rush: boolean } } }).scene.born?.rush)).toBe(true);
+  await release(page);
   await settled(page);
 });
 
@@ -52,14 +55,15 @@ test('one floor comes out of the same points as a whole house, goes through them
   test.slow();
   type Sky = HTMLElement & { scene: { born?: { age: number }; gathered?: object; formed: number; restful: number; setDream(speed?: number): void } };
   const sky = () => stage(page).evaluate(el => { const { gathered, formed, restful } = (el as Sky).scene; return { stars: !!gathered, formed, restful }; });
-  await page.setViewportSize({ width: 1024, height: 768 }); await fresh(page);
+  await page.setViewportSize({ width: 1024, height: 768 }); await fresh(page); await held(page);
   await page.goto('/?spatial&v2');
   await expect.poll(() => births(page), { timeout: 20_000 }).toBe(1);
-  await stage(page).evaluate(el => { const { born } = (el as Sky).scene; if (born) born.age = .5; });
   expect((await sky()).stars).toBe(true);
+  await release(page);
   await settled(page); expect(await sky()).toEqual({ stars: false, formed: 1, restful: 0 });
-  await stage(page).evaluate(el => (el as Sky).scene.setDream(2));
-  await expect.poll(async () => (await sky()).formed, { timeout: 15_000 }).toBeLessThan(.95);
+  // Followed picture after picture: the passage may come and go between two looks of the test.
+  await stage(page).evaluate(el => { const { scene } = el as Sky, w = window as unknown as { least: number }; w.least = 1; const look = () => { w.least = Math.min(w.least, scene.formed); requestAnimationFrame(look); }; look(); scene.setDream(2); });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { least: number }).least), { timeout: 30_000 }).toBeLessThan(.95);
   await expect.poll(sky, { timeout: 30_000 }).toEqual({ stars: false, formed: 1, restful: 0 });
 });
 

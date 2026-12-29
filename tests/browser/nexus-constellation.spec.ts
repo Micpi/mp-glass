@@ -25,7 +25,8 @@ for (const [name, size] of [['phone', { width: 390, height: 844 }], ['tablet', {
     test.setTimeout(90_000);
     await open(page); await speakers(page, 'sonos');
     const cover = nexus(page).locator('mp-nexus-carry .disc[data-key="ground/living"]');
-    await expect(cover).toBeVisible({ timeout: 15_000 });
+    // The cover is laid on its room at the next picture; before that it stands in the corner of the page.
+    await expect(cover).toBeVisible({ timeout: 15_000 }); await expect(cover).toHaveAttribute('style', /translate/);
     const from = (await cover.boundingBox())!, x = from.x + from.width / 2, y = from.y + from.height / 2, to = (await spot(page, 'ground/kitchen'))!;
     const touch = await page.context().newCDPSession(page), send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
     // What is said leaves by itself after a few seconds: it is noted as it comes.

@@ -376,6 +376,8 @@ test('a house of several floors opens on all of them with their state, and each 
   await floors.getByRole('button',{name:'Tous les niveaux'}).click();
   await expect(label('ground')).toBeVisible();
   // Touching a floor on the plan opens it too: the middle of the stack is the ground floor.
+  // The house comes back to its place first.
+  let last='';await expect.poll(async()=>{const now=JSON.stringify([await label('ground').boundingBox(),await viewer.evaluate(el=>(el as unknown as {scene:{tween:number}}).scene.tween)]),still=now===last&&now.endsWith(',0]');last=now;return still;},{intervals:[200]}).toBe(true);
   const canvas=(await viewer.locator('canvas').boundingBox())!;
   await page.mouse.click(canvas.x+canvas.width/2,canvas.y+canvas.height/2);
   await expect(floors.getByRole('button',{name:'Rez-de-chaussée',exact:true})).toHaveAttribute('aria-pressed','true');

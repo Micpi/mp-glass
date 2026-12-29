@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.104.3 — Recentrer répond tout de suite
+
+- **Recentrer n’ignore plus un toucher.** Sur le plan 3D, après un appui long sur Recentrer pour enregistrer la vue, le bouton restait sourd pendant presque une seconde. Il répond maintenant dès le toucher suivant.
+- **Encore deux vérifications fiabilisées.** L’une touchait un étage pendant que la maison bougeait encore, l’autre saisissait une pochette de musique avant qu’elle soit posée sur sa pièce.
+
 ## 0.104.2 — Des vérifications fiables
 
 - **Rien ne change à l’écran.** Cette version concerne les vérifications automatiques faites avant et après chaque publication : elles échouaient souvent sans qu’il y ait de défaut dans Nexus.

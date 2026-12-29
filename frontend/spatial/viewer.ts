@@ -92,8 +92,6 @@ const NARROW=640;
 type PlanView=CameraView&{top:boolean};
 /** How long Recentrer is held down before it offers to save the view on screen. */
 const HOLD=550;
-/** A click that follows the window opening is the end of that press, not a request to recentre. */
-const AFTER_HOLD=800;
 const triple=(value:unknown):value is [number,number,number]=>Array.isArray(value)&&value.length===3&&value.every(n=>typeof n==='number'&&Number.isFinite(n));
 /** Saved views come from storage, where anything can be written: keep only cameras that can be framed. */
 function parseViews(raw:string|null):Record<string,PlanView>{
@@ -549,7 +547,8 @@ export class MPSpatialViewer extends LitElement {
   private views:Record<string,PlanView>={};
   private asking = false;
   private hold = 0;
-  private asked = 0;
+  /** The press that opened the window has not ended in its click yet. */
+  private asked = false;
   /** Studio: while set, the next tap on the plan places a door, a window, a television or a speaker in this room. */
   placing?: {floorId:string;roomId:string;prompt:string;what?:string};
   /** The Studio, and it alone, arranges a room by hand: its furniture, its doors and windows, or its players and laundry. `selected` is the piece chosen, as `list:id`, `name` what it is called. */
@@ -1192,6 +1191,7 @@ export class MPSpatialViewer extends LitElement {
   private toggleTop=()=>{ this.topView=!this.topView; this.frame(); };
   /** Hold Recentrer down (or right-click it) to make the view on screen the one it brings back. */
   private startHold=(e:PointerEvent)=>{
+    this.asked=false;
     if(e.button) return;
     clearTimeout(this.hold);
     this.hold=setTimeout(()=>{ this.hold=0; this.ask(); },HOLD) as unknown as number;
@@ -1199,10 +1199,10 @@ export class MPSpatialViewer extends LitElement {
   private endHold=()=>{ clearTimeout(this.hold); this.hold=0; };
   private ask=()=>{
     if(this.preview||!this.currentFloor||!this.scene) return;
-    this.asked=performance.now(); this.asking=true;
+    this.asked=true; this.asking=true;
   };
   /** The press that opened the window ends in a click: it must not recentre on its way out. */
-  private tapRecenter=()=>{ if(performance.now()-this.asked>AFTER_HOLD) this.recenter(); };
+  private tapRecenter=(e:MouseEvent)=>{ const end=this.asked&&e.detail>0; this.asked=false; if(!end) this.recenter(); };
   private saveView=()=>{
     const key=this.viewKey,view=this.scene?.view();
     if(key&&view){ this.views={...this.views,[key]:{...view,top:this.topView}}; writeViews(this.views); }

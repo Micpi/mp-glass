@@ -79,6 +79,8 @@ interface OpeningParts { room:string; opening:SceneOpening; frame:T.LineBasicMat
 interface MediaParts { room:string; kind:MediaKind; screen:T.MeshBasicMaterial; frame:T.LineBasicMaterial; glow?:T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>; rings?:T.Group; /** What it plays, in the hologram: its picture and the colour it gives the room. */ art?:string; picture?:T.CanvasTexture; tint?:T.Color; playing?:boolean }
 interface LaundryParts { room:string; root:T.Group; drum:T.Group; lamp:T.MeshBasicMaterial; running:boolean }
 /** Colours of what the walls hold: frames, glass, door leaves, and each kind of cover. */
+/** The furniture that tells a room from afar. */
+const LARGE=new Set<FurnitureKind>(['bed','sofa','table','round_table','bath','worktop','stairs']);
 const FRAME=0xe3f3ff,OPEN_FRAME=0x8ff0c8,GLASS=0xaee2ff,LEAF=0x8fb8d8,SHUTTER=0xd4e6f6,BLIND=0xe8eef4,CURTAIN=0xf3dcc0,PLAYING=0x7fd0ff,MUSIC=0xc3a6ff;
 /** How far each kind of leaf turns when its contact sensor says it is open. */
 const SWING:Record<OpeningKind,number>={door:Math.PI*.38,french_window:Math.PI*.3,window:Math.PI*.2};
@@ -381,12 +383,20 @@ export class SpatialScene {
   /** Inside a room of the full-page hologram the rest of the house is only a trace. */
   private faded(id:string){return this.inner&&id!==this.inner?1:0;}
   private inner = '';
+  /** 1 while the whole floor is seen at once, 0 inside one of its rooms: from afar, what a room holds steps back behind its walls. */
+  private get afar(){return this.hologram&&this.walls&&!this.stacked&&!this.steady&&this.filling&&!this.arranging?1-(this.fades.get('')??0):0;}
+  /** What is left of a detail seen from afar: `userData.hush`, its share, or a function giving it. */
+  private hushed(part:T.Object3D){
+    let from:T.Object3D|null=part;while(from&&from.userData.hush===undefined)from=from.parent;
+    if(!from)return 1;
+    const share=from.userData.hush as number|(()=>number);return 1-this.afar*(1-(typeof share==='function'?share():share));
+  }
   /** Draws an object fainter as every room it belongs to fades, without touching what its state gives it. */
   private fading(object:T.Object3D,rooms:readonly string[],most=.97){
     object.traverse(part=>{
       const material=(part as T.Mesh).material as T.Material|undefined;if(!material||Array.isArray(material))return;
       const uniforms=(material as T.ShaderMaterial).uniforms;let kept:number[]|undefined;
-      const seen=()=>(rooms.length?1-most*Math.min(...rooms.map(id=>this.fades.get(id)??0)):1)*this.shine;
+      const seen=()=>(rooms.length?1-most*Math.min(...rooms.map(id=>this.fades.get(id)??0)):1)*this.shine*this.hushed(part);
       part.onBeforeRender=()=>{
         const k=seen();kept=undefined;if(k>=1)return;
         if(uniforms?.strength){kept=[Number(uniforms.strength.value),Number(uniforms.flow?.value??0)];uniforms.strength.value=kept[0]!*k;if(uniforms.flow)uniforms.flow.value=kept[1]!*k;(material as T.ShaderMaterial).uniformsNeedUpdate=true;}
@@ -726,6 +736,8 @@ export class SpatialScene {
     // The holder's z axis points to the left of the wall's direction: `into` is +1 when that is the inside of the room.
     const into=inward[0]*-tangent[1]+inward[1]*tangent[0]>=0?1:-1;
     group.add(holder);this.holders.set(opening.key,{object:holder,group,floor});
+    // From afar only what stands open calls the eye, unless doors, windows and blinds are what is looked at.
+    holder.userData.hush=()=>this.openingStates.get(opening.key)?.open||this.look?.openings?1:.36;
     const frame=new T.LineBasicMaterial({color:FRAME,transparent:true,opacity:.95});
     const parts:OpeningParts={room:opening.room,opening,frame,leaves:[],covers:new Map(),bottom:0,top:0,swing:SWING[kind]};
     this.openingParts.set(opening.key,parts);
@@ -869,7 +881,9 @@ export class SpatialScene {
     const mine=this.arranging?.room===room&&dresses(this.arranging),chosen=mine?items.find(item=>item.id===this.arranging!.selected):undefined;
     if(chosen)this.arranger.clear();
     // The piece chosen stands apart, to move without drawing the others again.
-    const objects=[...glass(items.filter(item=>item!==chosen),floor.elevation),...(chosen?[this.arranger.seat(chosen,glass([{...chosen,at:[0,0],rotation:0}],0),floor.elevation,this.colors.selected)]:[])];
+    const others=items.filter(item=>item!==chosen),share=(pieces:SceneFurniture[],hush:number)=>glass(pieces,floor.elevation).map(object=>{object.userData.hush=hush;return object;});
+    // From afar, a room is told by its large pieces; the others come as one enters it.
+    const objects=[...share(others.filter(item=>LARGE.has(item.kind)),.5),...share(others.filter(item=>!LARGE.has(item.kind)),0),...(chosen?[this.arranger.seat(chosen,glass([{...chosen,at:[0,0],rotation:0}],0),floor.elevation,this.colors.selected)]:[])];
     group.add(...objects);this.furnished.set(room,{group,floor,items,objects});
   }
   /** The drum is the only continuously animated part, and runs only while a visible machine is active. */
@@ -1566,13 +1580,13 @@ export class SpatialScene {
     this.levels.set(floor.id,{center,radius:Math.max(box.getSize(new T.Vector3()).length()/2,2),corners:[[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(([x,z])=>new T.Vector3(x,center.y,z))});
   }
   /** Selected room in light, rooms with a light on in warm tones, the others muted while a room is selected or while `level`, a floor of a stack, is pointed at. */
-  highlight(selected:string,ambient:ReadonlyMap<string,RoomAmbient>=new Map(),level='') {
-    const key=JSON.stringify([selected,level,[...ambient],this.colors]);
+  highlight(selected:string,ambient:ReadonlyMap<string,RoomAmbient>=new Map(),level='',openings=false) {
+    const key=JSON.stringify([selected,level,openings,[...ambient],this.colors]);
     if(key===this.styled)return false;
     this.styled=key;
     const trace=this.filling&&this.hologram&&!this.steady&&!!selected,inner=trace?selected:'';
     if(inner!==this.inner){this.inner=inner;for(const id of ['',...this.rooms.keys()])if(!this.fades.has(id))this.fades.set(id,0);this.glide();}
-    this.look={selected,ambient,level};
+    this.look={selected,ambient,level,openings};
     if(this.paint(0))this.glide();
     this.scheduleFlow();
     for(const {room,frame} of this.openingParts.values()){
@@ -1581,7 +1595,7 @@ export class SpatialScene {
     }
     return true;
   }
-  private look?:{selected:string;ambient:ReadonlyMap<string,RoomAmbient>;level:string};
+  private look?:{selected:string;ambient:ReadonlyMap<string,RoomAmbient>;level:string;openings:boolean};
   /** Draws the light asked for, `dt` seconds further on its way: a lamp lit starts at its bulb and runs out to the walls. True while it moves. */
   private paint(dt:number):boolean{
     if(!this.look)return false;
@@ -1623,7 +1637,9 @@ export class SpatialScene {
       let lit:RoomLight|undefined,most=0;
       if(this.hologram&&(!picked||trace))for(const id of picked?[selected]:rooms){const light=this.rooms.get(id)?.light;if(!light)continue;const share=light.on*(light.lamps.length?Math.min(1,Math.max(...light.lamps.map(lamp=>lamp.on*lamp.spread))*1.4):1);if(share>most){most=share;lit=light;}}
       if(lit){const warm=new T.Color(lit.color);lines.color.lerp(warm,.5*most);if(lit.lamps.length)mesh.material.color.lerp(warm,.45*most);}
-      lines.opacity=(picked?1:muted?.35:exterior?.95:.6)*((mesh.userData.quiet as number)??1);if(mesh.userData.pane!==undefined)mesh.material.opacity*=mesh.userData.pane;
+      // From afar a partition is a thin line, brighter round a lit room.
+      const strength=exterior?.95:T.MathUtils.lerp(.6,.3+.3*most,this.afar);
+      lines.opacity=(picked?1:muted?.35:strength)*((mesh.userData.quiet as number)??1);if(mesh.userData.pane!==undefined)mesh.material.opacity*=mesh.userData.pane;
     }
     return moving;
   }

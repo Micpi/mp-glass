@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.104.0 — Une maison plus lisible en un coup d’œil
+
+- **Chaque trait à sa place.** Sur la vue d’ensemble de l’hologramme, le contour de la maison reste vif et les murs intérieurs s’affinent. Les pièces allumées ressortent tout de suite.
+- **Ce qui est ouvert se voit.** Une porte ou une fenêtre fermée se fait discrète ; ouverte, elle garde tout son éclat. En choisissant Volets ou Ouvrants, toutes reviennent au premier plan.
+- **Les meubles quand il faut.** De loin, seuls les grands restent, en léger : lit, canapé, table, baignoire, plan de travail, escalier. En entrant dans une pièce, tous ses meubles et ses détails reviennent.
+- **Des noms plus nets.** Les larges ombres derrière les noms des pièces laissent place à un fin contour sombre, et les noms sont mieux centrés.
+- **Une ampoule veut dire « allumé ».** L’ampoule à côté d’un nom ne s’affiche plus que si la pièce est éclairée. À la souris ou au clavier, celle d’une pièce éteinte revient sur son nom ; au doigt, on entre dans la pièce pour l’allumer.
+- **Rien d’autre ne change.** La maison à plusieurs étages vue en entier, le Studio, la sphère et les couleurs restent les mêmes.
+- **Validation.** Comparé avant et après sur une maison de démonstration de onze pièces très meublées, sur ordinateur, écran large et téléphone ; pas encore dans une vraie maison.
+
 ## 0.103.0 — Nexus propose les ambiances de vos habitudes
 
 - **Nexus remarque ce que vous faites souvent.** Quand une pièce est réglée à la main de la même façon et au même moment, à 30 minutes près, au moins cinq jours sur quatorze, une carte le dit sur l’accueil : « Salon : en semaine, vers 19:00, vous réglez les lumières à 40 %. En faire une ambiance ? »

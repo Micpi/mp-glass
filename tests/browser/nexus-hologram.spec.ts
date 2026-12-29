@@ -478,3 +478,29 @@ test('the photo is blurred behind the whole house, on a wide screen too and what
     await expect.poll(() => viewer(page).evaluate((el, g) => Math.max(...Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>('.labels [data-room]')).filter(e => e.style.visibility !== 'hidden').map(e => { const r = e.getBoundingClientRect(); return Math.hypot((r.left + r.width / 2 - g.x) / g.w, (r.top + r.height / 2 - g.y) / g.h); })), glass)).toBeLessThan(.73);
   }
 });
+
+test('from afar the furniture and what is closed step back, and a dark room keeps its lamp sign for the mouse; inside a room all is there', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await choose(page); await page.goto('/?spatial&v2&furnished');
+  const kitchen = viewer(page).locator('.room-marker[data-room="kitchen"]');
+  await expect(kitchen).toBeVisible();
+  const light = (state: string) => nexus(page).evaluate((el, state) => {
+    const view = el as HTMLElement & { hass: { states: Record<string, { entity_id: string; state: string; attributes: object }> } }, states = { ...view.hass.states };
+    for (const id of ['light.circuit_1', 'light.circuit_2']) states[id] = { ...states[id]!, state };
+    view.hass = { ...view.hass, states };
+  }, state);
+  const sign = kitchen.locator('.ambient-peek'), look = () => sign.evaluate(el => [getComputedStyle(el).opacity, getComputedStyle(el).pointerEvents]);
+  await light('on'); await expect.poll(look).toEqual(['1', 'auto']);
+  await light('off'); await expect.poll(look).toEqual(['0', 'auto']);
+  await kitchen.locator('button').first().hover(); await expect.poll(look).toEqual(['1', 'auto']);
+  // What is left of the furniture (large, then small), of a closed window and of an open one.
+  type Part = { userData: { hush?: number | (() => number) } };
+  const left = () => viewer(page).evaluate(el => {
+    const scene = (el as unknown as { scene: { furnished: Map<string, { objects: Part[] }>; holders: Map<string, { object: Part }>; openingStates: Map<string, { open: boolean }>; hushed: (part: Part) => number } }).scene;
+    const furniture = [...scene.furnished.values()].flatMap(f => f.objects).map(o => scene.hushed(o)), openings = [...scene.holders].filter(([key]) => scene.openingStates.has(key));
+    const of = (open: boolean) => openings.filter(([key]) => scene.openingStates.get(key)!.open === open).map(([, { object }]) => scene.hushed(object));
+    return { furniture: [...new Set(furniture)].sort(), closed: Math.max(...of(false)), open: Math.min(...of(true)) };
+  });
+  await expect.poll(left).toEqual({ furniture: [0, .5], closed: .36, open: 1 });
+  await kitchen.locator('button').first().click();
+  await expect.poll(left).toEqual({ furniture: [1], closed: 1, open: 1 });
+});

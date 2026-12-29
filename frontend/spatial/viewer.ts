@@ -414,7 +414,10 @@ export class MPSpatialViewer extends LitElement {
 .lift small .note,.deck small .note{color:var(--watch);display:block;flex-basis:100%}.lift small .note::before,.deck small .note::before{content:"";display:inline-block;width:6px;height:6px;margin-right:11px;border-radius:50%;background:currentColor;vertical-align:1.5px}
 :host([bare][stage]) .legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 20px;font-size:13px;color:var(--t2);text-shadow:var(--ink)}:host([bare][stage]) .legend span{display:inline-flex;align-items:center;gap:7px;margin:0}:host([bare][stage]) .legend b{width:7px;height:7px;margin:0;flex:none}
 :host([bare][stage]) .labels button{font-size:15px;font-weight:600}:host([bare][stage]) .labels .reading.temp{font-size:17px}
-:host([bare][stage]) .labels .room-marker::before{content:"";position:absolute;z-index:-1;inset:-16px -30px;background:radial-gradient(closest-side,rgba(5,18,34,.74),rgba(5,18,34,.44) 50%,rgba(5,18,34,.13) 78%,transparent);pointer-events:none}
+:host([bare][stage]) .labels .room-marker::before{content:"";position:absolute;z-index:-1;inset:-5px -12px;background:radial-gradient(closest-side,rgba(5,18,34,.5),rgba(5,18,34,.3) 55%,transparent);pointer-events:none}
+:host([bare][stage]) .labels .room-marker>button:not(.ambient-peek,.beacon,[aria-pressed=true]){text-shadow:0 0 3px rgba(3,12,24,.95),0 0 9px rgba(3,12,24,.9),0 1px 14px rgba(3,12,24,.8)}
+/* A lamp stands by a name only while the room is lit; under a mouse or the keyboard, the others show theirs. */
+:host([bare][stage]) .labels .ambient-peek[data-dark]{position:absolute;left:100%;opacity:0;pointer-events:none;transition:opacity .2s}:host([bare][stage]) .labels .room-marker:is(:hover,:focus-within) .ambient-peek[data-dark]{opacity:1;pointer-events:auto}@media(hover:hover){:host([bare][stage]) .labels .ambient-peek[data-dark]{pointer-events:auto}}
 .deck{left:24px}
 /* In the Studio: the room chosen is outlined, each of its corners has a handle, and the names of the others stay. */
 :host([workshop]) :is(.floors,.lift,.deck,.legend,.ambient-peek){display:none!important}
@@ -739,7 +742,7 @@ export class MPSpatialViewer extends LitElement {
       const rooms=floors.flatMap(f=>f.rooms.map(r=>[this.roomKey(f,r),r] as const));
       const recoloured=this.scene.setColors({selected:this.palette.selected,room:this.palette.room,house:this.palette.house});
       this.scene.setFlowMotion(!this.calm);
-      const styled=this.scene.highlight(this.room?.id??'',new Map(rooms.map(([key,r])=>{const laundry=this.laundryForRoom(r);return [key,(this.hologram?hologramAmbient:roomAmbient)(r,states,mode,this.temperatureUnit,laundry.length?laundry.some(unit=>this.laundryInfo(unit).running):undefined,this.palette)];})),this.stacked?this.opening||this.pointed:'');
+      const styled=this.scene.highlight(this.room?.id??'',new Map(rooms.map(([key,r])=>{const laundry=this.laundryForRoom(r);return [key,(this.hologram?hologramAmbient:roomAmbient)(r,states,mode,this.temperatureUnit,laundry.length?laundry.some(unit=>this.laundryInfo(unit).running):undefined,this.palette)];})),this.stacked?this.opening||this.pointed:'',mode==='openings');
       this.scene.setLaundryMode(mode==='laundry'||this.arranging?.what==='media'&&!!this.arrangedRoom?.laundry?.length);
       const devices=this.placedDevices,held=new Map<string,number>(),look=this.presenceLook;
       const beacons=this.scene.setBeacons(devices.map(d=>{const room=this.roomKey(d.floor,d.room),slot=held.get(room)??0;held.set(room,slot+1);return {key:look.masked?this.maskedKey(d.key):d.key,room,slot,count:devices.filter(o=>o.room===d.room).length,color:look.masked?MASKED_TONE:d.tone,opacity:look.opacity*(d.stale?.5:1)};}),look.motion);
@@ -1360,7 +1363,7 @@ export class MPSpatialViewer extends LitElement {
     const category=this.equipmentCategory(mode),climate=mode==='climate'?roomClimateAppearance(roomEntityIds(room),this.hass?.states??{}):undefined;
     const activity=climate?climate.mode==='mixed'?tr('Plusieurs modes actifs'):stateName(HVAC,climate.mode):undefined;
     const label=tr(category.label)+' · '+room.name+' · '+items.length+(activity?' · '+activity:'');
-    return html`<div class="room-marker" style="visibility:hidden" data-room=${room.id}><button class=${readings===nothing?'':'rich'} aria-pressed=${this.selected===room.id} @click=${()=>this.select(room.id)}><span class="name">${lit?html`<i></i>`:nothing}<span title=${room.name}>${room.name}</span></span>${readings}</button>${items.length?html`<button class="ambient-peek" style=${climate?'--equipment-tone:'+climate.color:''} data-active=${active} aria-label=${label} title=${label} aria-haspopup="dialog" @click=${()=>this.pickRoomAmbient(room,mode)}>${mpIcon(climate?.icon??category.icon,15)}</button>`:nothing}</div>`;
+    return html`<div class="room-marker" style="visibility:hidden" data-room=${room.id}><button class=${readings===nothing?'':'rich'} aria-pressed=${this.selected===room.id} @click=${()=>this.select(room.id)}><span class="name">${lit?html`<i></i>`:nothing}<span title=${room.name}>${room.name}</span></span>${readings}</button>${items.length?html`<button class="ambient-peek" style=${climate?'--equipment-tone:'+climate.color:''} data-active=${active} ?data-dark=${mode==='lights'&&!active} aria-label=${label} title=${label} aria-haspopup="dialog" @click=${()=>this.pickRoomAmbient(room,mode)}>${mpIcon(climate?.icon??category.icon,15)}</button>`:nothing}</div>`;
 
   }
   /** The lights of `rooms` (a floor, or the whole house), each once, and those on. */

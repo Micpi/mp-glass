@@ -14,7 +14,8 @@ for (const [name, look, rooms] of [['the hologram', { planStyle: 'hologram' }, [
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(look => localStorage.setItem('mp-nexus.appearance', JSON.stringify(look)), look);
     await page.goto('/?spatial&v2&furnished');
-    await expect.poll(async () => (await pieces(page)).found.map(p => p.room), { timeout: 20_000 }).toEqual([...rooms]);
+    // In the hologram the large pieces of a room stand apart from its small ones, which are put away from afar.
+    await expect.poll(async () => { const found = (await pieces(page)).found.map(p => p.room); return name === 'the hologram' ? [...new Set(found)] : found; }, { timeout: 20_000 }).toEqual([...rooms]);
     await page.waitForTimeout(500);
     expect((await pieces(page)).broken).toBe(0); expect(errors).toEqual([]);
     if (name !== 'the hologram') return;

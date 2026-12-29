@@ -3,6 +3,7 @@ import { HouseWeather, type HouseAir } from './weather';
 import { BIRTH, COMING, HouseBirth, smooth } from './birth';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { insideRoom } from '../../shared/spatial';
+import { outerRuns, outerWalls } from '../../shared/outer-walls';
 import type { FurnitureKind, MediaKind, OpeningKind, Point, SpatialFloor, WallSegment } from '../../shared/spatial';
 import { glassFurniture } from './furniture';
 import { FurnitureArranger, type Arranging, type MovablePiece } from './arrange';
@@ -159,6 +160,8 @@ export class SpatialScene {
   private surfaces: T.Object3D[] = [];
   private solids: T.Object3D[] = [];
   private wallParts: WallParts[] = [];
+  /** What of the walls of the floor drawn faces the outside; unknown outside the hologram and over several floors. */
+  private outer?:ReturnType<typeof outerWalls>;
   private openingParts = new Map<string,OpeningParts>();
   private mediaParts = new Map<string,MediaParts>();
   private laundryParts = new Map<string,LaundryParts>();
@@ -385,6 +388,11 @@ export class SpatialScene {
   private inner = '';
   /** 1 while the whole floor is seen at once, 0 inside one of its rooms: from afar, what a room holds steps back behind its walls. */
   private get afar(){return this.hologram&&this.walls&&!this.stacked&&!this.steady&&this.filling&&!this.arranging?1-(this.fades.get('')??0):0;}
+  /** What is left from afar of an outside wall, `at` its middle and `out` the way out of it: all of it seen from outside, half from inside. */
+  private ahead(at:Point,out:number[]){
+    const length=Math.hypot(out[0]!,out[1]!)||1;
+    return ()=>{const x=this.camera.position.x-at[0],z=this.camera.position.z-at[1];return T.MathUtils.lerp(.42,1,T.MathUtils.smoothstep((x*out[0]!+z*out[1]!)/length/(Math.hypot(x,z)||1),-.12,.12));};
+  }
   /** What is left of a detail seen from afar: `userData.hush`, its share, or a function giving it. */
   private hushed(part:T.Object3D){
     let from:T.Object3D|null=part;while(from&&from.userData.hush===undefined)from=from.parent;
@@ -737,7 +745,8 @@ export class SpatialScene {
     const into=inward[0]*-tangent[1]+inward[1]*tangent[0]>=0?1:-1;
     group.add(holder);this.holders.set(opening.key,{object:holder,group,floor});
     // From afar only what stands open calls the eye, unless doors, windows and blinds are what is looked at.
-    holder.userData.hush=()=>this.openingStates.get(opening.key)?.open||this.look?.openings?1:.36;
+    const least=!this.outer||this.outer(center,tangent)?.36:0;
+    holder.userData.hush=()=>this.openingStates.get(opening.key)?.open||this.look?.openings?1:least;
     const frame=new T.LineBasicMaterial({color:FRAME,transparent:true,opacity:.95});
     const parts:OpeningParts={room:opening.room,opening,frame,leaves:[],covers:new Map(),bottom:0,top:0,swing:SWING[kind]};
     this.openingParts.set(opening.key,parts);
@@ -883,7 +892,7 @@ export class SpatialScene {
     // The piece chosen stands apart, to move without drawing the others again.
     const others=items.filter(item=>item!==chosen),share=(pieces:SceneFurniture[],hush:number)=>glass(pieces,floor.elevation).map(object=>{object.userData.hush=hush;return object;});
     // From afar, a room is told by its large pieces; the others come as one enters it.
-    const objects=[...share(others.filter(item=>LARGE.has(item.kind)),.5),...share(others.filter(item=>!LARGE.has(item.kind)),0),...(chosen?[this.arranger.seat(chosen,glass([{...chosen,at:[0,0],rotation:0}],0),floor.elevation,this.colors.selected)]:[])];
+    const objects=[...share(others.filter(item=>LARGE.has(item.kind)),.34),...share(others.filter(item=>!LARGE.has(item.kind)),0),...(chosen?[this.arranger.seat(chosen,glass([{...chosen,at:[0,0],rotation:0}],0),floor.elevation,this.colors.selected)]:[])];
     group.add(...objects);this.furnished.set(room,{group,floor,items,objects});
   }
   /** The drum is the only continuously animated part, and runs only while a visible machine is active. */
@@ -1255,9 +1264,16 @@ export class SpatialScene {
     // Each wall once (a shared partition is not drawn twice), a pane of glass lit along its top and at its foot. No box outline:
     // the pieces of a wall, and walls meeting at a corner, join without seams. A curved wall is one piece following its curve,
     // so it has no facets either. Exterior walls are thicker and brighter, and the corners of the house stand out with a vertical line.
-    const ends=new Map<string,{lines:T.LineBasicMaterial;rooms:string[];at:[number,number];direction:number}[]>();
-    for(const {a,b,rooms,path} of segments){
-      const exterior=rooms.length===1,height=walls?floor.height:.035,thickness=exterior?.14:.07;
+    const ends=new Map<string,{lines:T.LineBasicMaterial;rooms:string[];ahead?:()=>number;at:[number,number];direction:number}[]>();
+    // In the hologram, rooms drawn with the thickness of their walls between them still have partitions, not outside walls.
+    const outer=this.hologram&&walls&&!this.stacked?outerWalls(floor.rooms):undefined;this.outer=outer;
+    const pieces=segments.flatMap(s=>{
+      if(!outer||s.rooms.length>1)return [{...s,exterior:s.rooms.length===1,side:0}];
+      if(s.path?.length){const k=Math.floor(s.path.length/2),line=[s.a,...s.path,s.b],from=line[k]!,to=line[k+2]!;const side=outer(line[k+1]!,[to[0]-from[0],to[1]-from[1]]);return [{...s,exterior:!!side,side}];}
+      return outerRuns(s.a,s.b,outer).map(run=>({a:run.a,b:run.b,rooms:s.rooms,path:undefined,exterior:!!run.outer,side:run.outer}));
+    });
+    for(const {a,b,rooms,path,exterior,side} of pieces){
+      const height=walls?floor.height:.035,thickness=exterior?.14:.07;
       const points=[a,...path??[],b],curved=points.length>2;
       const material=new T.MeshBasicMaterial({color:exterior?0x7cc4ff:0x6abaff,transparent:true,opacity:walls?(exterior?.1:.06):(exterior?.35:.2),depthWrite:false});
       const lines=new T.LineBasicMaterial({color:exterior?0xb5e2ff:0x94d5ff,transparent:true,depthWrite:false,opacity:exterior?.95:.6});
@@ -1275,12 +1291,21 @@ export class SpatialScene {
         // In the wall's frame (x from a to b, y up), along its middle.
         mesh.add(new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(walls?[-x,y,0,x,y,0,-x,-y,0,x,-y,0]:[-x,y,0,x,y,0],3)),lines));
       }
+      // From afar a partition is told by its line on the floor; its top and its pane, which would cross those of the others, go.
+      if(outer&&!exterior){
+        const drawn=mesh.children[0] as T.LineSegments,at=drawn.geometry.getAttribute('position'),half=at.count/2,cut=(from:number)=>new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(at.array.slice(from*3,(from+half)*3),3));
+        const high=new T.LineSegments(cut(0),lines),low=new T.LineSegments(cut(half),lines),hush=(least:number)=>()=>least+(1-least)*Number(mesh.userData.lit??0);
+        drawn.geometry.dispose();mesh.remove(drawn);mesh.add(high,low);mesh.userData.hush=hush(.1);high.userData.hush=hush(0);low.userData.hush=1;
+      }
+      // The walls behind the house, seen from inside, stand back from those in front.
+      const ahead=side?this.ahead([(a[0]+b[0])/2,(a[1]+b[1])/2],[-(b[1]-a[1])*side,(b[0]-a[0])*side]):undefined;
+      if(ahead)mesh.userData.hush=ahead;
       mesh.userData.floorId=floor.id;
       group.add(mesh);this.fading(mesh,rooms);this.wallParts.push({floor:floor.id,rooms,mesh,lines,exterior});this.solids.push(mesh);
       if(exterior&&walls)for(const [end,near] of [[a,points[1]!],[b,points.at(-2)!]] as const){
         const key=`${Math.round(end[0]*1000)},${Math.round(end[1]*1000)}`;
         // Where the wall leaves this end, so that a smooth join between two pieces gets no line.
-        ends.set(key,[...ends.get(key)??[],{lines,rooms,at:[end[0],end[1]],direction:Math.atan2(near[1]-end[1],near[0]-end[0])}]);
+        ends.set(key,[...ends.get(key)??[],{lines,rooms,ahead,at:[end[0],end[1]],direction:Math.atan2(near[1]-end[1],near[0]-end[0])}]);
       }
     }
     for(const meeting of ends.values()){
@@ -1288,6 +1313,7 @@ export class SpatialScene {
       if(!corner)continue;
       const [x,z]=corner.at,y=floor.elevation;
       const post=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([x,y,z,x,y+floor.height,z],3)),corner.lines);
+      if(corner.ahead)post.userData.hush=()=>Math.max(...meeting.map(w=>w.ahead?.()??1));
       this.fading(post,corner.rooms);group.add(post);
     }
   }
@@ -1638,7 +1664,7 @@ export class SpatialScene {
       if(this.hologram&&(!picked||trace))for(const id of picked?[selected]:rooms){const light=this.rooms.get(id)?.light;if(!light)continue;const share=light.on*(light.lamps.length?Math.min(1,Math.max(...light.lamps.map(lamp=>lamp.on*lamp.spread))*1.4):1);if(share>most){most=share;lit=light;}}
       if(lit){const warm=new T.Color(lit.color);lines.color.lerp(warm,.5*most);if(lit.lamps.length)mesh.material.color.lerp(warm,.45*most);}
       // From afar a partition is a thin line, brighter round a lit room.
-      const strength=exterior?.95:T.MathUtils.lerp(.6,.3+.3*most,this.afar);
+      const strength=exterior?.95:T.MathUtils.lerp(.6,.36+.24*most,this.afar);mesh.userData.lit=most;
       lines.opacity=(picked?1:muted?.35:strength)*((mesh.userData.quiet as number)??1);if(mesh.userData.pane!==undefined)mesh.material.opacity*=mesh.userData.pane;
     }
     return moving;

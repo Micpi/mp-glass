@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.104.1 — Le centre de la maison s’ouvre
+
+- **Les cloisons sont enfin reconnues.** Quand un plan laisse l’épaisseur des murs entre les pièces, Nexus prenait chaque cloison pour une façade et la dessinait aussi vive que le contour. La version 0.104.0 n’y changeait donc presque rien. C’est corrigé, sans rien modifier au plan.
+- **Un plan ouvert vu de loin.** Sur la vue d’ensemble de l’hologramme, les cloisons ne sont plus qu’un tracé au sol et les portes intérieures fermées disparaissent. Une porte ouverte reste visible, et Volets ou Ouvrants les remontre toutes.
+- **Du relief.** Les façades du fond passent derrière celles de devant, et suivent quand on tourne la maison.
+- **Une pièce allumée se détache.** Ses murs reviennent avec sa lumière.
+- **Rien ne change à l’intérieur d’une pièce**, ni pour la maison à plusieurs étages vue en entier, ni dans le Studio.
+- **Validation.** Comparé avant et après sur un plan de onze pièces aux murs épais, de haut et presque à l’horizontale ; pas encore dans une vraie maison.
+
 ## 0.104.0 — Une maison plus lisible en un coup d’œil
 
 - **Chaque trait à sa place.** Sur la vue d’ensemble de l’hologramme, le contour de la maison reste vif et les murs intérieurs s’affinent. Les pièces allumées ressortent tout de suite.

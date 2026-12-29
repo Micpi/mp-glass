@@ -496,11 +496,11 @@ test('from afar the furniture and what is closed step back, and a dark room keep
   type Part = { userData: { hush?: number | (() => number) } };
   const left = () => viewer(page).evaluate(el => {
     const scene = (el as unknown as { scene: { furnished: Map<string, { objects: Part[] }>; holders: Map<string, { object: Part }>; openingStates: Map<string, { open: boolean }>; hushed: (part: Part) => number } }).scene;
-    const furniture = [...scene.furnished.values()].flatMap(f => f.objects).map(o => scene.hushed(o)), openings = [...scene.holders].filter(([key]) => scene.openingStates.has(key));
+    const furniture = [...scene.furnished.values()].flatMap(f => f.objects).map(o => Math.round(scene.hushed(o) * 100) / 100), openings = [...scene.holders].filter(([key]) => scene.openingStates.has(key));
     const of = (open: boolean) => openings.filter(([key]) => scene.openingStates.get(key)!.open === open).map(([, { object }]) => scene.hushed(object));
     return { furniture: [...new Set(furniture)].sort(), closed: Math.max(...of(false)), open: Math.min(...of(true)) };
   });
-  await expect.poll(left).toEqual({ furniture: [0, .5], closed: .36, open: 1 });
+  await expect.poll(left).toEqual({ furniture: [0, .34], closed: .36, open: 1 });
   await kitchen.locator('button').first().click();
   await expect.poll(left).toEqual({ furniture: [1], closed: 1, open: 1 });
 });

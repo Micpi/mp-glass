@@ -219,6 +219,13 @@ export class SpatialScene {
   private touches = 0;
   /** Two fingers that started beside the house: they still pinch to zoom, without turning or moving it. */
   private pinch = new Map<number,{x:number;y:number}>();
+  /** A finger on what lies over the house (the name of a room, a cover): a second one makes them pinch the house together. */
+  private resting?:PointerEvent;
+  private restingOn?:EventTarget;
+  /** Fingers taken over from what lies over the house, until they are lifted. */
+  private adopted = new Set<number>();
+  private adoptedUntil = -1e9;
+  private adopting = false;
   private wheelMode?: 'plan'|'page';
   private wheelAt = 0;
   private hover = 0;
@@ -267,6 +274,9 @@ export class SpatialScene {
     this.renderer.render=(scene,camera)=>{const r=this.pouring?this.veil:1;if(r>=1){draw(scene,camera);return;}const kept=new Map<T.Material,number>();this.group.traverse(o=>{const m=(o as T.Mesh).material;for(const x of Array.isArray(m)?m:m?[m]:[])if(x.transparent&&!kept.has(x)){kept.set(x,x.opacity);x.opacity*=r;}});draw(scene,camera);for(const [m,k] of kept)m.opacity=k;};
     this.controls=new OrbitControls(this.camera,canvas);
     this.controls.enableDamping=false;this.controls.minDistance=1;this.controls.maxDistance=1000;this.controls.maxPolarAngle=Math.PI*.49;
+    // OrbitControls listens to the whole page while a finger holds the house, and would turn it by any other finger too: from one to the other, it spun.
+    const inner=this.controls as unknown as Record<'_onPointerMove'|'_onPointerUp',(e:PointerEvent)=>void>&{_pointers:number[]};
+    for(const name of ['_onPointerMove','_onPointerUp'] as const){const heard=inner[name];inner[name]=e=>{if(inner._pointers.includes(e.pointerId))heard(e);};}
     // OrbitControls blocks every touch scroll; vertical scrolling stays native and is cancelled only for gestures on the house.
     canvas.style.touchAction='pan-y';
     this.controls.addEventListener('change',this.render);
@@ -278,6 +288,9 @@ export class SpatialScene {
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])host.addEventListener(type,this.gate as EventListener,true);
     host.addEventListener('wheel',this.wheelGate,{capture:true,passive:true});
     window.addEventListener('pointerup',this.release);window.addEventListener('pointercancel',this.release);
+    window.addEventListener('pointerdown',this.above);window.addEventListener('pointermove',this.track,true);window.addEventListener('click',this.afterPinch,true);
+    for(const type of ['pointerup','pointercancel'] as const)window.addEventListener(type,this.unrest,true);
+    for(const type of ['touchstart','touchmove'] as const)host.parentElement?.addEventListener(type,this.hold,{passive:false});
     canvas.addEventListener('touchstart',this.touch,{passive:false});canvas.addEventListener('touchmove',this.touch,{passive:false});
     canvas.addEventListener('touchend',this.touch);canvas.addEventListener('touchcancel',this.touch);
     canvas.addEventListener('keydown',this.key);
@@ -496,9 +509,11 @@ export class SpatialScene {
   }
   /** Capture phase, before OrbitControls: pointers of a gesture started beside the house never reach it. */
   private gate=(e:PointerEvent)=>{
+    if(this.adopting)return;
     if(this.arrangeGate(e)){e.stopImmediatePropagation();return;}
     if(e.type==='pointerdown'){
       if(!this.pointers.size&&!this.touches)this.mode=undefined;
+      if(e.pointerType==='touch'&&!e.isPrimary)this.join();
       const plan=this.decide(e.clientX,e.clientY,e.pointerType==='mouse'?0:SLOP)==='plan';
       this.pointers.set(e.pointerId,plan);this.hurry();
       if(!plan){
@@ -515,8 +530,46 @@ export class SpatialScene {
     if(e.type==='pointermove'&&this.pinch.has(e.pointerId))this.pinchMove(e);
     if(e.type==='pointerup'||e.type==='pointercancel')this.release(e);
   };
+  /** Whether a finger is on something that lies over the house and moves with it, rather than on a window or a button of the page. */
+  private isAbove(e:PointerEvent){
+    const box=this.host.getBoundingClientRect(),stage=this.host.parentElement;
+    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)return false;
+    const path=e.composedPath();
+    return path.some(el=>el instanceof HTMLElement&&(this.filling&&el.hasAttribute('data-on-house')||path.includes(stage!)&&el.matches('.labels,.lift')));
+  }
+  /** After what lies over the house has heard the finger: alone it is left to it, with another one they pinch the house. */
+  private above=(e:PointerEvent)=>{
+    if(e.pointerType!=='touch'||e.composedPath().includes(this.host))return;
+    if(e.isPrimary)this.resting=undefined;
+    if(this.arranger.holding||!this.isAbove(e))return;
+    if(this.pointers.size+(this.resting?1:0)===1&&!e.isPrimary){this.join();this.adopt(e,e.composedPath()[0]!);}
+    else if(!this.pointers.size&&!this.resting){this.resting=e;this.restingOn=e.composedPath()[0];}
+  };
+  private track=(e:PointerEvent)=>{if(this.resting?.pointerId===e.pointerId)this.resting=e;};
+  private unrest=(e:PointerEvent)=>{if(!this.adopting&&this.resting?.pointerId===e.pointerId)this.resting=undefined;};
+  /** The finger that rested over the house, now that there are two. */
+  private join(){const e=this.resting,on=this.restingOn;this.resting=undefined;if(e&&on&&!this.pointers.size)this.adopt(e,on);}
+  /** Takes a finger from what it is `on`, which lets go of it, and gives it to the gesture on the house. */
+  private adopt(e:PointerEvent,on:EventTarget){
+    const canvas=this.renderer.domElement,{pointerId,clientX,clientY}=e;
+    this.adopting=true;
+    try{
+      on.dispatchEvent(new PointerEvent('pointercancel',{pointerId,pointerType:'touch',clientX,clientY,bubbles:true,composed:true}));
+      canvas.setPointerCapture(pointerId);
+    }catch{return;/* The finger has already gone. */}finally{this.adopting=false;}
+    const plan=(this.mode??='plan')==='plan';
+    this.pointers.set(pointerId,plan);this.adopted.add(pointerId);this.down={x:Infinity,y:Infinity};this.hurry();this.engage();
+    if(plan)(this.controls as unknown as {_onPointerDown(e:PointerEvent):void})._onPointerDown(e);
+    else this.pinch.set(pointerId,{x:clientX,y:clientY});
+  }
+  /** The page neither scrolls nor grows under a finger taken for the house. */
+  private hold=(e:Event)=>{if(this.adopted.size&&e.cancelable)e.preventDefault();};
+  /** Two fingers lifted from the names of rooms have not touched them. */
+  private afterPinch=(e:MouseEvent)=>{if(e.detail&&performance.now()<this.adoptedUntil){e.stopImmediatePropagation();e.preventDefault();}};
   /** Pointers can be released outside the canvas (mouse); forget them wherever they end. */
   private release=(e:PointerEvent)=>{
+    if(this.adopting)return;
+    if(this.adopted.delete(e.pointerId))this.adoptedUntil=performance.now()+350;
     this.pinch.delete(e.pointerId);
     if(!this.pointers.delete(e.pointerId))return;
     if(e.pointerType==='mouse')this.renderer.domElement.style.cursor=this.onPlan(e.clientX,e.clientY,0)?'grab':'';
@@ -561,7 +614,8 @@ export class SpatialScene {
   };
   private leave=()=>{cancelAnimationFrame(this.hover);this.hover=0;if(this.levels.size)this.point('');};
   private key=(e:KeyboardEvent)=>{if(['+','=','-'].includes(e.key)){e.preventDefault();this.zoom(e.key==='-'?1.2:.8);}};
-  private pointerDown=(e:PointerEvent)=>{this.down={x:e.clientX,y:e.clientY};};
+  /** A finger of a pinch that stays where it landed does not touch the room under it. */
+  private pointerDown=(e:PointerEvent)=>{this.down=this.pointers.size>1?{x:Infinity,y:Infinity}:{x:e.clientX,y:e.clientY};};
   private pointerUp=(e:PointerEvent)=>this.pick(e);
   private pick(e:PointerEvent){
     if(e.button!==0 || Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>5)return;
@@ -1947,6 +2001,9 @@ export class SpatialScene {
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])this.host.removeEventListener(type,this.gate as EventListener,true);
     this.host.removeEventListener('wheel',this.wheelGate,true);
     window.removeEventListener('pointerup',this.release);window.removeEventListener('pointercancel',this.release);
+    window.removeEventListener('pointerdown',this.above);window.removeEventListener('pointermove',this.track,true);window.removeEventListener('click',this.afterPinch,true);
+    for(const type of ['pointerup','pointercancel'] as const)window.removeEventListener(type,this.unrest,true);
+    for(const type of ['touchstart','touchmove'] as const)this.host.parentElement?.removeEventListener(type,this.hold);
     for(const type of ['touchstart','touchmove','touchend','touchcancel'] as const)canvas.removeEventListener(type,this.touch);
     canvas.removeEventListener('keydown',this.key);canvas.removeEventListener('pointerdown',this.pointerDown);canvas.removeEventListener('pointerup',this.pointerUp);canvas.removeEventListener('pointermove',this.hoverCursor);canvas.removeEventListener('pointerleave',this.leave);
     for(const {root} of this.beacons.values())this.dropBeacon(root);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.104.4 — Pincer pour zoomer, où que soient les doigts
+
+- **La maison ne tourne plus dans tous les sens quand on pince.** Si un doigt tombait sur le nom d’une pièce, une ampoule, une pochette de musique, le soleil, un appareil ou la réglette des étages, la 3D ne comptait qu’un doigt sur deux, et tournait en sautant de l’un à l’autre. Les deux doigts comptent maintenant ensemble, quel que soit celui qui se pose le premier.
+- **Pincer n’ouvre plus rien par erreur.** Un doigt resté immobile pendant le pincement ne touche plus la pièce, le nom ou la pochette qui se trouve dessous.
+- **Rien ne change avec un seul doigt.** Toucher un nom, rester appuyé sur une pièce ou déplacer une pochette fonctionne comme avant.
+
 ## 0.104.3 — Recentrer répond tout de suite
 
 - **Recentrer n’ignore plus un toucher.** Sur le plan 3D, après un appui long sur Recentrer pour enregistrer la vue, le bouton restait sourd pendant presque une seconde. Il répond maintenant dès le toucher suivant.

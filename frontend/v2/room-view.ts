@@ -297,7 +297,7 @@ export class MPNexusRoom extends LitElement {
   /** A thing of the room, where it stands: touched, the bar and its commands are for it. */
   private thing(kind: Kind, id: string, near: boolean, aim: Aim) {
     const s = this.states[id], on = kind === 'light' ? this.level(id) > 0 : kind === 'heat' ? s?.state !== 'off' : kind === 'sound' ? mediaOn(s) : true;
-    return html`<button class="thing ${near ? '' : 'far'} ${on ? '' : 'idle'}" data-id=${id} aria-label=${tr('Régler {name}', { name: this.label(id) })} aria-pressed=${near && aim.ids.includes(id)} style=${`--c:${KINDS[kind].tone}`} @click=${() => { this.kind = kind; this.aims = { ...this.aims, [kind]: id }; this.more = ''; this.unfolded = true; }}>${near ? mpIcon(kind === 'sound' && mediaIsTv(s) ? 'tv' : KINDS[kind].icon, 20) : html`<i></i>`}</button>`;
+    return html`<button data-on-house class="thing ${near ? '' : 'far'} ${on ? '' : 'idle'}" data-id=${id} aria-label=${tr('Régler {name}', { name: this.label(id) })} aria-pressed=${near && aim.ids.includes(id)} style=${`--c:${KINDS[kind].tone}`} @click=${() => { this.kind = kind; this.aims = { ...this.aims, [kind]: id }; this.more = ''; this.unfolded = true; }}>${near ? mpIcon(kind === 'sound' && mediaIsTv(s) ? 'tv' : KINDS[kind].icon, 20) : html`<i></i>`}</button>`;
   }
 }
 defineElement('mp-nexus-room', MPNexusRoom);
